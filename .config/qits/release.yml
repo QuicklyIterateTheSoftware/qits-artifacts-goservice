@@ -1,0 +1,19 @@
+# How this repository releases: the packaged go-service recipe (qits-ci-service
+# ci/src/main/resources/release-archetypes/go-service.yml). QA vets and tests every module, checks
+# the sqlc code, and builds the image; a release pushes the image with its SBOM.
+#
+# THE NAMES HERE ARE FOR THE TIME BESIDE THE JAVA SERVICE. They are decided again at the cutover
+# (qits-3560): the application then becomes qits-artifacts, and the API document
+# @apidocs/qits-artifacts.
+archetype: go-service
+
+artifacts:
+  - { type: docker, name: qits/qits-artifacts-goservice, sbom: .sbom/sbom.json }
+  # The API document: the Java service's, which this service must serve unchanged.
+  - { type: docs, name: "@apidocs/qits-artifacts-goservice", path: docs/openapi.yml }
+
+# NO `contracts:` YET. The contract work (the Java golden masters replayed, the consumers' pacts
+# verified, own pacts for qits-idp-service and qits-events-service, the entity docs) is its own
+# piece of qits-3560: it adds internal/contracts and declares itself here, with
+# `application: qits-artifacts-goservice` and `provider: qits-artifacts-service` while both
+# services run.

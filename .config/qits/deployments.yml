@@ -1,0 +1,49 @@
+# How qits-deployments deploys this repository. It reads this file from the git host at the built
+# sha, so the answer travels with the commit.
+#
+# THE NAMES HERE ARE FOR THE TIME BESIDE THE JAVA SERVICE; they are decided again at the cutover
+# (qits-3560). The application name is derived from the repository: qits-artifacts-goservice (image
+# qits/qits-artifacts-goservice, databases qits_artifacts_goservice and
+# qits_artifacts_goservice_eventstream, idp client <env>-qits-artifacts-goservice). Nothing of the
+# Java service's database is reused (owner ruling 2026-12-04).
+
+# A second host while the Java service holds `registry`: registry-go.qits.<domain>.
+host: registry-go
+
+# The Java service's paths: /artifacts (the registries, the API, health) and /v2 (docker and podman
+# accept no prefix before /v2/). The gate also answers /token, docker's token realm.
+routes: /artifacts,/v2
+
+# PRIVATE, as the Java service: served by the private edges only.
+exposure: private
+
+# Read inside the container on plain 8080 with no credential.
+health_path: /artifacts/q/health/ready
+
+# START-FIRST: a deploy causes no outage (under stop-first every CI build that dialled the Java
+# service went red, qits-581). So two processes write the one volume during every deploy, and the
+# service is written for that: an upload is staged under a unique name in /data/.tmp, checked,
+# fsynced and then linked or renamed into place; the row in Postgres decides who wins a path; the
+# migrations take an advisory lock, and so does everything that must run once at a time (the GC
+# sweep); leftover temp files are removed only when they are old. Both tasks must run on the node
+# that holds the volume.
+update_order: start-first
+
+# THE ARTIFACTS, on disk: /data/<type>/<repository>/... in each client's own layout, and the OCI
+# digest store under /data/oci (README, "The volume"). A private volume is named
+# `<application>-<name>`, so this is `qits-artifacts-goservice-data`.
+volumes: private:data:/data
+
+# THE MEMORY CEILING. One Go process that streams every body through a fixed buffer or lets the
+# kernel copy it (sendfile); files in the page cache are reclaimed at the cap. Not measured yet:
+# start here, watch container.memory.anon, and lower it from the measured use.
+memory: 512m
+
+# The service's own metadata database, the eventstream library's database (the release-origin
+# listener's claims and watermark), and its own idp service client.
+resources: postgresql:db, postgresql:eventstream:qits_artifacts_goservice_eventstream, idp:client
+
+# NOT YET: `tls: wildcard`, `ingress: direct` and `certificate_reload: restart`, which the Java
+# service declares. The service is ready for them (TLS on 443 when the deployer hands over the
+# certificate; the gate is always on, on 8080 too). They are added when the second host is proven
+# behind the edge.

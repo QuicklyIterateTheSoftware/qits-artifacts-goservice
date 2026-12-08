@@ -1,0 +1,178 @@
+// Package app holds what every family shares: the volume, the database, the
+// upstream, the role checks and the publish guard. main builds one Deps; the
+// tests build theirs with testkit.
+//
+// A family is one package under internal/ that exposes
+//
+//	func Family() app.Family
+//
+// and is listed once in internal/families. It registers its own routes, and
+// nothing else knows its paths.
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
+	"qits.wohlben.eu/qits-eventstream-golib"
+	"qits.wohlben.eu/qits-integrations-golib/auth"
+)
+
+// The roles the service knows.
+const (
+	RoleAdmin  = "qits:admin"
+	RoleAgent  = "qits:agent"
+	RoleSystem = auth.RoleSystem
+	RoleCIRun  = ingress.RoleCIRun
+)
+
+// ReadRoles may read the explorer API under /artifacts/api.
+var ReadRoles = []string{RoleAdmin, RoleAgent, RoleSystem, RoleCIRun}
+
+// DB is the service's database: queries and transactions. *db.Pool of
+// qits-integrations-golib is one.
+type DB interface {
+	store.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// Mux is what a family registers its routes on. *http.ServeMux is one; so is
+// the recorder of the OpenAPI check and of the route test.
+type Mux interface {
+	Handle(pattern string, handler http.Handler)
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+// Deps is everything a handler may use.
+type Deps struct {
+	Config config.Config
+	// DB is the metadata database.
+	DB DB
+	// Volume is the file layer on /data: staged, hashed, atomic writes.
+	Volume *blobfs.Store
+	// Files joins Volume and the stored_file table: publish a file with its
+	// row, open a file by its row, delete both.
+	Files *files.Files
+	// Upstream is the Java service to copy from on a local miss. It is safe
+	// to call when no origin is configured: it then reports "off".
+	Upstream *upstream.Client
+	// Auth checks bearers. Use Roles for a route that needs a role.
+	Auth *auth.Validator
+	// Guard is the publish guard. A wire family claims its surface on it.
+	Guard *ingress.PublishGuard
+	// Tokens gives this service's own bearer (qits:system), for calls to
+	// other services (the GC's pin reads). Nil in most tests.
+	Tokens TokenSource
+	Log    *slog.Logger
+	// Now is the clock; time.Now when nil.
+	Now func() time.Time
+
+	counters map[string]Counter
+}
+
+// Counter gives one repository's figures in GET /artifacts/api/repositories:
+// what the Java service counts as items for that repository type, and the
+// bytes of the distinct files it holds.
+type Counter func(ctx context.Context, repository string) (items, sizeBytes int64, err error)
+
+// CountWith sets the counter for a repository type (its stored key, for
+// example "NPM_PACKAGES"). A family calls it in its Register. Without one,
+// the list counts the repository's stored_file rows and sums their sizes.
+func (d *Deps) CountWith(typeKey string, c Counter) {
+	if d.counters == nil {
+		d.counters = map[string]Counter{}
+	}
+	d.counters[typeKey] = c
+}
+
+// CounterOf returns the counter of a repository type, or nil.
+func (d *Deps) CounterOf(typeKey string) Counter { return d.counters[typeKey] }
+
+// TokenSource gives the service's own bearer.
+type TokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
+// Queries returns the sqlc queries on the database.
+func (d *Deps) Queries() *store.Queries { return store.New(d.DB) }
+
+// Clock is the current time.
+func (d *Deps) Clock() time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
+}
+
+// Roles wraps a route so that only a valid bearer with one of roles reaches
+// it: 401 without a valid bearer, 403 with the wrong roles, 503 when the idp
+// is out of reach. With no roles any valid bearer passes. qits:system passes
+// every check (owner ruling qits-3092).
+func (d *Deps) Roles(roles ...string) func(http.Handler) http.Handler {
+	return d.Auth.Middleware(roles...)
+}
+
+// Read wraps a route of the explorer API that the four read roles may call.
+func (d *Deps) Read(h http.Handler) http.Handler { return d.Roles(ReadRoles...)(h) }
+
+// Fail logs err and answers 500 with no detail.
+func (d *Deps) Fail(w http.ResponseWriter, what string, err error) {
+	d.Log.Error(what+" failed", "error", err)
+	w.WriteHeader(http.StatusInternalServerError)
+}
+
+// Family is one protocol family's part of the service.
+type Family struct {
+	// Name is the package name under internal/.
+	Name string
+	// Register registers the family's routes on mux, and claims its publish
+	// surface on d.Guard when it has one.
+	Register func(mux Mux, d *Deps)
+	// Hidden are the route patterns the Java service leaves out of its API
+	// document (docs/openapi.yml), so the document check skips them.
+	Hidden []string
+	// Listeners are the family's durable event listeners, if any. They run
+	// on the service's event bus (main wires it).
+	Listeners func(d *Deps) []eventstream.Listener
+	// Start runs the family's background work until ctx ends, if any. It is
+	// called once, after the migrations and before the server listens. Two
+	// processes run it during a deploy: take a lock (Lock) for work that
+	// must run once at a time.
+	Start func(ctx context.Context, d *Deps) error
+}
+
+// Documented is mux without the hidden routes: what the OpenAPI document
+// holds. Hide a route the Java service leaves out of its own document.
+func Documented(mux Mux, hidden ...string) Mux {
+	set := map[string]bool{}
+	for _, p := range hidden {
+		set[p] = true
+	}
+	return documented{mux, set}
+}
+
+type documented struct {
+	Mux
+	hidden map[string]bool
+}
+
+func (d documented) Handle(pattern string, h http.Handler) {
+	if !d.hidden[pattern] {
+		d.Mux.Handle(pattern, h)
+	}
+}
+
+func (d documented) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	if !d.hidden[pattern] {
+		d.Mux.HandleFunc(pattern, h)
+	}
+}

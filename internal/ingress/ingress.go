@@ -1,0 +1,293 @@
+// Package ingress is the gate in front of every route: what the Java
+// service's qits-ingress-core does, for callers that reach the service
+// directly. It is always on. There is no mode without it.
+//
+// The order, for each request on 443 and on 8080 (TLS and the 421 for a
+// host this service does not serve are tlsserve's, in main):
+//
+//	CORS            a preflight from an admitted origin is answered here
+//	ambiguous path  a dot segment, a backslash or an escaped slash: 400
+//	/token          docker's token realm (auth.DockerRealm)
+//	credential      Bearer JWT, Bearer or Basic qits_tok_, Basic oauth2:<JWT>,
+//	                Basic client id and secret; all become "Bearer <JWT>"
+//	health          /artifacts/q/health and below pass with no credential
+//	session         the browser cookie qits-session opens the SessionPaths
+//	refusal         401 with a Bearer and a Basic challenge; a browser gets
+//	                the login page (302) or a JSON 401 that names it
+//
+// The checks themselves are qits-integrations-golib's (auth.Normalizer,
+// auth.DockerRealm, auth.SessionGate, cors). This package orders them and
+// adds what the library leaves to the service: the path rule, which paths a
+// session opens, and the answers in the Java service's words.
+package ingress
+
+import (
+	"bytes"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/cors"
+)
+
+// HealthPrefix is anonymous: the path itself and everything below it. The
+// deployer's probe reads /artifacts/q/health/ready on 8080 with no credential.
+const HealthPrefix = "/artifacts/q/health"
+
+// SessionPaths are the paths a live browser session opens for a read, with
+// no other credential: the API document, swagger-ui, and the docs files (an
+// <img> in the landing app's docs reader). An entry that ends in "/*" also
+// covers everything below it. A session gives no identity: a route behind it
+// that needs a role still answers 401.
+var SessionPaths = []string{
+	"/artifacts/q/swagger-ui",
+	"/artifacts/q/swagger-ui/*",
+	"/artifacts/q/openapi",
+	"/artifacts/docs/*",
+}
+
+// The answers this package writes itself, in the Java service's words.
+const (
+	ambiguousPath   = "The path holds a dot segment or an escaped slash.\n"
+	cookieNeedsPage = "A session cookie opens a WebSocket or a write only for a page under the platform domain.\n"
+)
+
+// Options say what stands in front of the handler.
+type Options struct {
+	// Gate checks every credential. Required: Wrap panics without it.
+	Gate *auth.Normalizer
+	// Sessions checks the browser cookie on SessionPaths. Required.
+	Sessions *auth.SessionGate
+	// CORS turns on the edge's CORS rules for Domain.
+	CORS bool
+	// Domain is the platform domain.
+	Domain string
+}
+
+// Wrap puts the gate in front of h. It panics without a Gate or Sessions: a
+// service with no credential check must not start.
+func Wrap(h http.Handler, o Options) http.Handler {
+	if o.Gate == nil || o.Gate.Validator == nil || o.Sessions == nil {
+		panic("ingress: the gate needs a Normalizer with a Validator and a SessionGate; there is no open mode")
+	}
+	o.Gate.Realm = true
+	o.Gate.AnonymousPaths = []string{HealthPrefix}
+	o.Gate.HealthPaths = nil
+	o.Sessions.Paths = nil // this package decides which paths a session opens
+	g := &gate{
+		checked: o.Gate.Middleware(h),
+		realm:   &auth.DockerRealm{Normalizer: o.Gate},
+	}
+	// The session gate with a probe behind it: the probe is reached only
+	// for a live session, with the session on its context.
+	g.session = o.Sessions.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(*probe).admitted = r
+	}))
+	var out http.Handler = g
+	if o.CORS {
+		out = cors.Middleware(o.Domain)(out)
+	}
+	return out
+}
+
+type gate struct {
+	checked http.Handler // the Normalizer, then the service
+	session http.Handler // the SessionGate, then the probe
+	realm   http.Handler
+}
+
+func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if Ambiguous(r.URL.EscapedPath()) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(ambiguousPath))
+		return
+	}
+	if r.URL.Path == auth.TokenPath && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
+		g.realm.ServeHTTP(w, r)
+		return
+	}
+	if carriesCredential(r) || matches(r, []string{HealthPrefix, HealthPrefix + "/*"}) {
+		g.checked.ServeHTTP(w, r)
+		return
+	}
+	onSessionPath := matches(r, SessionPaths)
+	_, cookieErr := r.Cookie(auth.DefaultSessionCookie)
+	if onSessionPath && cookieErr == nil {
+		p := &probe{header: http.Header{}}
+		g.session.ServeHTTP(p, r)
+		switch {
+		case p.admitted != nil:
+			// A live session: on to the service, which sees no identity.
+			g.checked.ServeHTTP(w, p.admitted)
+		case p.status == http.StatusForbidden:
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(cookieNeedsPage))
+		case isBrowser(r):
+			p.replay(w)
+		default:
+			g.checked.ServeHTTP(w, r) // the gate's 401
+		}
+		return
+	}
+	if isBrowser(r) {
+		// A browser must not meet a Basic challenge, which opens its own
+		// credential dialog: the login page, or a 401 that names it.
+		p := &probe{header: http.Header{}}
+		g.session.ServeHTTP(p, withoutCookie(r))
+		p.replay(w)
+		return
+	}
+	g.checked.ServeHTTP(w, r) // no credential: the gate's 401
+}
+
+// probe records what the session gate answers, so this package can decide
+// what the caller gets.
+type probe struct {
+	header   http.Header
+	status   int
+	body     bytes.Buffer
+	admitted *http.Request
+}
+
+func (p *probe) Header() http.Header { return p.header }
+
+func (p *probe) WriteHeader(code int) {
+	if p.status == 0 {
+		p.status = code
+	}
+}
+
+func (p *probe) Write(b []byte) (int, error) {
+	if p.status == 0 {
+		p.status = http.StatusOK
+	}
+	return p.body.Write(b)
+}
+
+// replay sends the session gate's refusal on: the 302 to the login page, or
+// the JSON 401 {"error","login"}. Without its Bearer challenge: the Java
+// service sends none on these two.
+func (p *probe) replay(w http.ResponseWriter) {
+	for name, values := range p.header {
+		if name == "Www-Authenticate" {
+			continue
+		}
+		w.Header()[name] = values
+	}
+	w.WriteHeader(p.status)
+	_, _ = w.Write(p.body.Bytes())
+}
+
+func withoutCookie(r *http.Request) *http.Request {
+	c := r.Clone(r.Context())
+	c.Header.Del("Cookie")
+	return c
+}
+
+func carriesCredential(r *http.Request) bool {
+	l := strings.ToLower(r.Header.Get("Authorization"))
+	return strings.HasPrefix(l, "bearer ") || strings.HasPrefix(l, "basic ")
+}
+
+// isBrowser: the request has Sec-Fetch-Mode, or is a GET that accepts
+// text/html.
+func isBrowser(r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Mode") != "" {
+		return true
+	}
+	return r.Method == http.MethodGet && strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/html")
+}
+
+// matches reports whether the request's path is one of entries. Only a path
+// in its canonical spelling matches: no escape of a character that needs
+// none, no "//", no dot segment.
+func matches(r *http.Request, entries []string) bool {
+	p := r.URL.EscapedPath()
+	if !canonical(p) {
+		return false
+	}
+	for _, e := range entries {
+		if base, ok := strings.CutSuffix(e, "/*"); ok {
+			if p == base || strings.HasPrefix(p, base+"/") {
+				return true
+			}
+		} else if p == e {
+			return true
+		}
+	}
+	return false
+}
+
+func canonical(raw string) bool {
+	if !strings.HasPrefix(raw, "/") || strings.Contains(raw, "//") || strings.Contains(raw, `\`) {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '%' {
+			continue
+		}
+		if i+2 >= len(raw) {
+			return false
+		}
+		hi, lo := unhex(raw[i+1]), unhex(raw[i+2])
+		if hi < 0 || lo < 0 {
+			return false
+		}
+		c := byte(hi*16 + lo)
+		if unreserved(c) || c == '/' || c == '\\' {
+			return false
+		}
+		i += 2
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+func unhex(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
+}
+
+func unreserved(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~'
+}
+
+// npmScoped is the one segment that may hold an escaped slash: an npm
+// scoped package name, @scope%2fname.
+var npmScoped = regexp.MustCompile(`^@[A-Za-z0-9][A-Za-z0-9._~-]*%2[Ff][A-Za-z0-9][A-Za-z0-9._~-]*$`)
+
+// Ambiguous reports whether a raw (escaped) path could be read as another
+// path further in: a "." or ".." segment (also written %2e), a backslash
+// (also %5c), or an escaped slash %2f outside an npm scoped name.
+func Ambiguous(raw string) bool {
+	lower := strings.ToLower(raw)
+	if strings.Contains(lower, "%5c") || strings.Contains(raw, `\`) {
+		return true
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if strings.Contains(strings.ToLower(seg), "%2f") && !npmScoped.MatchString(seg) {
+			return true
+		}
+	}
+	for _, seg := range strings.Split(lower, "/") {
+		dots := strings.ReplaceAll(seg, "%2e", ".")
+		if dots == "." || dots == ".." {
+			return true
+		}
+	}
+	return false
+}

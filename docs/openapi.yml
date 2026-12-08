@@ -1,0 +1,2394 @@
+# THE API DOCUMENT of the artifacts service, copied from the Java service
+# (qits-artifacts-service docs/openapi.yml): this service must serve the same
+# operations. The route test (internal/server) keeps it in step with the
+# registered routes. Edit it by hand from now on.
+---
+openapi: 3.1.0
+paths:
+  /artifacts/docs/{repository}:
+    get:
+      operationId: listDocsSites
+      summary: "Every docs site in the repository, with its version count and latest\
+        \ version."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The catalog, {sites:[{name, versionCount, latestVersion, latestPublishedAt,\
+            \ latestRepository?}]}; latestRepository is the git.repository.name the\
+            \ newest version was published with, absent when it carries none."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsSiteCatalog"
+  /artifacts/docs/{repository}/{site}:
+    get:
+      operationId: listDocsVersions
+      summary: "The versions of one docs site, newest first. meta.<key>=<value> query\
+        \ parameters filter by metadata."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{name, versions:[{name, version, fileCount, totalBytes, publishedAt,\
+            \ metadata?}]}; an empty list when a filter matches nothing."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsVersionList"
+        "404":
+          description: No such site.
+  /artifacts/docs/{repository}/{site}/-/{version}:
+    get:
+      operationId: getDocsVersion
+      summary: "One version of a docs site, with the paths of its files."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{name, version, fileCount, totalBytes, publishedAt, metadata?,\
+            \ files:[path]}."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsVersionDetail"
+        "404":
+          description: No such version.
+    put:
+      operationId: putDocs
+      summary: Publishes one version of a docs site from a .tar.gz bundle. X-Artifacts-Meta-<key>
+        headers set its metadata.
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: "The receipt, {name, version, fileCount, totalBytes, publishedAt,\
+            \ metadata?}."
+        "409":
+          description: The version exists; versions are immutable.
+  /artifacts/docs/{repository}/{site}/-/{version}/{path}:
+    get:
+      operationId: getDocsFile
+      summary: "One file of a docs version, as stored, with its media type and ETag."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The file's bytes, as published. Content-Type is the media\
+            \ type its extension names (text/html; charset=utf-8, application/json,\
+            \ font/woff2, ...)."
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such file.
+  /artifacts/sboms/{packageType}/{packageName}:
+    get:
+      operationId: listSbomVersions
+      summary: "Every stored SBOM version of one package, newest first."
+      parameters:
+      - name: packageType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: packageName
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{packageType, packageName, versions:[{version, createdAt,\
+            \ sizeBytes, specVersion, digest}]}; never an empty list — a package is\
+            \ known only by a stored document."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SbomVersionList"
+        "404":
+          description: No SBOM for the package.
+  /artifacts/sboms/{packageType}/{packageName}/-/{version}:
+    get:
+      operationId: getSbom
+      summary: "The CycloneDX document published for one release, byte for byte."
+      parameters:
+      - name: packageType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: packageName
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The document, application/vnd.cyclonedx+json."
+        "404":
+          description: No document for the release.
+    head:
+      operationId: headSbom
+      summary: Whether a document is published for one release; its digest in Docker-Content-Digest.
+      parameters:
+      - name: packageType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: packageName
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: Not published.
+    put:
+      operationId: putSbom
+      summary: Publishes the CycloneDX document of one release. First write wins.
+      parameters:
+      - name: packageType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: packageName
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/vnd.cyclonedx+json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: "The receipt, {packageType, packageName, version, digest, sizeBytes,\
+            \ specVersion, createdAt}."
+        "200":
+          description: "A document was already published; the receipt of the stored\
+            \ one, with alreadyPublished: true."
+  /artifacts/daemons/{daemon}/{version}:
+    get:
+      operationId: getDaemon
+      summary: "One daemon version's bytes, application/octet-stream."
+      parameters:
+      - name: daemon
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The binary.
+        "404":
+          description: Not published.
+    head:
+      operationId: headDaemon
+      summary: Whether one daemon version is published; its digest in Docker-Content-Digest
+        and ETag.
+      parameters:
+      - name: daemon
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: Not published.
+    put:
+      operationId: putDaemon
+      summary: Publishes one daemon binary version.
+      parameters:
+      - name: daemon
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: "The receipt, {name, version, digest, sizeBytes, publishedAt}."
+        "409":
+          description: The version exists; versions are immutable.
+  /artifacts/content-hashes/{type}/{name}/-/{version}:
+    get:
+      operationId: getContentHash
+      summary: The content hash recorded for one version of a maven or npm package.
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - maven
+          - npm
+          - go
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{ecosystem, name, version, contentHash}; contentHash is null\
+            \ when none was recorded."
+        "404":
+          description: No such version.
+  /artifacts/content-hashes/{type}/{name}/-/newest:
+    get:
+      operationId: getNewestContentHash
+      summary: "The newest version of a maven or npm package, by version order, and\
+        \ its content hash."
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - maven
+          - npm
+          - go
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{ecosystem, name, version, contentHash}."
+        "404":
+          description: No version of the package exists.
+  /artifacts/maven/{repository}/{groupPath}/{artifact}/maven-metadata.xml:
+    get:
+      operationId: getMavenMetadata
+      summary: The maven-metadata.xml derived from the versions deployed under one
+        groupId/artifactId.
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: groupPath
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: artifact
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The document, application/xml; versioning.versions lists every\
+            \ deployed version."
+        "404":
+          description: Nothing is deployed under the artifact.
+  /artifacts/maven/{repository}/{groupPath}/{artifact}/{version}/{file}:
+    get:
+      operationId: getMavenFile
+      summary: "One deployed file of a maven version (a pom, a jar), as stored."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: groupPath
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: artifact
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The file's bytes.
+        "404":
+          description: Not deployed.
+    put:
+      operationId: putMavenFile
+      summary: Deploys one file of a maven version. X-Artifacts-Content-Hash on the
+        pom records the version's content hash.
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: groupPath
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: artifact
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: "Deployed, or the same bytes were already deployed."
+        "403":
+          description: Different bytes are already deployed at the path; releases
+            are immutable.
+  /artifacts/npm/{repository}/{package}:
+    get:
+      operationId: getNpmPackument
+      summary: "The packument of one package, with every version's manifest under\
+        \ versions and the dist-tags."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: package
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{_id, name, dist-tags, versions:{<version>:{name, version,\
+            \ dist}}, time}."
+        "404":
+          description: No such package.
+    put:
+      operationId: putNpmPackage
+      summary: "Publishes one version of a package, as npm publish sends it (the tarball\
+        \ base64 under _attachments)."
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: package
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Published.
+        "403":
+          description: The version exists; versions are immutable.
+  /artifacts/npm/{repository}/{package}/-/{tarball}:
+    head:
+      operationId: headNpmTarball
+      summary: Whether one version's tarball is published.
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: package
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: tarball
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: Not published.
+  /artifacts/npm/{repository}/-/package/{package}/dist-tags/{tag}:
+    put:
+      operationId: putNpmDistTag
+      summary: Points one dist-tag of a package at a published version; the body is
+        the version as a JSON string.
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: package
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: The tag moved.
+        "404":
+          description: No such package or version.
+  /v2/{name}/manifests/{reference}:
+    get:
+      operationId: getImageManifest
+      summary: "The manifest an image tag or digest names, in the media type it was\
+        \ pushed with."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The manifest; its digest in Docker-Content-Digest.
+        "404":
+          description: MANIFEST_UNKNOWN or NAME_UNKNOWN.
+    head:
+      operationId: headImageManifest
+      summary: Whether an image tag or digest resolves; its digest in Docker-Content-Digest.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Resolves.
+        "404":
+          description: MANIFEST_UNKNOWN or NAME_UNKNOWN.
+  /v2/{name}/tags/list:
+    get:
+      operationId: listImageTags
+      summary: "The tags of one image, paged by n and last."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: "n"
+        in: query
+        schema:
+          type: integer
+      - name: last
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{name, tags:[tag]}; an empty list for a name nothing was pushed\
+            \ under."
+  /artifacts/go/go/{module}/@v/list:
+    get:
+      operationId: listGoModuleVersions
+      summary: "The published versions of one hosted Go module (GOPROXY protocol,\
+        \ qits-3108)."
+      parameters:
+      - name: module
+        in: path
+        required: true
+        description: "The module path, case-encoded (!x); its slashes stay literal."
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "text/plain, one version per line, in semver order."
+        "404":
+          description: No version of the module is published.
+  /artifacts/go/go/{module}/@v/{version}.mod:
+    put:
+      operationId: putGoModuleMod
+      summary: Publishes the go.mod of one module version (qits-3164). The qits CLI
+        sends it before the zip.
+      parameters:
+      - name: module
+        in: path
+        required: true
+        description: "The module path, case-encoded (!x); its slashes stay literal."
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        description: v0.YYYYMMDD.HMMSS for a platform release.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+      responses:
+        "201":
+          description: Stored (text/plain `stored`).
+  /artifacts/go/go/{module}/@v/{version}.zip:
+    put:
+      operationId: putGoModuleZip
+      summary: Publishes the zip of one module version (qits-3164). Its go.mod must
+        equal the published .mod. X-Artifacts-Content-Hash records the version's content
+        hash.
+      parameters:
+      - name: module
+        in: path
+        required: true
+        description: "The module path, case-encoded (!x); its slashes stay literal."
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        description: v0.YYYYMMDD.HMMSS for a platform release.
+        schema:
+          type: string
+      - name: X-Artifacts-Content-Hash
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Stored (text/plain `stored`).
+  /artifacts/api/applications/{application}/purge:
+    post:
+      operationId: purgeApplication
+      parameters:
+      - name: application
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationPurgeReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Purge
+      tags:
+      - Application Purge Controller
+      security:
+      - SecurityScheme:
+        - qits:system
+  /artifacts/api/gc/plan:
+    post:
+      operationId: planGcWithSuppliedPins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GcPlanReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Plan With Supplied Pins
+      tags:
+      - Gc Plan Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+    get:
+      operationId: getGcPlan
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GcPlanReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Plan
+      tags:
+      - Gc Plan Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/gc/repositories:
+    post:
+      operationId: planGcRepositoriesWithSuppliedPins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GcRepositoriesPlanResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Repositories With Supplied Pins
+      tags:
+      - Gc Plan Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+  /artifacts/api/gc/sweep:
+    post:
+      operationId: sweepGc
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GcSweepReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Sweep
+      tags:
+      - Gc Plan Controller
+      security:
+      - SecurityScheme:
+        - qits:system
+  /artifacts/api/release-origins:
+    get:
+      operationId: listReleaseOrigins
+      parameters:
+      - description: "Registry-unqualified, as the release named it: qits/qits-ci,\
+          \ eu.wohlben.qits:qits-eventstream, @qits/ui-components"
+        name: packageName
+        in: query
+        schema:
+          type: string
+      - description: "As qits-ci names it: maven, npm, docker, docs, go... (any case)"
+        name: packageType
+        in: query
+        schema:
+          type: string
+      - description: One version; absent lists every recorded version
+        name: version
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListReleaseOriginsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List
+      tags:
+      - Release Origin Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories:
+    get:
+      operationId: listRepositories
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListRepositoriesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List
+      tags:
+      - Repository Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/blobs:
+    post:
+      summary: Stores one file under its content id (sha256) with a metadata record.
+      description: "The body is the file's bytes, typed by Content-Type and sniffed\
+        \ against the repository type's media types; the metadata rides X-Artifacts-Meta-<key>\
+        \ headers. Answers 201 {id, existing}: id is the sha256 hex, existing whether\
+        \ those bytes were already stored. 413 past the type's size cap."
+      operationId: uploadBlob
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        "201":
+          description: "Stored: {id, existing}."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: A media type or a required metadata key the type refuses.
+        "413":
+          description: Past the repository type's size cap.
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Blob Controller
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+    get:
+      operationId: listArtifactRecords
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: accessed-after
+        in: query
+        schema:
+          type: string
+      - name: accessed-before
+        in: query
+        schema:
+          type: string
+      - name: created-after
+        in: query
+        schema:
+          type: string
+      - name: created-before
+        in: query
+        schema:
+          type: string
+      - name: max-size
+        in: query
+        schema:
+          type: string
+      - name: min-size
+        in: query
+        schema:
+          type: string
+      - name: never-accessed
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListBlobsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Query
+      tags:
+      - Blob Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/blobs/{id}:
+    get:
+      summary: "One stored file's bytes by content id, typed as uploaded; 404 when\
+        \ the repository holds no record of it."
+      operationId: getBlob
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The bytes, typed as uploaded; Cache-Control immutable."
+          content:
+            '*/*':
+              schema:
+                format: binary
+                type: string
+        "404":
+          description: No record of the content id in the repository.
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Blob Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+    head:
+      summary: Whether the repository holds a record of the content id; its type and
+        length in the headers.
+      operationId: headBlob
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "Held: Content-Type and Content-Length as a GET answers."
+          content:
+            application/json:
+              schema: {}
+        "404":
+          description: No record of the content id in the repository.
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Blob Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/daemons:
+    get:
+      operationId: listDaemons
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDaemonsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Daemons
+      tags:
+      - Daemon Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/daemons/{daemon}/versions:
+    get:
+      operationId: listDaemonVersions
+      parameters:
+      - name: daemon
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDaemonVersionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Versions
+      tags:
+      - Daemon Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/docs:
+    get:
+      operationId: listDocsSiteSummaries
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocsSitesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Sites
+      tags:
+      - Docs Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/docs/{site}/versions:
+    get:
+      operationId: listDocsVersionSummaries
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: site
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: .+
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocsVersionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Versions
+      tags:
+      - Docs Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/images:
+    get:
+      operationId: listImages
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListImagesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Images
+      tags:
+      - Image Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/images/{image}/manifests:
+    get:
+      operationId: listImageManifestSummaries
+      parameters:
+      - name: image
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: .+
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: accessed-after
+        in: query
+        schema:
+          type: string
+      - name: accessed-before
+        in: query
+        schema:
+          type: string
+      - name: created-after
+        in: query
+        schema:
+          type: string
+      - name: created-before
+        in: query
+        schema:
+          type: string
+      - name: max-size
+        in: query
+        schema:
+          type: string
+      - name: min-size
+        in: query
+        schema:
+          type: string
+      - name: never-accessed
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListManifestsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Manifests
+      tags:
+      - Image Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/images/{image}/tags:
+    get:
+      operationId: listImageTagSummaries
+      parameters:
+      - name: image
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: .+
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: accessed-after
+        in: query
+        schema:
+          type: string
+      - name: accessed-before
+        in: query
+        schema:
+          type: string
+      - name: created-after
+        in: query
+        schema:
+          type: string
+      - name: created-before
+        in: query
+        schema:
+          type: string
+      - name: max-size
+        in: query
+        schema:
+          type: string
+      - name: min-size
+        in: query
+        schema:
+          type: string
+      - name: never-accessed
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTagsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Tags
+      tags:
+      - Image Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/maven-packages:
+    get:
+      operationId: listMavenPackages
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMavenPackagesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Packages
+      tags:
+      - Maven Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/maven-packages/{coordinate}/versions:
+    get:
+      operationId: listMavenVersionSummaries
+      parameters:
+      - name: coordinate
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: .+
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMavenVersionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Versions
+      tags:
+      - Maven Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/packages:
+    get:
+      operationId: listNpmPackages
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListNpmPackagesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Packages
+      tags:
+      - Package Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/packages/{package}/versions:
+    get:
+      operationId: listNpmVersionSummaries
+      parameters:
+      - name: package
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: .+
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListNpmVersionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Versions
+      tags:
+      - Package Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/store/summary:
+    get:
+      operationId: getStoreSummary
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreSummary"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Summary
+      tags:
+      - Store Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+        - qits:agent
+        - qits:ci-run
+components:
+  schemas:
+    DocsSiteCatalog:
+      type: object
+      required:
+      - sites
+      properties:
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsCatalogEntry"
+    DocsCatalogEntry:
+      type: object
+      required:
+      - name
+      - versionCount
+      - latestVersion
+      - latestPublishedAt
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int32
+        latestVersion:
+          type: string
+        latestPublishedAt:
+          type: string
+          format: date-time
+        latestRepository:
+          type: string
+    DocsVersionList:
+      type: object
+      required:
+      - name
+      - versions
+      properties:
+        name:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsVersionEntry"
+    DocsVersionEntry:
+      type: object
+      required:
+      - name
+      - version
+      - fileCount
+      - totalBytes
+      - publishedAt
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        fileCount:
+          type: integer
+          format: int32
+        totalBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    DocsVersionDetail:
+      type: object
+      required:
+      - name
+      - version
+      - fileCount
+      - totalBytes
+      - publishedAt
+      - files
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        fileCount:
+          type: integer
+          format: int32
+        totalBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+        files:
+          type: array
+          items:
+            type: string
+    SbomVersionList:
+      type: object
+      required:
+      - packageType
+      - packageName
+      - versions
+      properties:
+        packageType:
+          type: string
+        packageName:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SbomVersionEntry"
+    SbomVersionEntry:
+      type: object
+      required:
+      - version
+      - createdAt
+      - sizeBytes
+      - specVersion
+      - digest
+      properties:
+        version:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        sizeBytes:
+          type: integer
+          format: int64
+        specVersion:
+          type: string
+        digest:
+          type: string
+    ApplicationPurgeReport:
+      type: object
+      properties:
+        application:
+          type: string
+        removed:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurgedPackage"
+    ArtifactRecordDto:
+      type: object
+      properties:
+        id:
+          type: string
+        repository:
+          type: string
+        mediatype:
+          type: string
+        size:
+          type: integer
+          format: int64
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    DaemonSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int64
+        latestVersion:
+          type: string
+        latestPublishedAt:
+          $ref: "#/components/schemas/Instant"
+        sizeBytes:
+          type: integer
+          format: int64
+    DaemonVersionSummary:
+      type: object
+      properties:
+        version:
+          type: string
+        digest:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+    DocsSiteSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int64
+        latestVersion:
+          type: string
+        latestPublishedAt:
+          $ref: "#/components/schemas/Instant"
+        sizeBytes:
+          type: integer
+          format: int64
+    DocsVersionSummary:
+      type: object
+      properties:
+        version:
+          type: string
+        fileCount:
+          type: integer
+          format: int32
+        sizeBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    GcDiskReport:
+      type: object
+      properties:
+        state:
+          type: string
+        blobTablesBytesBefore:
+          type: integer
+          format: int64
+        blobTablesBytesAfter:
+          type: integer
+          format: int64
+        databaseBytesBefore:
+          type: integer
+          format: int64
+        databaseBytesAfter:
+          type: integer
+          format: int64
+        segmentsDrained:
+          type: integer
+          format: int32
+        segmentsDropped:
+          type: integer
+          format: int32
+        segmentsHeld:
+          type: integer
+          format: int32
+        bytesMoved:
+          type: integer
+          format: int64
+    GcIdentity:
+      type: object
+      properties:
+        repository:
+          type: string
+        identity:
+          type: string
+        rule:
+          type: string
+    GcPinSource:
+      type: object
+      properties:
+        source:
+          type: string
+        url:
+          type: string
+        answered:
+          type: boolean
+        outcome:
+          type: string
+        readAt:
+          $ref: "#/components/schemas/Instant"
+        tookMillis:
+          type: integer
+          format: int64
+        pinCount:
+          type: integer
+          format: int32
+        keeps:
+          type: array
+          items:
+            type: string
+    GcPlanReport:
+      type: object
+      properties:
+        summary:
+          $ref: "#/components/schemas/GcPlanSummary"
+        generatedAt:
+          $ref: "#/components/schemas/Instant"
+        dryRun:
+          type: boolean
+        graceWindow:
+          type: string
+        executable:
+          type: boolean
+        pinFailures:
+          type: array
+          items:
+            type: string
+        pins:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcPinSource"
+        configuration:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcTypeConfiguration"
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcTypePlan"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcRepositoryPlanSummary"
+        sweep:
+          $ref: "#/components/schemas/GcSweepPlan"
+        untouchable:
+          $ref: "#/components/schemas/GcUntouchablePool"
+    GcPlanSummary:
+      type: object
+      properties:
+        executable:
+          type: boolean
+        headline:
+          type: string
+        identitiesCondemned:
+          type: integer
+          format: int32
+        blobsSweepable:
+          type: integer
+          format: int32
+        reclaimableBytes:
+          type: integer
+          format: int64
+        reclaimable:
+          type: string
+        withheldByGraceWindow:
+          type: integer
+          format: int32
+        types:
+          type: array
+          items:
+            type: string
+    GcRepositoriesPlanResponse:
+      type: object
+      properties:
+        generatedAt:
+          $ref: "#/components/schemas/Instant"
+        executable:
+          type: boolean
+        pinFailures:
+          type: array
+          items:
+            type: string
+        graceWindow:
+          type: string
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcRepositoryPlanSummary"
+    GcRepositoryPlanSummary:
+      type: object
+      properties:
+        repository:
+          type: string
+        type:
+          type: string
+        strategy:
+          type: string
+        note:
+          type: string
+        error:
+          type: string
+        identitiesCondemned:
+          type: integer
+          format: int32
+        identitiesKept:
+          type: integer
+          format: int32
+        blobsSweepable:
+          type: integer
+          format: int32
+        reclaimableBytes:
+          type: integer
+          format: int64
+        withheldByGraceWindow:
+          type: integer
+          format: int32
+        withheldBytes:
+          type: integer
+          format: int64
+    GcSweepOutcome:
+      type: object
+      properties:
+        blobsUnlinked:
+          type: integer
+          format: int32
+        bytesReclaimed:
+          type: integer
+          format: int64
+        withheldByGraceWindow:
+          type: integer
+          format: int32
+        withheldBytes:
+          type: integer
+          format: int64
+        stillReferenced:
+          type: integer
+          format: int32
+        alreadyGone:
+          type: integer
+          format: int32
+        unlinkedBlobIds:
+          type: array
+          items:
+            type: string
+    GcSweepPlan:
+      type: object
+      properties:
+        blobCount:
+          type: integer
+          format: int32
+        reclaimableBytes:
+          type: integer
+          format: int64
+        withheldByGraceWindow:
+          type: integer
+          format: int32
+        withheldBytes:
+          type: integer
+          format: int64
+        blobIds:
+          type: array
+          items:
+            type: string
+    GcSweepReport:
+      type: object
+      properties:
+        executedAt:
+          $ref: "#/components/schemas/Instant"
+        dryRun:
+          type: boolean
+        graceWindow:
+          type: string
+        aborted:
+          type: string
+        pins:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcPinSource"
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcTypeSweepResult"
+        sweep:
+          $ref: "#/components/schemas/GcSweepOutcome"
+        disk:
+          $ref: "#/components/schemas/GcDiskReport"
+        untouchable:
+          $ref: "#/components/schemas/GcUntouchablePool"
+        runId:
+          type: string
+    GcTypeConfiguration:
+      type: object
+      properties:
+        type:
+          type: string
+        strategy:
+          type: string
+        window:
+          type: string
+        rule:
+          type: string
+    GcTypePlan:
+      type: object
+      properties:
+        type:
+          type: string
+        strategy:
+          type: string
+        note:
+          type: string
+        error:
+          type: string
+        dead:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcIdentity"
+        kept:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcIdentity"
+        blobsReleased:
+          type: integer
+          format: int32
+        blobsSweepable:
+          type: integer
+          format: int32
+        reclaimableBytes:
+          type: integer
+          format: int64
+    GcTypeSweepResult:
+      type: object
+      properties:
+        type:
+          type: string
+        strategy:
+          type: string
+        note:
+          type: string
+        error:
+          type: string
+        deleted:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcIdentity"
+        withheldByGraceWindow:
+          type: array
+          items:
+            $ref: "#/components/schemas/GcIdentity"
+    GcUntouchablePool:
+      type: object
+      properties:
+        reason:
+          type: string
+        blobCount:
+          type: integer
+          format: int32
+        bytes:
+          type: integer
+          format: int64
+        blobIds:
+          type: array
+          items:
+            type: string
+    ImageManifestSummary:
+      type: object
+      properties:
+        digest:
+          type: string
+        mediaType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+        tags:
+          type: array
+          items:
+            type: string
+    ImageSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        tagCount:
+          type: integer
+          format: int64
+        manifestCount:
+          type: integer
+          format: int64
+        sizeBytes:
+          type: integer
+          format: int64
+    ImageTagSummary:
+      type: object
+      properties:
+        tag:
+          type: string
+        digest:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
+    ListBlobsResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactRecordDto"
+    ListDaemonVersionsResponse:
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DaemonVersionSummary"
+    ListDaemonsResponse:
+      type: object
+      properties:
+        daemons:
+          type: array
+          items:
+            $ref: "#/components/schemas/DaemonSummary"
+    ListDocsSitesResponse:
+      type: object
+      properties:
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsSiteSummary"
+    ListDocsVersionsResponse:
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsVersionSummary"
+    ListImagesResponse:
+      type: object
+      properties:
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageSummary"
+    ListManifestsResponse:
+      type: object
+      properties:
+        manifests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageManifestSummary"
+    ListMavenPackagesResponse:
+      type: object
+      properties:
+        packages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MavenPackageSummary"
+    ListMavenVersionsResponse:
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MavenVersionSummary"
+    ListNpmPackagesResponse:
+      type: object
+      properties:
+        packages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackageSummary"
+    ListNpmVersionsResponse:
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackageVersionSummary"
+    ListReleaseOriginsResponse:
+      type: object
+      properties:
+        origins:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseOriginSummary"
+    ListRepositoriesResponse:
+      type: object
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositorySummary"
+    ListTagsResponse:
+      type: object
+      properties:
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageTagSummary"
+    MavenPackageSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int64
+        sizeBytes:
+          type: integer
+          format: int64
+    MavenVersionSummary:
+      type: object
+      properties:
+        version:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          $ref: "#/components/schemas/Instant"
+    PackageSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int64
+        latest:
+          type: string
+    PackageVersionSummary:
+      type: object
+      properties:
+        version:
+          type: string
+        tarballSizeBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
+        distTags:
+          type: array
+          items:
+            type: string
+    PurgedPackage:
+      type: object
+      properties:
+        type:
+          type: string
+        repository:
+          type: string
+        name:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+    ReleaseOriginSummary:
+      type: object
+      properties:
+        packageType:
+          type: string
+        packageName:
+          type: string
+        version:
+          type: string
+        releaseRequestQualifiedId:
+          type: string
+        repositoryName:
+          type: string
+        recordedAt:
+          $ref: "#/components/schemas/Instant"
+    RepositorySummary:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        itemCount:
+          type: integer
+          format: int64
+        sizeBytes:
+          type: integer
+          format: int64
+    StoreSummary:
+      type: object
+      properties:
+        ociPerImageSumBytes:
+          type: integer
+          format: int64
+        ociUnionBytes:
+          type: integer
+          format: int64
+        ociMirrorBytes:
+          type: integer
+          format: int64
+        orphanBytes:
+          type: integer
+          format: int64
+        npmPublishedBytes:
+          type: integer
+          format: int64
+        npmProxyTarballBytes:
+          type: integer
+          format: int64
+        npmProxyPackumentBytes:
+          type: integer
+          format: int64
+        mavenPublishedBytes:
+          type: integer
+          format: int64
+        mavenProxyBytes:
+          type: integer
+          format: int64
+        daemonBinaryBytes:
+          type: integer
+          format: int64
+        docsBytes:
+          type: integer
+          format: int64
+        sbomBytes:
+          type: integer
+          format: int64
+        goModuleBytes:
+          type: integer
+          format: int64
+        diskTotalBytes:
+          type: integer
+          format: int64
+    UploadResult:
+      type: object
+      properties:
+        id:
+          type: string
+        existing:
+          type: boolean
+  securitySchemes:
+    SecurityScheme:
+      type: openIdConnect
+      openIdConnectUrl: https://idp.qits.localhost/idp/.well-known/openid-configuration
+      description: Authentication
+info:
+  title: qits-artifacts API
+  version: 2026.1207.43722

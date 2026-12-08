@@ -165,7 +165,7 @@ func TestRunServesAndStops(t *testing.T) {
 	if res.StatusCode != 200 || strings.Count(body, `"name":`) != 10 {
 		t.Errorf("repositories: %d %s", res.StatusCode, body)
 	}
-	if res, _ := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t)); res.StatusCode != 501 {
+	if res, _ := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t)); res.StatusCode != 404 { // the Maven family's 404: nothing is stored
 		t.Errorf("a family route: %d", res.StatusCode)
 	}
 	if res, _ := get(t, "PUT", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t)); res.StatusCode != 403 {

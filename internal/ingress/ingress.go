@@ -6,7 +6,7 @@
 // host this service does not serve are tlsserve's, in main):
 //
 //	CORS            a preflight from an admitted origin is answered here
-//	ambiguous path  a dot segment, a backslash or an escaped slash: 400
+//	ambiguous path  a dot segment or a backslash, in any spelling: 400
 //	/token          docker's token realm (auth.DockerRealm)
 //	credential      Bearer JWT, Bearer or Basic qits_tok_, Basic oauth2:<JWT>,
 //	                Basic client id and secret; all become "Bearer <JWT>"
@@ -24,7 +24,6 @@ package ingress
 import (
 	"bytes"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
@@ -266,27 +265,42 @@ func unreserved(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~'
 }
 
-// npmScoped is the one segment that may hold an escaped slash: an npm
-// scoped package name, @scope%2fname.
-var npmScoped = regexp.MustCompile(`^@[A-Za-z0-9][A-Za-z0-9._~-]*%2[Ff][A-Za-z0-9][A-Za-z0-9._~-]*$`)
-
 // Ambiguous reports whether a raw (escaped) path could be read as another
-// path further in: a "." or ".." segment (also written %2e), a backslash
-// (also %5c), or an escaped slash %2f outside an npm scoped name.
+// path further in. It is true for:
+//
+//   - a "." or ".." segment, also written %2e, and also when an escaped
+//     slash %2f makes it (a%2f..%2fb);
+//   - a backslash, also written %5c;
+//   - an escaped slash that makes an empty segment (a%2f, %2fa, a%2f%2fb).
+//
+// Any other escaped slash passes. The Java service takes a name or a file
+// path with %2f on its npm, docs, sbom, content-hash and API routes
+// (@scope%2fname, %40qits%2Fui, alpha%2Ffirst-story%2Fuser-story.md), and
+// pact-js sends them so. The Java gate is stricter: it lets only
+// @scope%2fname pass.
+//
+// This stays sound because a path with %2f is never canonical: it matches
+// no anonymous path and no session path, so it always meets the credential
+// check. A family builds its volume path with blobfs.Join, which refuses a
+// slash inside a segment.
 func Ambiguous(raw string) bool {
 	lower := strings.ToLower(raw)
 	if strings.Contains(lower, "%5c") || strings.Contains(raw, `\`) {
 		return true
 	}
-	for _, seg := range strings.Split(raw, "/") {
-		if strings.Contains(strings.ToLower(seg), "%2f") && !npmScoped.MatchString(seg) {
-			return true
-		}
-	}
 	for _, seg := range strings.Split(lower, "/") {
-		dots := strings.ReplaceAll(seg, "%2e", ".")
-		if dots == "." || dots == ".." {
-			return true
+		if !strings.Contains(seg, "%2") {
+			if seg == "." || seg == ".." {
+				return true
+			}
+			continue
+		}
+		parts := strings.Split(seg, "%2f")
+		for _, part := range parts {
+			dots := strings.ReplaceAll(part, "%2e", ".")
+			if dots == "." || dots == ".." || (part == "" && len(parts) > 1) {
+				return true
+			}
 		}
 	}
 	return false

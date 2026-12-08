@@ -95,7 +95,7 @@ func TestTLSBesidePlain(t *testing.T) {
 	if res := send(secure+"/v2/", servedHost, ""); res.StatusCode != 401 || res.Header.Get("Www-Authenticate") != `Bearer realm="https://`+servedHost+`/token",service="`+servedHost+`"` {
 		t.Errorf("/v2/ over TLS: %d %q", res.StatusCode, res.Header.Values("Www-Authenticate"))
 	}
-	if res := send(secure+"/artifacts/maven/maven/a/b/1/b-1.jar", servedHost, idp.Agent(t)); res.StatusCode != 501 {
+	if res := send(secure+"/artifacts/maven/maven/a/b/1/b-1.jar", servedHost, idp.Agent(t)); res.StatusCode != 404 { // the Maven family's 404: nothing is stored
 		t.Errorf("a family route over TLS: %d", res.StatusCode)
 	}
 	if res := send(secure+"/artifacts/q/health/ready", "other.qits."+testkit.Domain, ""); res.StatusCode != http.StatusMisdirectedRequest {

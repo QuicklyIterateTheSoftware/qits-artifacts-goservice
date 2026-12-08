@@ -62,23 +62,30 @@ func TestApplyMakesTheBaseTablesAndIsIdempotent(t *testing.T) {
 // block. With a table per block, the order of releases does not matter.
 func TestAFamilyMayMigrateAfterAHigherBlockDid(t *testing.T) {
 	ctx := context.Background()
-	npm := fstest.MapFS{"V0200__npm_things.sql": {Data: []byte("create table npm_things (id int)")}}
-	maven := fstest.MapFS{"V0100__maven_things.sql": {Data: []byte("create table maven_things (id int)")}}
+	// Two blocks no family owns (V9100 and V9200), each with its own history
+	// table: the database of the test has every real block applied already.
+	const lowFile, highFile = "V9100__low_things.sql", "V9200__high_things.sql"
+	for _, name := range []string{lowFile, highFile} {
+		if b, ok := migrations.BlockOf(name); ok {
+			t.Fatalf("%s is in the block of %s; the test needs numbers no family owns", name, b.Name)
+		}
+	}
+	high := fstest.MapFS{highFile: {Data: []byte("create table test_high_things (id int)")}}
+	low := fstest.MapFS{lowFile: {Data: []byte("create table test_low_things (id int)")}}
 
 	pool := testkit.Database(t)
-	if _, err := db.Migrate(ctx, pool, npm, db.MigrateOptions{Table: "schema_migrations_npm"}); err != nil {
+	if _, err := db.Migrate(ctx, pool, high, db.MigrateOptions{Table: "schema_migrations_test_high"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Migrate(ctx, pool, maven, db.MigrateOptions{Table: "schema_migrations_maven"}); err != nil {
+	if _, err := db.Migrate(ctx, pool, low, db.MigrateOptions{Table: "schema_migrations_test_low"}); err != nil {
 		t.Fatalf("the lower block could not migrate after the higher one: %v", err)
 	}
 
 	shared := testkit.Database(t)
-	if _, err := db.Migrate(ctx, shared, npm, db.MigrateOptions{Table: "one_history"}); err != nil {
+	if _, err := db.Migrate(ctx, shared, high, db.MigrateOptions{Table: "one_history"}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := db.Migrate(ctx, shared, fstest.MapFS{"V0100__maven_things.sql": maven["V0100__maven_things.sql"], "V0200__npm_things.sql": npm["V0200__npm_things.sql"]},
-		db.MigrateOptions{Table: "one_history"})
+	_, err := db.Migrate(ctx, shared, fstest.MapFS{lowFile: low[lowFile], highFile: high[highFile]}, db.MigrateOptions{Table: "one_history"})
 	if err == nil || !strings.Contains(err.Error(), "older than the newest applied version") {
 		t.Fatalf("one shared history accepted an out-of-order file (the blocks would not be needed): %v", err)
 	}

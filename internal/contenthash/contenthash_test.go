@@ -220,11 +220,7 @@ func TestReadRoute(t *testing.T) {
 		t.Errorf("the ledger alone made a version exist: %d %s", res.StatusCode, body)
 	}
 
-	// The gate in front of every route refuses an escaped slash outside the
-	// form @scope%2fname, before this family (400, as the Java ingress does).
-	// So these spellings are sent to the family's own handler, without the gate.
-	mux := http.NewServeMux()
-	contenthash.Register(mux, env.Deps)
+	// Encoded spellings of a name, through the gate, as pact-js sends them.
 	for _, c := range []struct {
 		name, path string
 		status     int
@@ -233,16 +229,23 @@ func TestReadRoute(t *testing.T) {
 		{"a scoped npm name, all encoded", "/npm/%40qits%2Fui/-/1.0.0", 200, `{"ecosystem":"npm","name":"@qits/ui","version":"1.0.0","contentHash":"` + hashD + `"}`},
 		{"a go module path with encoded slashes", "/go/qits.wohlben.eu%2fx%2Fy/-/newest", 200, `{"ecosystem":"go","name":"qits.wohlben.eu/x/y","version":"v0.20261204.1","contentHash":"` + hashC + `"}`},
 		{"an encoded separator is no separator", "/npm/left-pad%2F-%2F1.0.0", 404, "not a route this content-hash surface serves: " + base + "/npm/left-pad%2F-%2F1.0.0"},
-		{"an encoded dot segment", "/npm/a%2F..%2Fb/-/1.0.0", 404, "not a route this content-hash surface serves: " + base + "/npm/a%2F..%2Fb/-/1.0.0"},
+		// The gate refuses a dot segment behind an escaped slash before any route.
+		{"an encoded dot segment", "/npm/a%2F..%2Fb/-/1.0.0", 400, "The path holds a dot segment or an escaped slash.\n"},
 	} {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", base+c.path, nil))
-		if w.Code != c.status || w.Body.String() != c.body {
-			t.Errorf("%s: %d %q, want %d %q", c.name, w.Code, w.Body.String(), c.status, c.body)
+		res, body := env.Request(t, "GET", base+c.path, agent, "")
+		if c.status == 200 {
+			wantJSON(t, c.name, res, body, c.body)
+		} else if res.StatusCode != c.status || body != c.body {
+			t.Errorf("%s: %d %q, want %d %q", c.name, res.StatusCode, body, c.status, c.body)
 		}
 	}
-	if res, _ := env.Request(t, "GET", base+"/npm/%40qits%2Fui/-/1.0.0", agent, ""); res.StatusCode != 400 {
-		t.Errorf("the gate let an escaped slash through: %d", res.StatusCode)
+	// Without the gate the family itself knows no such route.
+	mux := http.NewServeMux()
+	contenthash.Register(mux, env.Deps)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", base+"/npm/a%2F..%2Fb/-/1.0.0", nil))
+	if want := "not a route this content-hash surface serves: " + base + "/npm/a%2F..%2Fb/-/1.0.0"; w.Code != 404 || w.Body.String() != want {
+		t.Errorf("an encoded dot segment, no gate: %d %q", w.Code, w.Body.String())
 	}
 
 	// A segment of 128 characters is the longest; an encoded colon counts once.

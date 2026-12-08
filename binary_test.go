@@ -67,9 +67,9 @@ func TestTheBinary(t *testing.T) {
 		{"health", "GET", "/artifacts/q/health/ready", "", 200},
 		{"no credential", "GET", "/artifacts/maven/maven/a/b/1/b-1.jar", "", 401},
 		{"docker's first request", "GET", "/v2/", "", 401},
-		{"a family route", "GET", "/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t), 501},
+		{"a family route, nothing stored", "GET", "/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t), 404},
 		{"a publish by an agent", "PUT", "/artifacts/npm/npm/x", idp.Agent(t), 403},
-		{"a publish by a CI run", "PUT", "/artifacts/npm/npm/x", idp.CIRun(t), 501},
+		{"a publish by a CI run, with no body", "PUT", "/artifacts/npm/npm/x", idp.CIRun(t), 400},
 		{"an admin write by an agent", "POST", "/artifacts/api/gc/sweep", idp.Agent(t), 403},
 		{"the seeded repositories", "GET", "/artifacts/api/repositories", idp.Agent(t), 200},
 	} {

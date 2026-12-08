@@ -26,20 +26,20 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 
 | Package | Mount / routes | State |
 |---|---|---|
-| `internal/maven` | `/artifacts/maven/` | stub |
-| `internal/npm` | `/artifacts/npm/` | stub |
-| `internal/gomod` | `/artifacts/go/` | stub |
-| `internal/oci` | `/v2/` | stub; `Driver(volume)` opens distribution's filesystem driver at `/data/oci` |
-| `internal/docs` | `/artifacts/docs/` | stub |
-| `internal/sbom` | `/artifacts/sboms/` | stub |
-| `internal/daemons` | `/artifacts/daemons/` | stub |
-| `internal/contenthash` | `/artifacts/content-hashes/` | stub |
-| `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | stub |
-| `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | stub |
-| `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | **built** |
-| `internal/gc` | `/artifacts/api/gc/...` | stub |
-| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | stub |
-| `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | **built** |
+| `internal/maven` | `/artifacts/maven/` | built |
+| `internal/npm` | `/artifacts/npm/` | built |
+| `internal/gomod` | `/artifacts/go/` | built |
+| `internal/oci` | `/v2/` | built; distribution's filesystem driver at `/data/oci`, with the platform's own front (`http.go`) |
+| `internal/docs` | `/artifacts/docs/` | built |
+| `internal/sbom` | `/artifacts/sboms/` | built |
+| `internal/daemons` | `/artifacts/daemons/` | built |
+| `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
+| `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
+| `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | stub, in work |
+| `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | built |
+| `internal/gc` | `/artifacts/api/gc/...` | stub, in work |
+| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | stub, in work |
+| `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
 A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below
 its mount: the stub registers the mount with no method, and you route inside it (your own
@@ -47,9 +47,12 @@ its mount: the stub registers the mount with no method, and you route inside it 
 family's body shape. An API family registers patterns with a method (`"GET /artifacts/api/..."`)
 and wraps each in `d.Read(...)` or `d.Roles(...)`; the stubs already carry the right roles.
 
-`internal/server/routes_test.go` lists every route of the Java service and expects `501` from
-your stub. When you build a route, move its line into your own tests and change the expectation
-there (this file is the one shared test you may edit, only to remove your lines).
+`internal/server/routes_test.go` lists the routes of the Java service that are still a stub and
+expects `501` from each. When you build a route, move its line into your own tests and change the
+expectation there (this file is the one shared test you may edit, only to remove your lines).
+
+Other families read and delete your data only through your Go API (`internal/<family>/api.go`).
+Keep it stable: add, do not rename or remove.
 
 ## The seams
 
@@ -146,6 +149,32 @@ safe: both stream, `files.Publish` keeps the first.
 Rules: a read that misses locally asks upstream. A presence check (HEAD, publish-if-changed, an
 immutability rule) asks `Exists` on a local miss, and treats an error as "cannot tell" (fail
 closed), not as "absent". A publish never goes upstream.
+
+### Copy one item from the Java service (the backfill seam)
+
+Each family copies ONE named item from the Java service into this store, with no client read. The
+read path uses the same code. The backfill API will call these for every item of the Java store.
+
+| Family | Function | One item |
+|---|---|---|
+| maven | `maven.Copy(ctx, d, who, repository, path)` | one file; a release pom brings its content hash. A derived file (checksum, `maven-metadata.xml`) is `maven.ErrDerived` |
+| npm | `npm.CopyVersion(ctx, d, who, repository, name, version)` | tarball, version row, the Java dist-tags that name it, content hash |
+| gomod | `gomod.CopyVersion(ctx, d, who, repository, module, version)` | `.info`, `.mod`, `.zip`, content hash; module and version in real case |
+| oci | `oci.CopyImage(ctx, d, who, name, reference)` | manifest, config, every layer; for an index every child too. Blobs first, manifest last |
+| docs | `docs.Copy(ctx, d, who, repository, name, version)` | the version's description and every file |
+| sbom | `sbom.Copy(ctx, d, who, packageType, packageName, version)` | one document |
+| daemons | `daemons.Copy(ctx, d, who, name, version)` | one binary with Java's publish time |
+| blobs | `blobs.Import(ctx, d, who, repository, id)` | the bytes of one blob (`id`: its SHA-256) and its records. Call `blobs.ImportRecords` once per repository first, else each call reads the whole Java record list |
+
+All return `(copied bool, bytes int64, err error)` and are idempotent:
+
+- Already here: `(false, 0, nil)`. A half copy is completed by the next call.
+- The Java service does not have it: an error that wraps `upstream.ErrNotFound`. Upstream off:
+  `upstream.ErrOff`. A broken body: wraps `upstream.ErrBroken`, and nothing stays on the volume.
+- `bytes` counts the artifact bytes fetched in this call, not the JSON around them.
+- `copied` may be true beside an error when a part was stored before the failure (an image's
+  blobs, a pom whose content hash could not be read). Call again.
+- `who` must be a caller the Java service lets read, for example the service's own bearer.
 
 ### HTTP helpers (`internal/httpkit`)
 
@@ -337,14 +366,15 @@ per provider state, and both fail for a family that is still a stub. That is exp
     QITS_CONTRACT_STATUS=<file> go test ./internal/contracts/ -run 'TestGoldenMasters|TestConsumerPacts' -count=1
 
 The last one writes every failure with one line on why (stub, status, header, body). The tests link
-`libpact_ffi`: set `CGO_LDFLAGS=-L<dir>` and `LD_LIBRARY_PATH=<dir>`. `TestConsumerPacts` reads the
+`libpact_ffi`: set `CGO_LDFLAGS=-L<dir>` and `LD_LIBRARY_PATH=<dir>` (without them the package does
+not link, and `go test ./...` reports a build failure for it). `TestConsumerPacts` reads the
 pacts from `QITS_DEPLOYED_PACTS_DIR`, or fetches them with the `qits` CLI.
 
 **Provider states.** The registry is `internal/contracts/states` (no test imports, so your package
 may import it). Each state has a default set-up in `internal/contracts/states_*_test.go`: a port of
 the Java `ProviderStates`, which publishes through the real routes with a `qits:ci-run` token and
-never touches a table. What HTTP cannot do (a fixed publish time, a row no route writes) is a gap,
-listed in the status file under your family. Close it from your own package, in an `init()`:
+never touches a table. What HTTP cannot do (a row no route writes) is a gap, listed in the status
+file under your family. Close it from your own package, in an `init()`:
 
 ```go
 // internal/<family>/contractstates.go
@@ -356,6 +386,10 @@ func init() {
 }
 ```
 
+- **A fixed publish time** needs no step and no wire feature. The contract tests give the service a
+  test clock (`states.Clock` as `Deps.Now`), and a set-up request holds it with
+  `states.Request{..., At: states.MustTime("2026-02-03T09:30:00Z")}`. So stamp every publish with
+  `d.Clock()`: never `time.Now()`, never SQL `now()` or a column default.
 - `states.After(family, state, step)`: a step after the default set-up. Use this.
 - `states.Register(state, setup)`: replace the default set-up; return the state's params.
 - `internal/releaseorigin/contractstates.go` is the example.
@@ -376,6 +410,12 @@ marked there), or `TestEveryCallHasAPact` fails.
 - **`qits:system` passes every `d.Roles` check** (owner ruling qits-3092; the library does this).
   The Java service refuses `qits:system` on some routes (blob upload). The publish guard stays
   strict: only `qits:ci-run`.
+- **An escaped slash passes the gate** unless it makes a dot segment or an empty segment
+  (`ingress.Ambiguous`). The Java service's routes take `%40qits%2Fui` and
+  `alpha%2Ffirst-story%2Fuser-story.md` (pact-js sends them), but the Java gate lets only
+  `@scope%2fname` through. A path with `%2f` never matches an anonymous or a session path.
+- **A path with `..`** (in any spelling) gets the gate's `400`, also where the Java route would
+  answer its own `404`. No pact and no golden master needs the 404.
 - **The gate's 401 body** comes from the library: `{"errors":[{"code","detail":null,"message"}]}`
   plus a newline. The Java body has the keys in another order.
 - **A Basic credential on a publish** reaches the guard as the Bearer the gate made of it, so the

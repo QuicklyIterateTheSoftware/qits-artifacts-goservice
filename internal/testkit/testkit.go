@@ -105,6 +105,9 @@ type Options struct {
 	// answer. Zero: the library's 45 s. Set it short in a test that stops
 	// the idp.
 	IdpRetryWindow time.Duration
+	// Now, when set, is the service's clock (Deps.Now): a test that needs a
+	// fixed publish time sets it. Nil: the real time.
+	Now func() time.Time
 }
 
 // Env is a running service.
@@ -161,6 +164,7 @@ func Start(t testing.TB, opts Options) *Env {
 		Auth:     validator,
 		Guard:    &ingress.PublishGuard{Validator: validator, Log: log},
 		Log:      log,
+		Now:      opts.Now,
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

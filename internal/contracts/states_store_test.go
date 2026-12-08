@@ -32,21 +32,14 @@ const fxGcPins = "{\"pins\":{" +
 // ecosystem the store has no repository for. The sweep refuses the whole run.
 var fxGcPinsUnfileable = strings.ReplaceAll(fxGcPins, "\"ecosystem\":\"maven\"", "\"ecosystem\":\"cargo\"")
 
-const (
-	stGapTwoDaemonTimes = "publish times: contract-daemon 2026.1.0 at 2100-01-01T00:00:00Z, 2026.2.0 at 2100-01-01T00:01:00Z"
-)
-
 func init() {
 	stRegister("a registry store with content", stNoParams, func(c *states.Context) error {
 		return stAll(c, stContractDocsSite, stContractSbom, stTwoDaemonVersions)
 	})
-	states.NeedsFamily("a registry store with content", "daemons", stGapTwoDaemonTimes)
 
 	stRegister("a registry with unpinned identities", stNoParams, stTwoDaemonVersions)
-	states.NeedsFamily("a registry with unpinned identities", "daemons", stGapTwoDaemonTimes)
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
-	states.NeedsFamily("a registry whose pin sources do not answer", "daemons", stGapTwoDaemonTimes)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",
 		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1)")
 
@@ -55,24 +48,20 @@ func init() {
 	}, func(c *states.Context) error {
 		// The third, oldest version is the one the GC condemns. It is
 		// published first here, so the publish order is the version order.
-		if err := stContractDaemon(c, stDaemonCondemnedVersion); err != nil {
+		if err := stContractDaemon(c, stDaemonCondemnedVersion, stDaemonCondemnedTime); err != nil {
 			return err
 		}
 		return stTwoDaemonVersions(c)
 	})
-	states.NeedsFamily("a repository with unpinned identities", "daemons",
-		stGapTwoDaemonTimes+", 2026.0.1 at 2020-01-01T00:00:00Z (in the past, so the GC does not count it as read inside the window)")
 
 	// A sweep that gets fxGcPinsUnfileable refuses before it reads the store.
 	stRegister("a registry handed a pin it cannot file", stNoParams, nil)
 
 	stRegister("a store holding one artifact of every kind", stExplorerParams, func(c *states.Context) error {
 		return stAll(c, stContractImage, stContractNpmPackage, stContractMavenPom,
-			func(c *states.Context) error { return stContractDaemon(c, stDaemonVersion) },
+			func(c *states.Context) error { return stContractDaemon(c, stDaemonVersion, stDaemonFirstTime) },
 			stContractDocsSite)
 	})
-	states.NeedsFamily("a store holding one artifact of every kind", "daemons",
-		"publish time: contract-daemon 2026.2.0 at 2100-01-01T00:00:00Z")
 
 	stRegister("a store with nothing published", stExplorerParams, nil)
 }

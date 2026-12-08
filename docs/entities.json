@@ -156,16 +156,6 @@
     {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodFile",
       "table": "gomod_file",
-      "marking": "technical",
-      "reason": "The files of a Go module version; the go command reads them by path",
-      "projectionOf": null,
-      "knownGap": null,
-      "dtos": [],
-      "operations": []
-    },
-    {
-      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodVersion",
-      "table": "gomod_version",
       "marking": "domain",
       "reason": null,
       "projectionOf": null,
@@ -183,31 +173,14 @@
       ]
     },
     {
-      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenContentHash",
-      "table": "maven_content_hash",
-      "marking": "domain",
-      "reason": null,
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodVersion",
+      "table": "gomod_version",
+      "marking": "technical",
+      "reason": "The lock of one Go module version while its files are written. A row does not mean the version is published",
       "projectionOf": null,
       "knownGap": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "getContentHash",
-          "method": "GET",
-          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
-          "dto": null,
-          "kind": null,
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getNewestContentHash",
-          "method": "GET",
-          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
-          "dto": null,
-          "kind": null,
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenFile",
@@ -218,6 +191,14 @@
       "knownGap": null,
       "dtos": [],
       "operations": [
+        {
+          "operationId": "getMavenMetadata",
+          "method": "GET",
+          "path": "/artifacts/maven/{repository}/{groupPath}/{artifact}/maven-metadata.xml",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
         {
           "operationId": "listMavenPackages",
           "method": "GET",
@@ -294,7 +275,7 @@
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmVersionTombstone",
       "table": "npm_version_tombstone",
       "marking": "technical",
-      "reason": "Versions that were removed, so that a version is never published twice",
+      "reason": "Versions the GC or a purge deleted. Such a version may be published again only with the same tarball bytes",
       "projectionOf": null,
       "knownGap": null,
       "dtos": [],

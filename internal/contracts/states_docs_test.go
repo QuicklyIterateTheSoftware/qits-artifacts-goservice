@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contracts/states"
 )
@@ -697,17 +698,6 @@ var stDocsCatalog = []stCatalogSite{
 	{"qits-storybook", []stCatalogVersion{{"1.0.0", "2026-01-02T08:00:00Z", ""}}},
 }
 
-// stCatalogTimes lists the fixed publish times of the catalog for the gap note.
-func stCatalogTimes() string {
-	var parts []string
-	for _, site := range stDocsCatalog {
-		for _, v := range site.Versions {
-			parts = append(parts, site.Name+"@"+v.Version+" at "+v.PublishedAt)
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
 func init() {
 	stRegister("no docs bundle published for the coordinate", stDocsParams, nil)
 	stRegister("a published docs site", stDocsParams, stContractDocsSite)
@@ -741,45 +731,36 @@ func init() {
 				if v.Repository != "" {
 					metadata[stRepositoryKey] = v.Repository
 				}
-				if err := stPublishDocs(c, site.Name, v.Version, fxDocsBundle, metadata); err != nil {
+				if err := stPublishDocsAt(c, site.Name, v.Version, fxDocsBundle, metadata, v.PublishedAt); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	})
-	states.NeedsFamily("a docs catalog of every kind", "docs", "publish times: "+stCatalogTimes())
 
 	stRegister("an empty docs catalog", stNoParams, nil)
 
 	stRegister("a docs catalog naming contract repositories", func() map[string]string {
 		return map[string]string{"site0": stNamingRoutesSite, "site1": stNamingContractSite}
 	}, func(c *states.Context) error {
-		if err := stPublishDocs(c, stNamingRoutesSite, stDocsVersion, fxDocsBundle,
-			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stNamingRoutesRepo}); err != nil {
+		if err := stPublishDocsAt(c, stNamingRoutesSite, stDocsVersion, fxDocsBundle,
+			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stNamingRoutesRepo}, "2026-02-05T10:00:00Z"); err != nil {
 			return err
 		}
-		return stPublishDocs(c, stNamingContractSite, stDocsVersion, fxDocsBundle,
-			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stNamingContractRepo})
+		return stPublishDocsAt(c, stNamingContractSite, stDocsVersion, fxDocsBundle,
+			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stNamingContractRepo}, "2026-02-06T11:00:00Z")
 	})
-	states.NeedsFamily("a docs catalog naming contract repositories", "docs",
-		"publish times: "+stNamingRoutesSite+"@2100.1.0 at 2026-02-05T10:00:00Z, "+stNamingContractSite+"@2100.1.0 at 2026-02-06T11:00:00Z")
 
-	const userflowsTimes = "publish times: " + stUserflowsSite + "@" + stUserflowsOtherVersion + " at 2026-02-01T08:00:00Z, @" +
-		stUserflowsVersion + " at 2026-02-03T09:30:00Z"
 	stRegister("a published markdown docs bundle", func() map[string]string { return stUserflowsParams(stUserflowsFirstStory) }, stUserflowsSiteTwoVersions)
-	states.NeedsFamily("a published markdown docs bundle", "docs", userflowsTimes)
 	stRegister("a published markdown docs bundle image", func() map[string]string { return stUserflowsParams(stUserflowsScreenshot) }, stUserflowsSiteTwoVersions)
-	states.NeedsFamily("a published markdown docs bundle image", "docs", userflowsTimes)
 
 	stRegister("a published apidocs bundle", func() map[string]string {
 		return map[string]string{"path": stApidocsPath, "site": stApidocsSite, "version": stApidocsVersion}
 	}, func(c *states.Context) error {
-		return stPublishDocs(c, stApidocsSite, stApidocsVersion, fxApidocsBundle,
-			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stApidocsRepository})
+		return stPublishDocsAt(c, stApidocsSite, stApidocsVersion, fxApidocsBundle,
+			map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stApidocsRepository}, "2026-02-03T09:30:00Z")
 	})
-	states.NeedsFamily("a published apidocs bundle", "docs",
-		"publish time: "+stApidocsSite+"@2100.1.0 at 2026-02-03T09:30:00Z")
 
 	stRegister("a published routes bundle", func() map[string]string { return stRoutesParams(stRoutesVersion, stRoutesManifest) }, stRoutesBundle)
 	stRegister("a published routes bundle freeze", func() map[string]string { return stRoutesParams(stRoutesVersion, fxRoutesFreeze) }, stRoutesBundle)
@@ -871,6 +852,16 @@ func stDocsVersionPath(site, version string) string {
 // stPublishDocs publishes a bundle as a CI run does, with each metadata
 // entry as an X-Artifacts-Meta-<key> header.
 func stPublishDocs(c *states.Context, site, version string, bundle []byte, metadata map[string]string) error {
+	return stPublishDocsAt(c, site, version, bundle, metadata, "")
+}
+
+// stPublishDocsAt publishes a docs bundle with the service's clock held at
+// publishedAt (the fixed publish time of the Java class); "" is the real time.
+func stPublishDocsAt(c *states.Context, site, version string, bundle []byte, metadata map[string]string, publishedAt string) error {
+	var at time.Time
+	if publishedAt != "" {
+		at = states.MustTime(publishedAt)
+	}
 	header := make(map[string]string, len(metadata))
 	for key, value := range metadata {
 		header[stMetaHeaderPrefix+key] = value
@@ -881,6 +872,7 @@ func stPublishDocs(c *states.Context, site, version string, bundle []byte, metad
 		ContentType: stDocsBundleType,
 		Header:      header,
 		Body:        bundle,
+		At:          at,
 	}, 201)
 }
 
@@ -902,10 +894,10 @@ func stContractsBundle(c *states.Context) error {
 // stUserflowsSiteTwoVersions publishes the older user-flows version from
 // the other branch, then the newest from main.
 func stUserflowsSiteTwoVersions(c *states.Context) error {
-	if err := stPublishDocs(c, stUserflowsSite, stUserflowsOtherVersion, fxUserflowsOtherBundle,
-		map[string]string{stBranchKey: stUserflowsOtherBranch, stRepositoryKey: stUserflowsRepository}); err != nil {
+	if err := stPublishDocsAt(c, stUserflowsSite, stUserflowsOtherVersion, fxUserflowsOtherBundle,
+		map[string]string{stBranchKey: stUserflowsOtherBranch, stRepositoryKey: stUserflowsRepository}, "2026-02-01T08:00:00Z"); err != nil {
 		return err
 	}
-	return stPublishDocs(c, stUserflowsSite, stUserflowsVersion, fxUserflowsBundle,
-		map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stUserflowsRepository})
+	return stPublishDocsAt(c, stUserflowsSite, stUserflowsVersion, fxUserflowsBundle,
+		map[string]string{stBranchKey: stDocsBranch, stRepositoryKey: stUserflowsRepository}, "2026-02-03T09:30:00Z")
 }

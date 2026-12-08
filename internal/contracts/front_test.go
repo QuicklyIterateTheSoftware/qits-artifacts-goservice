@@ -113,14 +113,15 @@ func (p *front) setUp(t testing.TB, state string) (map[string]string, error) {
 	}
 	p.scope = &scope{TB: t}
 	p.last, p.setupErr = nil, nil
-	b := &backend{t: t, env: testkit.Start(p.scope, testkit.Options{Families: families.All(),
+	clock := &states.Clock{}
+	b := &backend{t: t, env: testkit.Start(p.scope, testkit.Options{Families: families.All(), Now: clock.Now,
 		// The recordings were made on the domain localhost (the Go module
 		// prefix qits.localhost is in the params).
 		Config: func(c *config.Config) { c.Domain = "localhost" }})}
 	p.current.Store(b)
 	ctx, cancel := context.WithCancel(context.Background())
 	p.scope.Cleanup(cancel)
-	params, err := states.SetUp(&states.Context{Ctx: ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token}, state)
+	params, err := states.SetUp(&states.Context{Ctx: ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token, Clock: clock}, state)
 	p.setupErr = err
 	return params, err
 }

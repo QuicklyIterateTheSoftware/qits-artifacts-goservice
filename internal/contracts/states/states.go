@@ -12,13 +12,17 @@
 //
 //	func init() {
 //		// one more step after the default set-up: what HTTP cannot do
-//		states.After("daemons", "a daemon with two versions", func(c *states.Context, params map[string]string) error {
-//			_, err := c.Deps.DB.Exec(c.Ctx, `update daemons_binary set published_at = ...`)
-//			return err
+//		states.After("releaseorigin", "a release origin recorded for a version", func(c *states.Context, params map[string]string) error {
+//			return Record(c.Ctx, c.Deps, origin) // no API writes this row
 //		})
 //		// or the whole state, in place of the default
 //		states.Register("a release origin recorded for a version", func(c *states.Context) (map[string]string, error) { ... })
 //	}
+//
+// A fixed publish time needs no step: a set-up request carries it in
+// Request.At, and the service's test clock (Clock) is held there while the
+// request runs. So a family must stamp a publish with Deps.Clock(), never with
+// time.Now() or SQL now().
 //
 // The package holds no fixture and imports no test library, so a family may
 // import it from code the binary links. Keep such a file small: SQL on the
@@ -34,6 +38,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 )
@@ -51,6 +56,48 @@ type Context struct {
 	Token func(role string) string
 	// HTTP sends the requests; http.DefaultClient when nil.
 	HTTP *http.Client
+	// Clock is the service's clock (Deps.Now). A request with At holds it
+	// at that time. Nil: the service runs on the real time, and a request
+	// with At is an error.
+	Clock *Clock
+}
+
+// Clock is the clock of the service under a contract test. It shows the real
+// time until Set holds it at one instant. A state needs that for a fixed
+// publish time ("publishedAt": "2026-02-03T09:30:00Z" in a recording): the
+// wire has no way to set one, and must not get one.
+//
+// Only a test puts a Clock into Deps.Now. The binary never does.
+type Clock struct {
+	mu   sync.Mutex
+	held time.Time
+}
+
+// Now is the held instant, else the real time. Give it to Deps.Now.
+func (c *Clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.held.IsZero() {
+		return time.Now()
+	}
+	return c.held
+}
+
+// Set holds the clock at t. The zero time lets it run again.
+func (c *Clock) Set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.held = t
+}
+
+// MustTime reads an instant such as "2026-02-03T09:30:00Z" for Request.At.
+// It panics on another form: the value is a constant of a set-up.
+func MustTime(instant string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, instant)
+	if err != nil {
+		panic("states: not an instant: " + instant)
+	}
+	return t
 }
 
 // Request is one request of a set-up.
@@ -62,6 +109,9 @@ type Request struct {
 	ContentType string
 	Header      map[string]string
 	Body        []byte
+	// At holds the service's clock at this instant while the request runs:
+	// the publish time of what the request publishes. Zero: the real time.
+	At time.Time
 }
 
 // StepError is a set-up request that got another status than it wanted.
@@ -87,6 +137,14 @@ func (e *StepError) Stub() bool { return e.Status == http.StatusNotImplemented }
 
 // Send sends r and returns the response with its body read.
 func (c *Context) Send(r Request) (*http.Response, []byte, error) {
+	if !r.At.IsZero() {
+		if c.Clock == nil {
+			return nil, nil, fmt.Errorf("states: %s %s wants the clock at %s, and the service has no test clock", r.Method, r.Path, r.At.Format(time.RFC3339))
+		}
+		// Set-up requests run one after the other, so the clock is free.
+		c.Clock.Set(r.At)
+		defer c.Clock.Set(time.Time{})
+	}
 	var body io.Reader
 	if r.Body != nil {
 		body = bytes.NewReader(r.Body)

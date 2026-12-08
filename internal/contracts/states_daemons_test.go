@@ -42,43 +42,52 @@ func fxCliDaemonContent() []byte {
 
 func init() {
 	stRegister("a daemon with two versions", func() map[string]string { return stDaemonParams(stDaemonVersion) }, stTwoDaemonVersions)
-	states.NeedsFamily("a daemon with two versions", "daemons",
-		"publish times: 2026.1.0 at 2100-01-01T00:00:00Z, 2026.2.0 at 2100-01-01T00:01:00Z")
 
 	stRegister("a daemon nothing has published", func() map[string]string { return stDaemonParams(stDaemonNewVersion) }, nil)
 
 	stRegister("the qits CLI published as a daemon", func() map[string]string {
 		return map[string]string{"daemon": stCliDaemon, "repository": stRepoDaemons, "version": stCliVersion}
 	}, func(c *states.Context) error {
-		return stPublishDaemon(c, stCliDaemon, stCliVersion, fxCliDaemonContent())
+		return stPublishDaemon(c, stCliDaemon, stCliVersion, fxCliDaemonContent(), stDaemonFirstTime)
 	})
-	states.NeedsFamily("the qits CLI published as a daemon", "daemons",
-		"publish time: qits-platform-access-cli 2100.1.0 at 2100-01-01T00:00:00Z")
 }
 
 func stDaemonParams(version string) map[string]string {
 	return map[string]string{"daemon": stDaemon, "repository": stRepoDaemons, "version": version}
 }
 
-// stPublishDaemon publishes one daemon binary as a CI run does.
-func stPublishDaemon(c *states.Context, daemon, version string, binary []byte) error {
+// The fixed publish times of the Java class. They are far in the future, so
+// no recording moves with the day the test runs, and the GC never takes a
+// version for older than its grace window.
+const (
+	stDaemonFirstTime  = "2100-01-01T00:00:00Z"
+	stDaemonSecondTime = "2100-01-01T00:01:00Z"
+	// The condemned version is old: the GC does not count it as read inside the window.
+	stDaemonCondemnedTime = "2020-01-01T00:00:00Z"
+)
+
+// stPublishDaemon publishes one daemon binary as a CI run does, with the
+// service's clock held at publishedAt.
+func stPublishDaemon(c *states.Context, daemon, version string, binary []byte, publishedAt string) error {
 	return stExpect(c, states.Request{
 		Method:      "PUT",
 		Path:        "/artifacts/daemons/" + daemon + "/" + version,
 		ContentType: "application/octet-stream",
 		Body:        binary,
+		At:          states.MustTime(publishedAt),
 	}, 201)
 }
 
 // stContractDaemon publishes one version of contract-daemon.
-func stContractDaemon(c *states.Context, version string) error {
-	return stPublishDaemon(c, stDaemon, version, fxDaemonContent(version))
+func stContractDaemon(c *states.Context, version, publishedAt string) error {
+	return stPublishDaemon(c, stDaemon, version, fxDaemonContent(version), publishedAt)
 }
 
-// stTwoDaemonVersions publishes 2026.1.0 and then 2026.2.0 of contract-daemon.
+// stTwoDaemonVersions publishes 2026.1.0 and, a minute later, 2026.2.0 of
+// contract-daemon.
 func stTwoDaemonVersions(c *states.Context) error {
-	if err := stContractDaemon(c, stDaemonOlderVersion); err != nil {
+	if err := stContractDaemon(c, stDaemonOlderVersion, stDaemonFirstTime); err != nil {
 		return err
 	}
-	return stContractDaemon(c, stDaemonVersion)
+	return stContractDaemon(c, stDaemonVersion, stDaemonSecondTime)
 }

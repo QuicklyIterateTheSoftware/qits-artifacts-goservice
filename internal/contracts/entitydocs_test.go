@@ -33,20 +33,20 @@ var entityDocs = entitydocs.Options{
 			"Each family hands its files out through its own tables and routes"),
 		// releaseorigin
 		"release_origin": entitydocs.Domain("listReleaseOrigins"),
-		// The families' tables, as they stood when this map was written. The
-		// owner of each family corrects its own lines.
+		// The families' tables, checked against the migrations and the routes
+		// when the families were joined. The owner of each family keeps its
+		// own lines current.
 		"blobs_record":          entitydocs.Domain("listArtifactRecords", "uploadBlob"),
 		"contenthash_entry":     entitydocs.Domain("getContentHash", "getNewestContentHash"),
-		"maven_content_hash":    entitydocs.Domain("getContentHash", "getNewestContentHash"),
 		"daemons_binary":        entitydocs.Domain("listDaemons", "listDaemonVersions"),
 		"docs_site":             entitydocs.Domain("listDocsSites", "listDocsVersions", "getDocsVersion", "listDocsSiteSummaries", "listDocsVersionSummaries"),
 		"docs_file":             entitydocs.Domain("getDocsVersion"),
-		"gomod_version":         entitydocs.Domain("listGoModuleVersions"),
-		"gomod_file":            entitydocs.Technical("The files of a Go module version; the go command reads them by path"),
-		"maven_file":            entitydocs.Domain("listMavenPackages", "listMavenVersionSummaries"),
+		"gomod_version":         entitydocs.Technical("The lock of one Go module version while its files are written. A row does not mean the version is published"),
+		"gomod_file":            entitydocs.Domain("listGoModuleVersions"),
+		"maven_file":            entitydocs.Domain("getMavenMetadata", "listMavenPackages", "listMavenVersionSummaries"),
 		"npm_version":           entitydocs.Domain("getNpmPackument", "listNpmPackages", "listNpmVersionSummaries"),
 		"npm_dist_tag":          entitydocs.Domain("getNpmPackument"),
-		"npm_version_tombstone": entitydocs.Technical("Versions that were removed, so that a version is never published twice"),
+		"npm_version_tombstone": entitydocs.Technical("Versions the GC or a purge deleted. Such a version may be published again only with the same tarball bytes"),
 		"oci_manifest":          entitydocs.Domain("listImages", "listImageManifestSummaries"),
 		"oci_manifest_ref":      entitydocs.Technical("Which blobs a manifest names; the GC reads it"),
 		"oci_tag":               entitydocs.Domain("listImageTags", "listImageTagSummaries"),

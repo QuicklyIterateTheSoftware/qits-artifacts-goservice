@@ -9,6 +9,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
@@ -21,13 +22,20 @@ import (
 //   - the upload idle timeout on the body;
 //   - the mount rule: the source of a cross-repository mount must be an
 //     image of an OCI repository, else the request is a plain session start;
-//   - a touch of a mounted blob (see lock.go).
+//   - a touch of a mounted blob (see lock.go);
+//   - the monolithic upload: a POST with ?digest= is the whole blob
+//     (monolithic, below). Distribution alone opens a session and leaves
+//     the body unread.
 //
 // These requests never ask the Java service: a publish does not go upstream.
 func (g *Registry) upload(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
 	if r.Method == http.MethodPost {
 		q := r.URL.Query()
+		if rt.uuid == "" && q.Has("digest") && !q.Has("mount") {
+			g.monolithic(w, r, rt, q.Get("digest"))
+			return
+		}
 		mount, from := q.Get("mount"), q.Get("from")
 		if mount != "" && from != "" && !g.mountable(ctx, from) {
 			// The caller may read every image, so there is no right to
@@ -69,6 +77,76 @@ func (g *Registry) upload(w http.ResponseWriter, r *http.Request, rt route) {
 	if body.over.Load() {
 		g.cancelUpload(ctx, rt)
 	}
+}
+
+// monolithic is POST /v2/<name>/blobs/uploads/?digest=<digest>: the body is
+// the whole blob. The answers are the Java service's:
+//
+//	201  stored; Location and Docker-Content-Digest name the digest as sent
+//	400  DIGEST_INVALID: the digest is not sha256:<64 hex>, or the body does
+//	     not hash to it (an empty body hashes to the digest of nothing)
+//	413  SIZE_INVALID: over the layer cap
+//
+// The body is staged on the volume first, with the cap and the idle
+// timeout, and is hashed there. Only a body that hashes to the digest goes
+// into the store, through the same writer as a copied blob (storeBlob). A
+// refused upload leaves nothing; the Java service kept wrong bytes under
+// their real digest, which no client could see. Like every blob upload it
+// takes no store lock (lock.go).
+func (g *Registry) monolithic(w http.ResponseWriter, r *http.Request, rt route, claimed string) {
+	ctx := r.Context()
+	dgst, err := digest.Parse(claimed)
+	if err != nil || dgst.Algorithm() != digest.SHA256 {
+		httpkit.Close(w)
+		writeError(w, http.StatusBadRequest, "DIGEST_INVALID", "digest is not a well-formed sha256 digest", map[string]any{"digest": claimed})
+		return
+	}
+	limit := g.limits.OCILayer
+	tooLarge := func() {
+		httpkit.Close(w)
+		writeError(w, http.StatusRequestEntityTooLarge, "SIZE_INVALID", httpkit.CapMessage(limit), nil)
+	}
+	if r.ContentLength > limit {
+		tooLarge()
+		return
+	}
+	temp, err := g.volume.Stage(ctx, httpkit.Upload(w, r, g.idle), blobfs.WriteOptions{MaxBytes: limit})
+	var over *blobfs.TooLargeError
+	switch {
+	case err == nil:
+	case httpkit.UploadFailure(w, err): // the bare 413 of the global ceiling
+		return
+	case errors.As(err, &over):
+		tooLarge()
+		return
+	default:
+		writeError(w, http.StatusBadRequest, "BLOB_UPLOAD_INVALID", "upload stream failed: "+err.Error(), nil)
+		return
+	}
+	defer temp.Discard()
+	if actual := temp.SHA256(); actual != dgst.Encoded() {
+		writeError(w, http.StatusBadRequest, "DIGEST_INVALID", "uploaded content does not match the claimed digest",
+			map[string]any{"expected": claimed, "actual": "sha256:" + actual})
+		return
+	}
+	repo, err := g.repository(ctx, rt.name)
+	if err == nil {
+		err = g.storeBlob(ctx, repo, dgst, temp)
+	}
+	if err != nil {
+		g.log.Error("oci: a monolithic upload could not be stored", "name", rt.name, "digest", claimed, "error", err)
+		writeError(w, http.StatusInternalServerError, "UNKNOWN", "the blob could not be stored", nil)
+		return
+	}
+	// The blob may have been here already, and old: keep the sweep away
+	// from it until the manifest that names it arrives.
+	g.touch(dgst)
+	h := w.Header()
+	h.Set("Location", Mount+"/"+rt.name+"/blobs/"+claimed)
+	h.Set("Docker-Content-Digest", claimed)
+	h.Set("Docker-Distribution-Api-Version", "registry/2.0")
+	h.Set("Content-Length", "0")
+	w.WriteHeader(http.StatusCreated)
 }
 
 // mountable reports whether from is an image name of an OCI repository.

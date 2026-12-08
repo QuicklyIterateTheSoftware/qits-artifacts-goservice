@@ -56,42 +56,71 @@ func manifestIsLocal(ctx context.Context, repo distribution.Repository, ref stri
 
 // copyManifest fetches a manifest from the Java service and stores it, with
 // its tag when it was asked for by tag, and with its rows. The handler then
-// serves the local copy. The publisher is not known: the rows say
-// source 'upstream' and published_by NULL.
+// serves the local copy. Its layers are not local yet: they follow, one
+// miss at a time.
 func (g *Registry) copyManifest(r *http.Request, repo distribution.Repository, rt route) error {
 	ctx := r.Context()
-	o := blobfs.WriteOptions{MaxBytes: g.limits.OCIManifest}
-	want, err := digest.Parse(rt.ref)
-	byDigest := err == nil
-	if byDigest && want.Algorithm() != digest.SHA256 {
-		return upstream.ErrNotFound // the Java service knows sha256 only
-	}
-	if byDigest {
-		o.SHA256 = want.Encoded()
-	}
-	got, err := g.up.Fetch(ctx, upstream.CallerOf(r), r.URL.EscapedPath(), o)
+	got, err := g.fetchManifest(ctx, upstream.CallerOf(r), rt.name, rt.ref)
 	if err != nil {
 		return err
+	}
+	return g.storeManifest(ctx, repo, rt.name, rt.ref, got, false)
+}
+
+// javaManifest is a manifest as the Java service sent it.
+type javaManifest struct {
+	raw         []byte
+	contentType string
+	manifest    distribution.Manifest
+	desc        v1.Descriptor
+}
+
+// fetchManifest reads one manifest from the Java service, by tag or by
+// digest, and checks it: its size, its digest, and that it is a document
+// this registry stores. Nothing is stored. A manifest is small (the
+// manifest cap), so it is held in memory.
+func (g *Registry) fetchManifest(ctx context.Context, who upstream.Caller, name, ref string) (*javaManifest, error) {
+	o := blobfs.WriteOptions{MaxBytes: g.limits.OCIManifest}
+	if want, err := digest.Parse(ref); err == nil {
+		if want.Algorithm() != digest.SHA256 {
+			return nil, upstream.ErrNotFound // the Java service knows sha256 only
+		}
+		o.SHA256 = want.Encoded()
+	}
+	got, err := g.up.Fetch(ctx, who, Mount+"/"+name+"/manifests/"+ref, o)
+	if err != nil {
+		return nil, err
 	}
 	defer got.Temp.Discard()
 	f, err := got.Temp.Open()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	raw, err := io.ReadAll(f)
 	f.Close()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	contentType := got.Header.Get("Content-Type")
 	m, desc, err := distribution.UnmarshalManifest(contentType, raw)
 	if err != nil {
-		return fmt.Errorf("%w: not a manifest this registry stores: %v", upstream.ErrBroken, err)
+		return nil, fmt.Errorf("%w: not a manifest this registry stores: %v", upstream.ErrBroken, err)
 	}
 	if header := got.Header.Get("Docker-Content-Digest"); header != "" && header != digest.FromBytes(raw).String() {
-		return fmt.Errorf("%w: the manifest does not hash to its Docker-Content-Digest", upstream.ErrBroken)
+		return nil, fmt.Errorf("%w: the manifest does not hash to its Docker-Content-Digest", upstream.ErrBroken)
 	}
+	return &javaManifest{raw: raw, contentType: contentType, manifest: m, desc: desc}, nil
+}
 
+// storeManifest puts a manifest of the Java service into the store, under
+// the store lock: the manifest, its tag when ref is a tag, and its rows.
+// The publisher is not known: the rows say source 'upstream' and
+// published_by NULL.
+//
+// verify says whether the store checks that everything the manifest names
+// is here. A copy on a read stores the manifest first, so it cannot check;
+// a copy of a whole image (CopyImage) stores it last and checks.
+func (g *Registry) storeManifest(ctx context.Context, repo distribution.Repository, name, ref string, got *javaManifest, verify bool) error {
 	// The store must outlive a client that hangs up.
 	ctx = context.WithoutCancel(ctx)
 	conn, release, err := g.lockStore(ctx, true)
@@ -99,31 +128,51 @@ func (g *Registry) copyManifest(r *http.Request, repo distribution.Repository, r
 		return err
 	}
 	defer release()
-	// Without this option Put refuses the manifest: its layers are not
-	// local yet. They follow, one miss at a time.
-	ms, err := repo.Manifests(ctx, storage.SkipLayerVerification())
+	var options []distribution.ManifestServiceOption
+	if !verify {
+		// Without this option Put refuses a manifest whose layers are not
+		// local.
+		options = append(options, storage.SkipLayerVerification())
+	}
+	ms, err := repo.Manifests(ctx, options...)
 	if err != nil {
 		return err
 	}
-	dgst, err := ms.Put(ctx, m)
+	dgst, err := ms.Put(ctx, got.manifest)
 	if err != nil {
 		return err
 	}
-	repository, image, _ := split(rt.name)
-	s := stored{repository: repository, image: image, digest: dgst.String(), contentType: contentType, raw: raw, source: SourceUpstream}
-	if !byDigest {
+	repository, image, _ := split(name)
+	s := stored{repository: repository, image: image, digest: dgst.String(), contentType: got.contentType, raw: got.raw, source: SourceUpstream}
+	if _, err := digest.Parse(ref); err != nil {
+		desc := got.desc
 		desc.Digest = dgst
-		if err := repo.Tags(ctx).Tag(ctx, rt.ref, desc); err != nil {
+		if err := repo.Tags(ctx).Tag(ctx, ref, desc); err != nil {
 			return err
 		}
-		s.tag = rt.ref
+		s.tag = ref
 	}
 	if err := g.recordOn(ctx, conn, s); err != nil {
 		// The copy is in the store and will be served; the repair at the
 		// next start writes the rows.
-		g.log.Error("oci: a copied manifest is stored, but its rows could not be written", "name", rt.name, "reference", rt.ref, "error", err)
+		g.log.Error("oci: a copied manifest is stored, but its rows could not be written", "name", name, "reference", ref, "error", err)
 	}
 	return nil
+}
+
+// fetchBlob reads one blob from the Java service into a temp file on the
+// volume, checks its digest and the layer cap there, and puts it into the
+// store. It returns the bytes read. On an error nothing is stored.
+func (g *Registry) fetchBlob(ctx context.Context, who upstream.Caller, repo distribution.Repository, name string, dgst digest.Digest) (int64, error) {
+	if dgst.Algorithm() != digest.SHA256 {
+		return 0, upstream.ErrNotFound // the Java service knows sha256 only
+	}
+	got, err := g.up.Fetch(ctx, who, Mount+"/"+name+"/blobs/"+dgst.String(), blobfs.WriteOptions{MaxBytes: g.limits.OCILayer, SHA256: dgst.Encoded()})
+	if err != nil {
+		return 0, err
+	}
+	defer got.Temp.Discard()
+	return got.Temp.Size(), g.storeBlob(ctx, repo, dgst, got.Temp)
 }
 
 // readBlob is GET and HEAD /v2/<name>/blobs/<digest>.
@@ -186,11 +235,7 @@ func (g *Registry) readBlob(w http.ResponseWriter, r *http.Request, rt route) {
 			return
 		}
 	}
-	got, err := g.up.Fetch(ctx, who, path, o)
-	if err == nil {
-		err = g.storeBlob(ctx, repo, dgst, got.Temp)
-		got.Temp.Discard()
-	}
+	_, err = g.fetchBlob(ctx, who, repo, rt.name, dgst)
 	switch {
 	case err == nil, errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
 		local()

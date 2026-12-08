@@ -415,7 +415,7 @@ func TestTwoProcesses(t *testing.T) {
 					errs[i] = err
 					return
 				}
-				outcomes[i], _, errs[i] = h.store(ctx, temp, "twin", version, time.Now(), files.SourcePublish, "ci")
+				outcomes[i], _, errs[i] = storeBinary(ctx, h.d, temp, "twin", version, time.Now(), files.SourcePublish, "ci")
 			}()
 		}
 		wg.Wait()

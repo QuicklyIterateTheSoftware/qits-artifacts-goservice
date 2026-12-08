@@ -18,7 +18,9 @@
 // time the Java service recorded. A PUT of a version that only the Java
 // service holds answers 409.
 //
-// For the GC and the explorer: List, Names, Versions, Has, Find and Delete.
+// For the GC and the explorer: List, Names, Versions, Has, Find and Delete;
+// NamesWithUpstream and VersionsWithUpstream add what only the Java service
+// holds. For the backfill: Copy.
 package daemons
 
 import (
@@ -28,7 +30,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -178,7 +179,10 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version st
 func (h *handler) relay(w http.ResponseWriter, r *http.Request, name, version string) {
 	d := h.d
 	err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: d.Config.Limits.Daemon}, nil,
-		func(got *upstream.Fetched) error { return h.keep(r, name, version, got) })
+		func(got *upstream.Fetched) error {
+			_, err := keep(r.Context(), d, upstream.CallerOf(r), name, version, got)
+			return err
+		})
 	switch {
 	case err == nil, errors.Is(err, upstream.ErrServed):
 	case errors.Is(err, upstream.ErrOff), errors.Is(err, upstream.ErrNotFound):
@@ -189,58 +193,77 @@ func (h *handler) relay(w http.ResponseWriter, r *http.Request, name, version st
 	}
 }
 
-// keep stores a binary that was copied from the Java service.
+// Copy copies one version from the Java service into this store, with the
+// publish time the Java service recorded. It is for the backfill; a read
+// does the same on a miss. who must be allowed to read the Java explorer
+// (admin, agent, system, ci-run): the publish time comes from there.
+//
+// copied is false and bytes is 0 when the version is stored here already.
+// bytes is what this call fetched from the Java service. The Java service
+// does not have it: an error that wraps upstream.ErrNotFound. Upstream off:
+// upstream.ErrOff. On an error nothing is stored.
+func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, name, version string) (copied bool, bytes int64, err error) {
+	path := Mount + "/" + name + "/" + version
+	if !binaryPath.MatchString(path) {
+		return false, 0, fmt.Errorf("daemons: %q %q is not a daemon name and version", name, version)
+	}
+	if ok, err := Has(ctx, d.DB, Repository, name, version); err != nil || ok {
+		return false, 0, err
+	}
+	got, err := d.Upstream.Fetch(ctx, who, path, blobfs.WriteOptions{MaxBytes: d.Config.Limits.Daemon})
+	if err != nil {
+		if errors.Is(err, upstream.ErrNotFound) {
+			err = fmt.Errorf("daemons: %s version %s: %w", name, version, err)
+		}
+		return false, 0, err
+	}
+	defer got.Temp.Discard()
+	size := got.Temp.Size()
+	outcome, err := keep(ctx, d, who, name, version, got)
+	// Not Created: another writer stored this version first.
+	return err == nil && outcome == files.Created, size, err
+}
+
+// keep stores a binary that was copied from the Java service. The relay of
+// a read and Copy both end here.
 //
 // It first reads the version's publish time from the Java explorer. Without
 // that time nothing is stored: "latest" is the version with the newest
 // publish time, so a copy stamped "now" would become the latest version. The
-// caller already has its bytes; the next reader that may read the explorer
+// reader already has its bytes; the next reader that may read the explorer
 // (admin, agent, system, ci-run) stores the binary.
-func (h *handler) keep(r *http.Request, name, version string, got *upstream.Fetched) error {
-	d, ctx := h.d, r.Context()
-	var listing struct {
-		Versions []struct {
-			Version     string `json:"version"`
-			Digest      string `json:"digest"`
-			PublishedAt string `json:"publishedAt"`
-		} `json:"versions"`
+func keep(ctx context.Context, d *app.Deps, who upstream.Caller, name, version string, got *upstream.Fetched) (files.Outcome, error) {
+	listed, err := javaVersions(ctx, d, who, Repository, name)
+	if err != nil {
+		return 0, fmt.Errorf("daemons: the publish time of %s %s is not known: %w", name, version, err)
 	}
-	explorer := "/artifacts/api/repositories/" + Repository + "/daemons/" + url.PathEscape(name) + "/versions"
-	if err := d.Upstream.GetJSON(ctx, upstream.CallerOf(r), explorer, 0, &listing); err != nil {
-		return fmt.Errorf("daemons: the publish time of %s %s is not known: %w", name, version, err)
-	}
-	var publishedAt time.Time
-	found := false
-	for _, v := range listing.Versions {
+	for _, v := range listed {
 		if v.Version != version {
 			continue
 		}
 		if v.Digest != "sha256:"+got.Temp.SHA256() {
-			return fmt.Errorf("daemons: %s %s: the Java service lists %s, the copied bytes are sha256:%s", name, version, v.Digest, got.Temp.SHA256())
+			return 0, fmt.Errorf("daemons: %s %s: %w: the Java service lists %s, the copied bytes are sha256:%s", name, version, upstream.ErrBroken, v.Digest, got.Temp.SHA256())
 		}
-		t, err := time.Parse(time.RFC3339Nano, v.PublishedAt)
+		publishedAt, err := time.Parse(time.RFC3339Nano, v.PublishedAt)
 		if err != nil {
-			return fmt.Errorf("daemons: %s %s: publishedAt %q: %w", name, version, v.PublishedAt, err)
+			return 0, fmt.Errorf("daemons: %s %s: %w: publishedAt %q", name, version, upstream.ErrBroken, v.PublishedAt)
 		}
-		publishedAt, found = t, true
+		outcome, _, err := storeBinary(ctx, d, got.Temp, name, version, publishedAt, files.SourceUpstream, "")
+		return outcome, err
 	}
-	if !found {
-		return fmt.Errorf("daemons: the Java explorer does not list %s %s", name, version)
-	}
-	_, _, err := h.store(ctx, got.Temp, name, version, publishedAt, files.SourceUpstream, "")
-	return err
+	return 0, fmt.Errorf("daemons: %w: the Java explorer does not list %s %s", upstream.ErrBroken, name, version)
 }
 
-// store writes the file, its stored_file row and the daemons_binary row in
-// one step. The first writer of a version wins: the outcome says so.
-func (h *handler) store(ctx context.Context, temp *blobfs.Temp, name, version string, publishedAt time.Time, source, publisher string) (files.Outcome, store.StoredFile, error) {
+// storeBinary writes the file, its stored_file row and the daemons_binary
+// row in one step. The first writer of a version wins: the outcome says so.
+func storeBinary(ctx context.Context, d *app.Deps, temp *blobfs.Temp, name, version string, publishedAt time.Time, source, publisher string) (files.Outcome, store.StoredFile, error) {
 	path, err := repositories.Path(repositories.DaemonBinaries, Repository, name, version)
 	if err != nil {
 		temp.Discard()
 		return 0, store.StoredFile{}, err
 	}
 	sha, size := temp.SHA256(), temp.Size()
-	return h.d.Files.Publish(ctx, temp, files.New{
+	return d.Files.Publish(ctx, temp, files.New{
 		Path: path, Repository: Repository, ContentType: "application/octet-stream", PublishedBy: publisher, Source: source,
 	}, func(q *store.Queries) error {
 		return q.DaemonsInsertBinary(ctx, store.DaemonsInsertBinaryParams{
@@ -303,7 +326,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 	}
 	publishedAt := d.Clock().UTC().Truncate(time.Microsecond)
 	sha, size := temp.SHA256(), temp.Size()
-	outcome, row, err := h.store(ctx, temp, name, version, publishedAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
+	outcome, row, err := storeBinary(ctx, d, temp, name, version, publishedAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
 	switch {
 	case err != nil:
 		h.fail(w, "publishing a daemon binary", err)

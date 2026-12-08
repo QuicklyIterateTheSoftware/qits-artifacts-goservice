@@ -167,8 +167,8 @@ func (q *Queries) DocsInsertFiles(ctx context.Context, arg DocsInsertFilesParams
 
 const docsInsertSite = `-- name: DocsInsertSite :one
 
-INSERT INTO docs_site (repository, name, version, file_count, total_bytes, published_at, published_by, source, meta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO docs_site (repository, name, version, file_count, total_bytes, published_at, published_by, source, meta, stored_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (repository, name, version) DO NOTHING
 RETURNING repository, name, version, file_count, total_bytes, published_at, accessed_at, published_by, source, stored_at, meta
 `
@@ -183,6 +183,7 @@ type DocsInsertSiteParams struct {
 	PublishedBy *string
 	Source      string
 	Meta        []byte
+	StoredAt    pgtype.Timestamptz
 }
 
 // Queries of internal/docs. Only that package's owner edits this file.
@@ -199,6 +200,7 @@ func (q *Queries) DocsInsertSite(ctx context.Context, arg DocsInsertSiteParams) 
 		arg.PublishedBy,
 		arg.Source,
 		arg.Meta,
+		arg.StoredAt,
 	)
 	var i DocsSite
 	err := row.Scan(

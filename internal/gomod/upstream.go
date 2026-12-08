@@ -14,8 +14,11 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
@@ -126,28 +129,33 @@ func (e *differsError) Error() string {
 // copyVersion copies one version from the Java service: its .mod, its .zip,
 // its .info when one was published there (else the time of its derived
 // .info). After it the version is visible here. The content hash is not
-// copied here: internal/contenthash asks the Java ledger itself.
+// copied here: internal/contenthash asks the Java ledger itself on a read,
+// and CopyVersion copies it.
 // upstream.ErrOff and upstream.ErrNotFound mean there is nothing to copy.
+// fetched counts the bytes of the files read from the Java service.
 //
 // Two copies of one version at once are safe: both fetch, the first writer
 // of each file wins, the second finds the same bytes.
-func (h *handler) copyVersion(ctx context.Context, who upstream.Caller, c coordinate) error {
+func (h *handler) copyVersion(ctx context.Context, who upstream.Caller, c coordinate) (fetched int64, err error) {
 	up := h.d.Upstream
 	mod, err := up.Fetch(ctx, who, c.base()+".mod", blobfs.WriteOptions{MaxBytes: MaxModBytes})
 	if err != nil {
-		return err
+		return fetched, err
 	}
 	defer mod.Temp.Discard()
+	fetched += mod.Temp.Size()
 	zip, err := up.Fetch(ctx, who, c.base()+".zip", blobfs.WriteOptions{MaxBytes: h.d.Config.Limits.GoZip})
 	if err != nil {
-		return err
+		return fetched, err
 	}
 	defer zip.Temp.Discard()
+	fetched += zip.Temp.Size()
 	info, err := up.Fetch(ctx, who, c.base()+".info", blobfs.WriteOptions{MaxBytes: MaxInfoBytes})
 	if err != nil {
-		return err
+		return fetched, err
 	}
 	defer info.Temp.Discard()
+	fetched += info.Temp.Size()
 
 	// The Java service sends an ETag only for an .info that was published.
 	// Without one the .info is derived from the time its zip landed: keep
@@ -166,16 +174,16 @@ func (h *handler) copyVersion(ctx context.Context, who upstream.Caller, c coordi
 	// The cross-file check below needs the SHA-256 of the zip's go.mod.
 	zf, err := zip.Temp.Open()
 	if err != nil {
-		return err
+		return fetched, err
 	}
 	goModSHA256, err := readZip(c.module, c.version, zf, false)
 	zf.Close()
 	if err != nil {
-		return fmt.Errorf("%w: the zip of %s@%s: %v", upstream.ErrBroken, c.module, c.version, err)
+		return fetched, fmt.Errorf("%w: the zip of %s@%s: %v", upstream.ErrBroken, c.module, c.version, err)
 	}
 
 	if err := h.d.Queries().GomodEnsureVersion(ctx, store.GomodEnsureVersionParams{Repository: c.repository, ModulePath: c.module, Version: c.version}); err != nil {
-		return err
+		return fetched, err
 	}
 	put := func(kind string, temp *blobfs.Temp, f newFile) error {
 		f.coordinate, f.kind, f.source = c, kind, files.SourceUpstream
@@ -191,13 +199,60 @@ func (h *handler) copyVersion(ctx context.Context, who upstream.Caller, c coordi
 		return nil
 	}
 	if err := put(KindMod, mod.Temp, newFile{}); err != nil {
-		return err
+		return fetched, err
 	}
 	if err := put(KindZip, zip.Temp, newFile{goModSHA256: goModSHA256, createdAt: zipTime}); err != nil {
-		return err
+		return fetched, err
 	}
 	if infoPublished {
-		return put(KindInfo, info.Temp, newFile{})
+		return fetched, put(KindInfo, info.Temp, newFile{})
 	}
-	return nil
+	return fetched, nil
+}
+
+// CopyVersion copies one version of a module from the Java service into
+// this store without a client read: .mod, .zip, the .info when one was
+// published there, and the content hash. It is the copy of the read path
+// (copyVersion). module and version are in their real case, not escaped.
+//
+// copied is false and err is nil when the version is here already; then
+// only a missing content hash is read from the Java service. bytes counts
+// the files fetched in this call.
+//
+// The Java service does not have the version: an error that wraps
+// upstream.ErrNotFound. The upstream is off: upstream.ErrOff. A broken body
+// wraps upstream.ErrBroken, and the version does not become visible here.
+func CopyVersion(ctx context.Context, d *app.Deps, who upstream.Caller, repository, module, version string) (copied bool, bytes int64, err error) {
+	h := &handler{d: d}
+	if _, err := repositories.Find(ctx, d.DB, repository, repositories.GoModules); err != nil {
+		return false, 0, err
+	}
+	if why := CheckModulePath(module); why != "" {
+		return false, 0, fmt.Errorf("gomod: invalid module path %s: %s", module, why)
+	}
+	if _, canonical := ParseVersion(version); !canonical {
+		return false, 0, fmt.Errorf("gomod: invalid version %s: not a canonical semantic version", version)
+	}
+	// The hash ledger of this ecosystem covers one repository.
+	hash := func() error {
+		if repository != contenthash.RepositoryOf(contenthash.Go) {
+			return nil
+		}
+		return contenthash.Adopt(ctx, d, who, contenthash.Go, module, version)
+	}
+	rows, err := d.Queries().GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version})
+	if err != nil {
+		return false, 0, err
+	}
+	if visible(kindsOf(rows)) {
+		return false, 0, hash()
+	}
+	if !d.Upstream.Enabled() {
+		return false, 0, upstream.ErrOff
+	}
+	bytes, err = h.copyVersion(ctx, who, coordinate{repository, module, version, Escape(module), Escape(version)})
+	if err != nil {
+		return false, bytes, err
+	}
+	return true, bytes, hash()
 }

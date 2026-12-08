@@ -21,7 +21,8 @@
 // with the creation time the Java service recorded, and then answered from
 // here. The package listing is the union of both stores.
 //
-// For the GC and the explorer: List, Versions, Has, Find and Delete.
+// For the GC and the explorer: List, Versions, Has, Find and Delete. For the
+// backfill: Copy.
 package sbom
 
 import (
@@ -138,7 +139,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if m := packagePath.FindStringSubmatch(path); m != nil && r.Method == http.MethodGet {
 		if name, err := url.PathUnescape(m[2]); err == nil {
-			h.versions(w, r, m[1], name, Mount+"/"+m[1]+"/"+m[2])
+			h.versions(w, r, m[1], name)
 			return
 		}
 	}
@@ -217,48 +218,88 @@ func (h *handler) find(r *http.Request, id identity) (row store.SbomDocument, fo
 	return row, err == nil, nil, err
 }
 
-// copyFromJava stores a document that only the Java service holds, with the
-// creation time and spec version of the Java listing. It reports false when
-// the Java service does not have it, or is off. This is the one place a
-// document read calls the upstream.
+// copyFromJava is Copy for a read: a document that the Java service does
+// not have, and an upstream that is off, are "not found", not an error.
 func (h *handler) copyFromJava(r *http.Request, id identity) (bool, error) {
-	d, ctx, who := h.d, r.Context(), upstream.CallerOf(r)
-	if !d.Upstream.Enabled() {
-		return false, nil
-	}
-	path := r.URL.EscapedPath()
-	got, err := d.Upstream.Fetch(ctx, who, path, blobfs.WriteOptions{MaxBytes: d.Config.Limits.SBOM})
+	_, _, err := copyDocument(r.Context(), h.d, upstream.CallerOf(r), id)
 	if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
 		return false, nil
 	}
+	// A lost race is a success too: the caller reads the winner's row.
+	return err == nil, err
+}
+
+// Copy copies one document from the Java service into this store, with the
+// creation time and spec version of the Java listing. It is for the
+// backfill; a read does the same on a miss.
+//
+// copied is false and bytes is 0 when the document is stored here already.
+// bytes is what this call fetched from the Java service. The Java service
+// does not have it: an error that wraps upstream.ErrNotFound. Upstream off:
+// upstream.ErrOff. On an error nothing is stored.
+func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, packageType, packageName, version string) (copied bool, bytes int64, err error) {
+	id := identity{packageType, packageName, version}
+	_, err = store.New(d.DB).SbomGetDocument(ctx, id.key())
+	if err == nil {
+		return false, 0, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, 0, err
+	}
+	return copyDocument(ctx, d, who, id)
+}
+
+// copyDocument fetches a document that is not here and stores it. This is
+// the one place that copies a document from the upstream.
+func copyDocument(ctx context.Context, d *app.Deps, who upstream.Caller, id identity) (bool, int64, error) {
+	if !d.Upstream.Enabled() {
+		return false, 0, upstream.ErrOff
+	}
+	pkg := wirePackagePath(id.packageType, id.name)
+	got, err := d.Upstream.Fetch(ctx, who, pkg+"/-/"+url.PathEscape(id.version), blobfs.WriteOptions{MaxBytes: d.Config.Limits.SBOM})
 	if err != nil {
-		return false, err
+		if errors.Is(err, upstream.ErrNotFound) {
+			err = fmt.Errorf("sbom: %s %s version %s: %w", id.packageType, id.name, id.version, err)
+		}
+		return false, 0, err
 	}
 	defer got.Temp.Discard()
-	listed, err := h.javaListing(ctx, who, path[:strings.LastIndex(path, "/-/")])
+	size := got.Temp.Size()
+	listed, err := javaListing(ctx, d, who, pkg)
 	if err != nil {
-		return false, err
+		return false, size, err
 	}
 	for _, v := range listed {
 		if v.Version != id.version {
 			continue
 		}
 		if v.Digest != "sha256:"+got.Temp.SHA256() {
-			return false, fmt.Errorf("%w: the listing says %s, the document is sha256:%s", upstream.ErrBroken, v.Digest, got.Temp.SHA256())
+			return false, size, fmt.Errorf("%w: the listing says %s, the document is sha256:%s", upstream.ErrBroken, v.Digest, got.Temp.SHA256())
 		}
 		createdAt, err := time.Parse(time.RFC3339Nano, v.CreatedAt)
 		if err != nil {
-			return false, fmt.Errorf("%w: createdAt %q", upstream.ErrBroken, v.CreatedAt)
+			return false, size, fmt.Errorf("%w: createdAt %q", upstream.ErrBroken, v.CreatedAt)
 		}
 		spec := v.SpecVersion
 		if spec == "" {
 			_, params, _ := mime.ParseMediaType(got.Header.Get("Content-Type"))
 			spec = params["version"]
 		}
-		_, _, err = h.store(ctx, got.Temp, id, spec, createdAt, files.SourceUpstream, "")
-		return err == nil, err
+		outcome, _, err := storeDocument(ctx, d, got.Temp, id, spec, createdAt, files.SourceUpstream, "")
+		// Not Created: another writer stored this identity first.
+		return err == nil && outcome == files.Created, size, err
 	}
-	return false, fmt.Errorf("%w: the listing does not name version %s", upstream.ErrBroken, id.version)
+	return false, size, fmt.Errorf("%w: the listing does not name version %s", upstream.ErrBroken, id.version)
+}
+
+// wirePackagePath is a package's path on the Java service. Each name segment
+// is escaped on its own, so the slashes of a nested name stay slashes.
+func wirePackagePath(packageType, name string) string {
+	parts := strings.Split(name, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return Mount + "/" + url.PathEscape(packageType) + "/" + strings.Join(parts, "/")
 }
 
 // javaVersion is one entry of the Java service's package listing.
@@ -273,27 +314,27 @@ type javaVersion struct {
 // javaListing reads the Java service's listing of one package. A package
 // the Java service does not know, and an upstream that is off, are an empty
 // list.
-func (h *handler) javaListing(ctx context.Context, who upstream.Caller, packagePath string) ([]javaVersion, error) {
+func javaListing(ctx context.Context, d *app.Deps, who upstream.Caller, packagePath string) ([]javaVersion, error) {
 	var listing struct {
 		Versions []javaVersion `json:"versions"`
 	}
-	err := h.d.Upstream.GetJSON(ctx, who, packagePath, listingCap, &listing)
+	err := d.Upstream.GetJSON(ctx, who, packagePath, listingCap, &listing)
 	if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
 		return nil, nil
 	}
 	return listing.Versions, err
 }
 
-// store writes the file, its stored_file row and the sbom_document row in
+// storeDocument writes the file, its stored_file row and the sbom_document row in
 // one step. The first writer of an identity wins: the outcome says so.
-func (h *handler) store(ctx context.Context, temp *blobfs.Temp, id identity, spec string, createdAt time.Time, source, publisher string) (files.Outcome, store.StoredFile, error) {
+func storeDocument(ctx context.Context, d *app.Deps, temp *blobfs.Temp, id identity, spec string, createdAt time.Time, source, publisher string) (files.Outcome, store.StoredFile, error) {
 	path, err := Path(id.packageType, id.name, id.version)
 	if err != nil {
 		temp.Discard()
 		return 0, store.StoredFile{}, err
 	}
 	sha, size := temp.SHA256(), temp.Size()
-	return h.d.Files.Publish(ctx, temp, files.New{
+	return d.Files.Publish(ctx, temp, files.New{
 		Path: path, Repository: Repository, ContentType: mediaType + "; version=" + spec, PublishedBy: publisher, Source: source,
 	}, func(q *store.Queries) error {
 		return q.SbomInsertDocument(ctx, store.SbomInsertDocumentParams{
@@ -353,7 +394,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, id identity) {
 
 // versions is GET .../<type>/<name>: the stored versions, newest first.
 // During the migration it adds the versions only the Java service holds.
-func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, name, escapedPath string) {
+func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, name string) {
 	d, ctx := h.d, r.Context()
 	if !h.admit(w, r, packageType) {
 		return
@@ -376,7 +417,7 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, 
 			{"specVersion", row.SpecVersion}, {"digest", "sha256:" + row.Sha256},
 		}})
 	}
-	java, err := h.javaListing(ctx, upstream.CallerOf(r), escapedPath)
+	java, err := javaListing(ctx, d, upstream.CallerOf(r), wirePackagePath(packageType, name))
 	if err != nil {
 		h.upstreamFailure(w, err)
 		return
@@ -451,7 +492,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, id identity) {
 		return
 	}
 	createdAt := d.Clock().UTC().Truncate(time.Microsecond)
-	outcome, _, err := h.store(ctx, temp, id, spec, createdAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
+	outcome, _, err := storeDocument(ctx, d, temp, id, spec, createdAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
 	if err != nil {
 		h.fail(w, "publishing an sbom document", err)
 		return

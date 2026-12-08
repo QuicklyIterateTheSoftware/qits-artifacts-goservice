@@ -82,7 +82,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	if !visible(kindsOf(rows)) {
 		there, err := h.upstreamHas(ctx, upstream.CallerOf(r), c)
 		if err == nil && there {
-			err = h.copyVersion(ctx, upstream.CallerOf(r), c)
+			_, err = h.copyVersion(ctx, upstream.CallerOf(r), c)
 		}
 		if err != nil && !absent(err) {
 			httpkit.Close(w)

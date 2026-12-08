@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"regexp"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
@@ -63,6 +65,16 @@ func javaError(err error, what string) error {
 // other failure is an error: the caller must not treat the package as
 // absent.
 func (h *registry) javaPackument(ctx context.Context, who upstream.Caller, repository string, pkg packageName, what string) (*javaPackage, error) {
+	j, err := h.readJavaPackument(ctx, who, repository, pkg)
+	if err != nil {
+		return nil, javaError(err, what)
+	}
+	return j, nil
+}
+
+// readJavaPackument is javaPackument with the error of the upstream client
+// as it is (not turned into this family's HTTP answer).
+func (h *registry) readJavaPackument(ctx context.Context, who upstream.Caller, repository string, pkg packageName) (*javaPackage, error) {
 	if !h.d.Upstream.Enabled() {
 		return nil, nil
 	}
@@ -73,11 +85,11 @@ func (h *registry) javaPackument(ctx context.Context, who upstream.Caller, repos
 	case errors.Is(err, upstream.ErrOff), errors.Is(err, upstream.ErrNotFound):
 		return nil, nil
 	case err != nil:
-		return nil, javaError(err, what)
+		return nil, err
 	}
 	doc, err := parseJSON(body)
 	if err != nil || doc.kind != kObject {
-		return nil, javaError(upstream.ErrBroken, what)
+		return nil, fmt.Errorf("%w: the packument of %s is not a JSON object", upstream.ErrBroken, pkg.full)
 	}
 	j := &javaPackage{versions: newObject(), tags: newObject()}
 	if v, ok := doc.member("versions"); ok && v.kind == kObject {
@@ -179,30 +191,110 @@ func (h *registry) tarballMiss(w http.ResponseWriter, r *http.Request, repositor
 // the tarball, then stores it with its row. For a dist-tag PUT that names
 // such a version. ok is false when the Java service does not have it.
 func (h *registry) adoptVersion(ctx context.Context, who upstream.Caller, repository string, pkg packageName, version string, java *javaPackage) (ok bool, err error) {
+	_, err = h.copyVersion(ctx, who, repository, pkg, version, java)
+	var call *javaCallError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
+		return false, nil
+	case errors.As(err, &call):
+		return false, javaError(call.err, pkg.full+"@"+version+" could not be copied from it")
+	}
+	return false, err
+}
+
+// javaCallError is a failed call to the Java service, as the upstream
+// client returned it. Unwrap gives that error.
+type javaCallError struct{ err error }
+
+func (e *javaCallError) Error() string { return e.err.Error() }
+func (e *javaCallError) Unwrap() error { return e.err }
+
+// copyVersion copies one version from the Java service without a client
+// read: it fetches the tarball and stores it with adopt. java is the Java
+// packument. bytes is the size of the fetched tarball.
+//
+// The Java service does not have the version: an error that wraps
+// upstream.ErrNotFound. Another failed call to it: a *javaCallError.
+func (h *registry) copyVersion(ctx context.Context, who upstream.Caller, repository string, pkg packageName, version string, java *javaPackage) (bytes int64, err error) {
 	manifest, there := java.version(version)
 	if !there {
-		return false, nil
+		return 0, fmt.Errorf("%w: %s@%s", upstream.ErrNotFound, pkg.full, version)
 	}
-	what := pkg.full + "@" + version + " could not be copied from it"
 	path, err := tarballPath(repository, pkg, version)
 	if err != nil {
-		return false, nil
+		return 0, fmt.Errorf("%w: %s@%s has no valid tarball path", upstream.ErrNotFound, pkg.full, version)
 	}
 	hash, err := h.javaContentHash(ctx, who, repository, pkg, version)
 	if err != nil {
-		return false, javaError(err, what)
+		return 0, &javaCallError{err}
 	}
 	got, err := h.d.Upstream.Fetch(ctx, who, Mount+"/"+repository+"/"+pkg.full+"/-/"+pkg.tarballFile(version), h.tarballOptions())
-	switch {
-	case errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
-		return false, nil
-	case err != nil:
-		return false, javaError(err, what)
+	if err != nil {
+		return 0, &javaCallError{err}
 	}
-	if err := h.adopt(ctx, who, repository, pkg, version, path, manifest, java, hash, got.Temp); err != nil {
-		return false, err
+	bytes = got.Temp.Size()
+	return bytes, h.adopt(ctx, who, repository, pkg, version, path, manifest, java, hash, got.Temp)
+}
+
+// CopyVersion copies one version of a package from the Java service into
+// this store without a client read: the tarball, the version row with its
+// manifest, the Java dist-tags that name the version, and the content hash.
+// It is the copy of the read path (adopt). name may be scoped: @scope/name.
+//
+// copied is false and err is nil when there is nothing to do: the version
+// is here already, or it was deleted here (a tombstone). Then only a
+// missing content hash is read from the Java service. bytes is the size of
+// the tarball fetched in this call; the packument and the content hash are
+// not counted.
+//
+// The Java service does not have the version: an error that wraps
+// upstream.ErrNotFound. The upstream is off: upstream.ErrOff. A tarball
+// that does not match the integrity of the Java packument is an error that
+// wraps upstream.ErrBroken. After an error nothing of the version is stored.
+func CopyVersion(ctx context.Context, d *app.Deps, who upstream.Caller, repository, name, version string) (copied bool, bytes int64, err error) {
+	h := &registry{d: d}
+	if _, err := repositories.Find(ctx, d.DB, repository, repositories.NPMPackages); err != nil {
+		return false, 0, err
 	}
-	return true, nil
+	pkg, err := parsePackage(name)
+	if err != nil {
+		return false, 0, err
+	}
+	q := d.Queries()
+	_, err = q.NpmGetVersion(ctx, store.NpmGetVersionParams{Repository: repository, PackageName: pkg.full, Version: version})
+	if err == nil {
+		// Here already. The hash may be missing: adopt logs and goes on
+		// when the ledger write fails.
+		if repository == contenthash.RepositoryOf(contenthash.NPM) {
+			err = contenthash.Adopt(ctx, d, who, contenthash.NPM, pkg.full, version)
+		}
+		return false, 0, err
+	}
+	if !isNoRows(err) {
+		return false, 0, err
+	}
+	// A version deleted here stays deleted.
+	_, err = q.NpmGetTombstone(ctx, store.NpmGetTombstoneParams{Repository: repository, PackageName: pkg.full, Version: version})
+	if err == nil {
+		return false, 0, nil
+	}
+	if !isNoRows(err) {
+		return false, 0, err
+	}
+	if !d.Upstream.Enabled() {
+		return false, 0, upstream.ErrOff
+	}
+	java, err := h.readJavaPackument(ctx, who, repository, pkg)
+	if err != nil {
+		return false, 0, err
+	}
+	bytes, err = h.copyVersion(ctx, who, repository, pkg, version, java)
+	if errors.Is(err, errTombstoned) {
+		return false, bytes, nil // deleted here while the tarball came
+	}
+	return err == nil, bytes, err
 }
 
 // errTombstoned: the version was deleted here; it is not copied again.
@@ -217,7 +309,7 @@ func (h *registry) adopt(ctx context.Context, who upstream.Caller, repository st
 	integrity, shasum := integrityOf(temp), temp.Sum(blobfs.SHA1)
 	if dist, ok := manifest.member("dist"); ok {
 		if claimed, ok := dist.text("integrity"); ok && claimed != integrity {
-			return fmt.Errorf("npm: the Java tarball of %s@%s has integrity %s, its packument says %s", pkg.full, version, integrity, claimed)
+			return fmt.Errorf("npm: the Java tarball of %s@%s has integrity %s, its packument says %s: %w", pkg.full, version, integrity, claimed, upstream.ErrBroken)
 		}
 	}
 	_, _, err := h.d.Files.Publish(ctx, temp, files.New{

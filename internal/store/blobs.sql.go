@@ -78,6 +78,24 @@ func (q *Queries) BlobsFileAccess(ctx context.Context, repository string) ([]Blo
 	return items, nil
 }
 
+const blobsHasUpstreamRecord = `-- name: BlobsHasUpstreamRecord :one
+SELECT EXISTS (SELECT 1 FROM blobs_record
+               WHERE repository = $1 AND blob_id = $2 AND source = 'upstream')::boolean AS present
+`
+
+type BlobsHasUpstreamRecordParams struct {
+	Repository string
+	BlobID     string
+}
+
+// Whether a record of the Java service is here for the blob (blobs.Import).
+func (q *Queries) BlobsHasUpstreamRecord(ctx context.Context, arg BlobsHasUpstreamRecordParams) (bool, error) {
+	row := q.db.QueryRow(ctx, blobsHasUpstreamRecord, arg.Repository, arg.BlobID)
+	var present bool
+	err := row.Scan(&present)
+	return present, err
+}
+
 const blobsHashStored = `-- name: BlobsHashStored :one
 SELECT EXISTS (SELECT 1 FROM stored_file WHERE sha256 = $1)::boolean AS stored
 `

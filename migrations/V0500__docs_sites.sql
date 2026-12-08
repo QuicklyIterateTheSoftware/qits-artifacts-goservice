@@ -20,9 +20,10 @@ CREATE TABLE docs_site (
     -- lives in the Java service; its description and file list were copied,
     -- and each file's bytes are copied when it is first read.
     source       VARCHAR(16)  NOT NULL DEFAULT 'publish' CHECK (source IN ('publish', 'upstream')),
-    -- When the row arrived in this store. published_at of a copied version
+    -- When the row arrived in this store (the service clock sets it, no
+    -- default). published_at of a copied version
     -- is the Java service's, so it can be much older.
-    stored_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    stored_at    TIMESTAMPTZ  NOT NULL,
     -- The X-Artifacts-Meta-* values of the publish, as a JSON object of strings.
     meta         JSONB        NOT NULL DEFAULT '{}',
     PRIMARY KEY (repository, name, version)

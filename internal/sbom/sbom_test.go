@@ -528,7 +528,7 @@ func TestTwoProcesses(t *testing.T) {
 					errs[i] = err
 					return
 				}
-				outcomes[i], _, errs[i] = h.store(ctx, temp, id, "1.6", time.Now(), files.SourcePublish, "ci")
+				outcomes[i], _, errs[i] = storeDocument(ctx, h.d, temp, id, "1.6", time.Now(), files.SourcePublish, "ci")
 			}()
 		}
 		wg.Wait()
@@ -607,7 +607,7 @@ func TestUpstream(t *testing.T) {
 	env := start(t, old, nil)
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 	ctx := t.Context()
-	// The client's own spelling goes to the Java service.
+	// Every spelling of a name reaches the Java service with plain slashes.
 	one, two, pkg := Mount+"/npm/@s%2Fn/-/1.0", Mount+"/npm/@s/n/-/2.0", Mount+"/npm/@s%2fn"
 	stored := func() int {
 		all, _ := List(ctx, env.Pool, Repository)

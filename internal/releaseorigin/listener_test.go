@@ -469,3 +469,94 @@ func TestReplayReadsEveryPage(t *testing.T) {
 		t.Errorf("watermark %q after %d reads; want e1449 after 3", w.watermark(), len(w.events.reads))
 	}
 }
+
+// logLines collects the listener's log.
+type logLines struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logLines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, string(p))
+	return len(p), nil
+}
+
+func (l *logLines) all() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Join(l.lines, "")
+}
+
+// A value longer than its column can never be stored. The event is settled
+// with a warning and does not block the events behind it.
+func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
+	w := newWorld(t)
+	logged := &logLines{}
+	w.deps.Log = slog.New(slog.NewTextHandler(logged, nil))
+	event := func(typ, name, version, request, repository string) string {
+		raw, _ := json.Marshal(map[string]string{"packageType": typ, "packageName": name, "version": version,
+			"releaseRequestQualifiedId": request, "repoName": repository})
+		return string(raw)
+	}
+	long := func(n int) string { return strings.Repeat("x", n) }
+	tooLong := map[string]string{
+		"long-1-type":       event(long(33), "n", "1", "rr-1", "repo"),
+		"long-2-name":       event("npm", long(1025), "1", "rr-1", "repo"),
+		"long-3-version":    event("npm", "n", long(129), "rr-1", "repo"),
+		"long-4-request":    event("npm", "n", "1", long(256), "repo"),
+		"long-5-repository": event("npm", "n", "1", "", long(256)),
+		"long-6-nul":        event("npm", "n\x00", "1", "rr-1", "repo"),
+	}
+	for id, payload := range tooLong {
+		w.events.add(id, "SoftwareRelease", "2026-01-01T00:00:00Z", payload)
+	}
+	// The widths are in characters: 128 two-byte characters fit, and so
+	// does every value at its limit. White space around a value does not count.
+	umlauts := strings.Repeat("ä", 128)
+	w.events.add("fits-1", "SoftwareRelease", "2026-01-02T00:00:00Z", event("  "+long(32)+" ", long(1024), umlauts, long(255), long(255)))
+	w.events.add("good", "SoftwareRelease", "2026-01-03T00:00:00Z", full)
+	w.caughtUp(2)
+	w.wantRows(
+		"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z",
+		long(32)+"|"+long(1024)+"|"+umlauts+"|"+long(255)+"|"+long(255)+"|2026-12-08T09:00:00Z")
+	if w.claims() != 2 || w.watermark() != "good" {
+		t.Errorf("%d claims, watermark %q; want 2 and \"good\"", w.claims(), w.watermark())
+	}
+	// A second sweep has nothing left to do.
+	w.caughtUp(0)
+
+	// The warning names the event, the field and the lengths, not the value.
+	log := logged.all()
+	for _, want := range []string{
+		"SoftwareRelease long-1-type cannot be stored and is skipped: packageType has 33 characters, the column takes 32",
+		"long-2-name cannot be stored and is skipped: packageName has 1025 characters, the column takes 1024",
+		"long-3-version cannot be stored and is skipped: version has 129 characters, the column takes 128",
+		"long-4-request cannot be stored and is skipped: releaseRequestQualifiedId has 256 characters, the column takes 255",
+		"long-5-repository cannot be stored and is skipped: repoName has 256 characters, the column takes 255",
+		"long-6-nul cannot be stored and is skipped: packageName has a NUL character",
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("the log lacks %q", want)
+		}
+	}
+	if strings.Contains(log, long(33)) {
+		t.Error("the log holds a value that was too long")
+	}
+
+	// Handle itself settles such an event: nil, and no row.
+	listener := releaseorigin.Family().Listeners(w.deps)[0]
+	for id, payload := range tooLong {
+		f := eventstream.Frame{ID: id, Name: "SoftwareRelease", Payload: payload}
+		if listener.Selects(f) {
+			t.Errorf("%s is selected", id)
+		}
+		if err := listener.Handle(context.Background(), nil, f); err != nil {
+			t.Errorf("Handle of %s: %v", id, err)
+		}
+	}
+	if n := len(w.rows()); n != 2 {
+		t.Errorf("%d rows after Handle, want 2", n)
+	}
+}

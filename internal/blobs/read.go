@@ -1,10 +1,12 @@
 package blobs
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
@@ -78,10 +80,7 @@ func (h *handlers) copyFromJava(w http.ResponseWriter, r *http.Request, repo sto
 	// and not served to its end.
 	opts := blobfs.WriteOptions{MaxBytes: p.maxBytes, SHA256: id}
 	err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), opts, nil, func(got *upstream.Fetched) error {
-		_, _, err := d.Files.Publish(r.Context(), got.Temp, files.New{
-			Path: path, Repository: repo.Name, ContentType: got.Header.Get("Content-Type"), Source: files.SourceUpstream,
-		}, nil)
-		return err
+		return keepJavaBlob(r.Context(), d, repo.Name, path, got)
 	})
 	switch {
 	case err == nil, errors.Is(err, upstream.ErrServed):
@@ -90,4 +89,14 @@ func (h *handlers) copyFromJava(w http.ResponseWriter, r *http.Request, repo sto
 	default:
 		upstream.WriteError(w, err)
 	}
+}
+
+// keepJavaBlob stores a blob that came from the Java service, with its
+// stored_file row. The same bytes here already: nothing changes. The read
+// route and Import both store through it.
+func keepJavaBlob(ctx context.Context, d *app.Deps, repository, path string, got *upstream.Fetched) error {
+	_, _, err := d.Files.Publish(ctx, got.Temp, files.New{
+		Path: path, Repository: repository, ContentType: got.Header.Get("Content-Type"), Source: files.SourceUpstream,
+	}, nil)
+	return err
 }

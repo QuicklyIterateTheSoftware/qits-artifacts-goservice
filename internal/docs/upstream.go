@@ -9,13 +9,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Everything in this file exists for the migration from the Java service.
-// To remove the migration: delete this file, CopyVersion and storeCopied,
+// To remove the migration: delete this file, Copy, CopyVersion and storeCopied,
 // and the calls marked "upstream" in read.go and publish.go.
 
 // javaDocBytes caps a JSON document of the Java service. A version document
@@ -54,21 +55,32 @@ func (h *handler) find(ctx context.Context, who upstream.Caller, repository, nam
 	if err != nil || found || !h.d.Upstream.Enabled() {
 		return v, found, err
 	}
-	var doc javaVersion
-	err = h.d.Upstream.GetJSON(ctx, who, wirePath(repository, name, version), javaDocBytes, &doc)
+	v, err = adoptFromJava(ctx, h.d, who, repository, name, version)
 	if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
 		return Version{}, false, nil
 	}
-	if err != nil {
-		return Version{}, false, err
+	return v, err == nil, err
+}
+
+// adoptFromJava reads the description of a version that is not here from
+// the Java service and writes its rows. The errors are the upstream's:
+// ErrOff, ErrNotFound when the Java service does not have the version.
+func adoptFromJava(ctx context.Context, d *app.Deps, who upstream.Caller, repository, name, version string) (Version, error) {
+	var doc javaVersion
+	if err := d.Upstream.GetJSON(ctx, who, wirePath(repository, name, version), javaDocBytes, &doc); err != nil {
+		return Version{}, err
 	}
-	return h.adopt(ctx, repository, name, version, doc)
+	v, found, err := adopt(ctx, d, repository, name, version, doc)
+	if err == nil && !found {
+		err = errFileGone // deleted between the insert and the read
+	}
+	return v, err
 }
 
 // adopt writes the rows of a version that the Java service described. Two
 // processes may adopt the same version at once: the first row wins and both
 // answer from it.
-func (h *handler) adopt(ctx context.Context, repository, name, version string, doc javaVersion) (Version, bool, error) {
+func adopt(ctx context.Context, d *app.Deps, repository, name, version string, doc javaVersion) (Version, bool, error) {
 	meta := []byte("{}")
 	if len(doc.Metadata) > 0 {
 		var err error
@@ -80,7 +92,7 @@ func (h *handler) adopt(ctx context.Context, repository, name, version string, d
 	for i, path := range doc.Files {
 		types[i] = mediaTypeOf(path)
 	}
-	tx, err := h.d.DB.Begin(ctx)
+	tx, err := d.DB.Begin(ctx)
 	if err != nil {
 		return Version{}, false, err
 	}
@@ -90,12 +102,12 @@ func (h *handler) adopt(ctx context.Context, repository, name, version string, d
 		Repository: repository, Name: name, Version: version,
 		FileCount: int32(doc.FileCount), TotalBytes: doc.TotalBytes,
 		PublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
-		Source:      files.SourceUpstream, Meta: meta,
+		Source:      files.SourceUpstream, Meta: meta, StoredAt: stamp(d.Clock()),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another request made the row while this one asked the Java service.
 		_ = tx.Rollback(ctx)
-		return getSite(ctx, h.d.DB, repository, name, version)
+		return getSite(ctx, d.DB, repository, name, version)
 	}
 	if err != nil {
 		return Version{}, false, err
@@ -109,6 +121,11 @@ func (h *handler) adopt(ctx context.Context, repository, name, version string, d
 		return Version{}, false, err
 	}
 	return versionOf(row), true, nil
+}
+
+// stamp is a time as the database keeps it: UTC, whole microseconds.
+func stamp(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t.UTC().Truncate(time.Microsecond), Valid: true}
 }
 
 // javaVersions asks the Java service for the versions of a site, with the

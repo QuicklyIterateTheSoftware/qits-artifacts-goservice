@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 // The Go API of the docs family, for the GC and the explorer. It reads and
 // deletes what is in this store only; it never asks the Java service
-// (CopyVersion is the one exception, and says so).
+// (Copy and CopyVersion are the exceptions, and say so).
 
 // MetaRepository is the metadata key that names the source repository of a
 // version. The catalog shows it as latestRepository.
@@ -251,30 +252,72 @@ func storeCopied(ctx context.Context, d *app.Deps, temp *blobfs.Temp, repository
 }
 
 // CopyVersion copies from the Java service every file of a version whose
-// bytes are not here yet, and returns how many it copied. Use it to finish
-// the migration of a version before the Java service is switched off. The
-// version must be known here (anything that asked for it has copied its
-// description). who needs a credential the Java service takes.
+// bytes are not here yet, and returns how many it copied. The version must
+// be known here (anything that asked for it has copied its description);
+// Copy also takes a version that is not. who needs a credential the Java
+// service takes.
 func CopyVersion(ctx context.Context, d *app.Deps, who upstream.Caller, repository, name, version string) (int, error) {
+	copied, _, err := copyFiles(ctx, d, who, repository, name, version)
+	return copied, err
+}
+
+// Copy copies one version from the Java service into this store: its
+// description with the publish time the Java service recorded, its file
+// list, and the bytes of every file that is not here yet. It is for the
+// backfill; a read copies the same things one file at a time.
+//
+// copied is false and bytes is 0 when the whole version is stored here
+// already. bytes is what this call fetched from the Java service (file
+// bytes). The Java service does not have the version, or one of its listed
+// files: an error that wraps upstream.ErrNotFound. Upstream off:
+// upstream.ErrOff. A call that fails half way keeps the files it copied;
+// the next call copies the rest.
+func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, repository, name, version string) (copied bool, bytes int64, err error) {
+	site, found, err := getSite(ctx, d.DB, repository, name, version)
+	if err != nil {
+		return false, 0, err
+	}
+	if !found {
+		if site, err = adoptFromJava(ctx, d, who, repository, name, version); err != nil {
+			if errors.Is(err, upstream.ErrNotFound) {
+				err = fmt.Errorf("docs: %s@%s: %w", name, version, err)
+			}
+			return false, 0, err
+		}
+	}
+	if site.Source != files.SourceUpstream {
+		return false, 0, nil // published here: every file came with the publish
+	}
+	n, bytes, err := copyFiles(ctx, d, who, repository, name, version)
+	return n > 0 || !found, bytes, err
+}
+
+// copyFiles fetches every file of a version whose bytes are not here. It
+// returns how many files it copied and their bytes.
+func copyFiles(ctx context.Context, d *app.Deps, who upstream.Caller, repository, name, version string) (copied int, bytes int64, err error) {
 	list, err := Files(ctx, d.DB, repository, name, version)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	copied := 0
 	for _, f := range list {
 		if f.Stored {
 			continue
 		}
 		got, err := d.Upstream.Fetch(ctx, who, wireFilePath(repository, name, version, f.Path), blobfs.WriteOptions{MaxBytes: d.Config.Limits.Docs})
 		if err != nil {
-			return copied, err
+			if errors.Is(err, upstream.ErrNotFound) {
+				err = fmt.Errorf("docs: %s@%s: file %s: %w", name, version, f.Path, err)
+			}
+			return copied, bytes, err
 		}
+		size := got.Temp.Size()
 		if err := storeCopied(ctx, d, got.Temp, repository, name, version, f.Path, got.Header.Get("Content-Type")); err != nil {
-			return copied, err
+			return copied, bytes + size, err
 		}
 		copied++
+		bytes += size
 	}
-	return copied, nil
+	return copied, bytes, nil
 }
 
 // getSite reads one version's row. found is false when it is not here.
@@ -287,4 +330,34 @@ func getSite(ctx context.Context, db store.DBTX, repository, name, version strin
 		return Version{}, false, err
 	}
 	return versionOf(row), true, nil
+}
+
+// VolumeFile is one file of a version whose bytes are here, as the GC reads
+// it: its stored_file row.
+type VolumeFile struct {
+	// Path is the path on the volume, the key of the stored_file row.
+	Path   string
+	SHA256 string
+	Size   int64
+	// StoredAt is when the bytes arrived on this volume (the GC grace window).
+	StoredAt time.Time
+}
+
+// VolumeFiles returns the files of one version that have their bytes here,
+// in path order. A file of a copied version that nobody has read yet is not
+// in the list.
+func VolumeFiles(ctx context.Context, db store.DBTX, repository, name, version string) ([]VolumeFile, error) {
+	dir, err := Dir(repository, name, version)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.New(db).ListStoredFilesUnder(ctx, store.ListStoredFilesUnderParams{Repository: repository, Prefix: files.Prefix(dir)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]VolumeFile, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, VolumeFile{Path: r.Path, SHA256: r.Sha256, Size: r.SizeBytes, StoredAt: r.StoredAt.Time})
+	}
+	return out, nil
 }

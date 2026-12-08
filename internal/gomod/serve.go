@@ -210,7 +210,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, modul
 	if !visible(byKind) {
 		// A local miss: copy the whole version from the Java service, then
 		// go on as if it had always been here.
-		err := h.copyVersion(ctx, upstream.CallerOf(r), coordinate{repository, module, version, req.module, req.version})
+		_, err := h.copyVersion(ctx, upstream.CallerOf(r), coordinate{repository, module, version, req.module, req.version})
 		switch {
 		case errors.Is(err, upstream.ErrOff), errors.Is(err, upstream.ErrNotFound):
 			notFound()

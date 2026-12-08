@@ -3,8 +3,8 @@
 
 -- name: DocsInsertSite :one
 -- The first writer of a version wins. Returns nothing when the row was there.
-INSERT INTO docs_site (repository, name, version, file_count, total_bytes, published_at, published_by, source, meta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO docs_site (repository, name, version, file_count, total_bytes, published_at, published_by, source, meta, stored_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (repository, name, version) DO NOTHING
 RETURNING *;
 

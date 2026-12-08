@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
@@ -117,11 +115,11 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	q := store.New(tx)
+	now := stamp(d.Clock()) // the one clock of a publish
 	row, err := q.DocsInsertSite(ctx, store.DocsInsertSiteParams{
 		Repository: repository, Name: name, Version: version,
 		FileCount: int32(len(bundle)), TotalBytes: total,
-		PublishedAt: pgtype.Timestamptz{Time: d.Clock().UTC().Truncate(time.Microsecond), Valid: true},
-		PublishedBy: publisher, Source: files.SourcePublish, Meta: metaJSON,
+		PublishedAt: now, PublishedBy: publisher, Source: files.SourcePublish, Meta: metaJSON, StoredAt: now,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(ctx)

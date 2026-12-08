@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -120,17 +121,65 @@ func (s *text) UnmarshalJSON(raw []byte) error {
 }
 
 // read decodes and normalises the event. ok is false when there is nothing
-// to record: the payload is unreadable (logged), a coordinate is missing, or
-// the event names neither a release request nor a repository. Such an event
-// is settled: reading it again would give the same answer.
+// to record: the payload is unreadable (logged), a coordinate is missing,
+// the event names neither a release request nor a repository, or a value
+// does not fit its column (logged). Such an event is settled: reading it
+// again would give the same answer.
 func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 	var p payload
 	if err := f.Decode(&p); err != nil {
 		d.Log.Warn(fmt.Sprintf("%s %s has an unreadable payload: %v", f.Name, f.ID, err))
 		return Origin{}, false
 	}
-	return normalise(string(p.PackageType), string(p.PackageName), string(p.Version),
+	o, ok := normalise(string(p.PackageType), string(p.PackageName), string(p.Version),
 		string(p.ReleaseRequestQualifiedID), string(p.RepoName))
+	if !ok {
+		return Origin{}, false
+	}
+	if why := unstorable(o); why != "" {
+		// The table can never take this event. An error would deliver it
+		// again for ever and stop the consumer behind it, so it is settled.
+		d.Log.Warn(fmt.Sprintf("%s %s cannot be stored and is skipped: %s", f.Name, f.ID, why))
+		return Origin{}, false
+	}
+	return o, true
+}
+
+// The column widths of release_origin (migrations/V1100), in characters.
+const (
+	maxPackageType = 32
+	maxPackageName = 1024
+	maxVersion     = 128
+	maxOrigin      = 255 // release_request_qualified_id and repository_name
+)
+
+// unstorable says why Postgres would refuse the origin on every attempt:
+// a value longer than its column, or one with a NUL character. It names the
+// field and the lengths, never the value. "" means the origin can be stored.
+func unstorable(o Origin) string {
+	for _, c := range []struct {
+		field string
+		value *string
+		max   int
+	}{
+		{"packageType", &o.PackageType, maxPackageType},
+		{"packageName", &o.PackageName, maxPackageName},
+		{"version", &o.Version, maxVersion},
+		{"releaseRequestQualifiedId", o.ReleaseRequestQualifiedID, maxOrigin},
+		{"repoName", o.RepositoryName, maxOrigin},
+	} {
+		if c.value == nil {
+			continue
+		}
+		// varchar(n) counts characters, not bytes.
+		if n := utf8.RuneCountInString(*c.value); n > c.max {
+			return fmt.Sprintf("%s has %d characters, the column takes %d", c.field, n, c.max)
+		}
+		if strings.ContainsRune(*c.value, 0) {
+			return c.field + " has a NUL character"
+		}
+	}
+	return ""
 }
 
 // normalise trims all five values and lower-cases the type. ok is false

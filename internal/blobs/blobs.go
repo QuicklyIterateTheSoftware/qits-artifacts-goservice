@@ -25,7 +25,8 @@
 //     ci-* repository: it copies the Java records into blobs_record (source
 //     'upstream'). With the upstream off the list shows every local record.
 //     The bytes of an imported record still come by copy-on-read, so read
-//     (or copy) them before the switch-off too.
+//     them before the switch-off too, or copy them with Import (one blob
+//     per call, for a backfill).
 //
 // # For the GC and the explorer
 //

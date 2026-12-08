@@ -286,6 +286,12 @@ func javaListed(rec recordJSON) (listed, error) {
 // for each ci-* repository before the Java service is switched off; running
 // it again changes nothing. It copies no bytes: those come by copy-on-read.
 func ImportRecords(ctx context.Context, d *app.Deps, who upstream.Caller, repository string) (int, error) {
+	return importRecords(ctx, d, who, repository, "")
+}
+
+// importRecords is ImportRecords for the records of one blob (only), or
+// for all of them when only is "".
+func importRecords(ctx context.Context, d *app.Deps, who upstream.Caller, repository, only string) (int, error) {
 	java, err := javaRecords(ctx, d, who, repository, nil)
 	if err != nil {
 		return 0, err
@@ -293,6 +299,9 @@ func ImportRecords(ctx context.Context, d *app.Deps, who upstream.Caller, reposi
 	q := d.Queries()
 	imported := 0
 	for _, rec := range java {
+		if only != "" && rec.ID != only {
+			continue
+		}
 		l, err := javaListed(rec)
 		if err != nil {
 			return imported, err

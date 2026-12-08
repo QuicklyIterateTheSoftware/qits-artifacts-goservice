@@ -45,3 +45,8 @@ SELECT EXISTS (SELECT 1 FROM stored_file WHERE sha256 = $1)::boolean AS stored;
 -- When each blob file of a repository was last read here.
 SELECT sha256, accessed_at FROM stored_file
 WHERE repository = $1 AND accessed_at IS NOT NULL;
+
+-- name: BlobsHasUpstreamRecord :one
+-- Whether a record of the Java service is here for the blob (blobs.Import).
+SELECT EXISTS (SELECT 1 FROM blobs_record
+               WHERE repository = $1 AND blob_id = $2 AND source = 'upstream')::boolean AS present;

@@ -1,0 +1,11 @@
+{
+  "sites": [
+    {
+      "name": "@routes/qits-landing",
+      "versionCount": 1,
+      "latestVersion": "2026.1109.73025",
+      "latestPublishedAt": "2026-01-01T00:00:00Z",
+      "latestRepository": "qits-landing-app"
+    }
+  ]
+}

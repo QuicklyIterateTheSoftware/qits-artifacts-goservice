@@ -8,10 +8,188 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type BlobsRecord struct {
+	ID         string
+	Repository string
+	BlobID     string
+	Mediatype  string
+	SizeBytes  int64
+	CreatedAt  pgtype.Timestamptz
+	AccessedAt pgtype.Timestamptz
+	Source     string
+	Meta       []byte
+}
+
+type ContenthashEntry struct {
+	Repository  string
+	Ecosystem   string
+	PackageName string
+	Version     string
+	Value       string
+	CreatedAt   pgtype.Timestamptz
+}
+
+type DaemonsBinary struct {
+	Repository  string
+	Name        string
+	Version     string
+	Path        string
+	Sha256      string
+	SizeBytes   int64
+	PublishedAt pgtype.Timestamptz
+	AccessedAt  pgtype.Timestamptz
+	Source      string
+}
+
+type DocsFile struct {
+	Repository string
+	Name       string
+	Version    string
+	Path       string
+	MediaType  string
+	SizeBytes  *int64
+	Sha256     *string
+}
+
+type DocsSite struct {
+	Repository  string
+	Name        string
+	Version     string
+	FileCount   int32
+	TotalBytes  int64
+	PublishedAt pgtype.Timestamptz
+	AccessedAt  pgtype.Timestamptz
+	PublishedBy *string
+	Source      string
+	StoredAt    pgtype.Timestamptz
+	Meta        []byte
+}
+
+type GomodFile struct {
+	Repository  string
+	ModulePath  string
+	Version     string
+	Kind        string
+	Path        string
+	CreatedAt   pgtype.Timestamptz
+	GoModSha256 *string
+}
+
+type GomodVersion struct {
+	Repository string
+	ModulePath string
+	Version    string
+	CreatedAt  pgtype.Timestamptz
+}
+
+type MavenContentHash struct {
+	Repository  string
+	PackageName string
+	Version     string
+	Value       string
+	CreatedAt   pgtype.Timestamptz
+}
+
+type MavenFile struct {
+	Path       string
+	Repository string
+	RelPath    string
+	GroupID    *string
+	ArtifactID *string
+	Version    *string
+	File       string
+}
+
+type NpmDistTag struct {
+	Repository  string
+	PackageName string
+	Tag         string
+	Version     string
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type NpmVersion struct {
+	Repository   string
+	PackageName  string
+	Version      string
+	TarballPath  string
+	Integrity    string
+	Shasum       string
+	ManifestJson string
+	CreatedAt    pgtype.Timestamptz
+}
+
+type NpmVersionTombstone struct {
+	Repository    string
+	PackageName   string
+	Version       string
+	TarballSha256 *string
+	CollectedAt   pgtype.Timestamptz
+}
+
+type OciManifest struct {
+	Repository  string
+	Image       string
+	Digest      string
+	MediaType   string
+	SizeBytes   int64
+	ImageBytes  int64
+	CreatedAt   pgtype.Timestamptz
+	PushedAt    pgtype.Timestamptz
+	AccessedAt  pgtype.Timestamptz
+	PublishedBy *string
+	Source      string
+}
+
+type OciManifestRef struct {
+	Repository string
+	Image      string
+	Digest     string
+	Position   int32
+	Kind       string
+	RefDigest  string
+	RefSize    int64
+	MediaType  string
+}
+
+type OciTag struct {
+	Repository  string
+	Image       string
+	Tag         string
+	Digest      string
+	UpdatedAt   pgtype.Timestamptz
+	AccessedAt  pgtype.Timestamptz
+	PublishedBy *string
+	Source      string
+}
+
+type ReleaseOrigin struct {
+	PackageType               string
+	PackageName               string
+	Version                   string
+	ReleaseRequestQualifiedID *string
+	RepositoryName            *string
+	RecordedAt                pgtype.Timestamptz
+}
+
 type Repository struct {
 	Name      string
 	Type      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type SbomDocument struct {
+	Repository  string
+	PackageType string
+	PackageName string
+	Version     string
+	Path        string
+	Sha256      string
+	SizeBytes   int64
+	SpecVersion string
+	CreatedAt   pgtype.Timestamptz
+	AccessedAt  pgtype.Timestamptz
+	Source      string
 }
 
 type StoredFile struct {

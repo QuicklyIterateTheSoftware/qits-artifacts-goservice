@@ -1,0 +1,50 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:golang/qits.wohlben.eu/contract-module@v0.21000101.10101?type=module",
+      "type": "application",
+      "name": "qits.wohlben.eu/contract-module",
+      "version": "v0.21000101.10101",
+      "purl": "pkg:golang/qits.wohlben.eu/contract-module@v0.21000101.10101?type=module"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module",
+      "type": "library",
+      "name": "qits.wohlben.eu/contract-golib",
+      "version": "v0.21000101.10000",
+      "scope": "required",
+      "purl": "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/google/uuid@v1.6.0?type=module",
+      "type": "library",
+      "name": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "scope": "required",
+      "purl": "pkg:golang/github.com/google/uuid@v1.6.0?type=module"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:golang/qits.wohlben.eu/contract-module@v0.21000101.10101?type=module",
+      "dependsOn": [
+        "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module"
+      ]
+    },
+    {
+      "ref": "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module",
+      "dependsOn": [
+        "pkg:golang/github.com/google/uuid@v1.6.0?type=module"
+      ]
+    },
+    {
+      "ref": "pkg:golang/github.com/google/uuid@v1.6.0?type=module",
+      "dependsOn": []
+    }
+  ]
+}

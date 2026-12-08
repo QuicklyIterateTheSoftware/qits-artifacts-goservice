@@ -12,8 +12,18 @@ artifacts:
   # The API document: the Java service's, which this service must serve unchanged.
   - { type: docs, name: "@apidocs/qits-artifacts-goservice", path: docs/openapi.yml }
 
-# NO `contracts:` YET. The contract work (the Java golden masters replayed, the consumers' pacts
-# verified, own pacts for qits-idp-service and qits-events-service, the entity docs) is its own
-# piece of qits-3560: it adds internal/contracts and declares itself here, with
-# `application: qits-artifacts-goservice` and `provider: qits-artifacts-service` while both
-# services run.
+# The contracts (internal/contracts; AGENTS.md "Contract states"). While both services run:
+# `application` is this repository, so the golden masters are published a second time under this
+# name, and `provider` is the Java repository, whose consumers' pacts this service verifies
+# unchanged. Both are decided again at the cutover.
+contracts:
+  application: qits-artifacts-goservice
+  provider: qits-artifacts-service
+  golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
+  entities: docs/entities.json
+  database: docs/database/
+  # One line per pacts/<repository>_<provider>.json. The GC family adds its five pin sources.
+  pacts:
+    qits-idp-service: { packages: [maven] }
+    qits-events-service: { packages: [maven] }
+    qits-artifacts-service: { packages: [maven] }

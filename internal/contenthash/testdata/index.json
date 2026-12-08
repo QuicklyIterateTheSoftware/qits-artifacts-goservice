@@ -1,0 +1,120 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-artifacts",
+  "states": [
+    {
+      "name": "a content hash recorded for an npm package",
+      "slug": "a-content-hash-recorded-for-an-npm-package",
+      "params": {
+        "name": "contract-package",
+        "type": "npm",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-an-npm-package/getContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-an-npm-package/getNewestContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a content hash recorded for the coordinate",
+      "slug": "a-content-hash-recorded-for-the-coordinate",
+      "params": {
+        "name": "eu.wohlben.qits:contract-artifact",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-the-coordinate/getContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-the-coordinate/getNewestContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no maven artifact published at the version",
+      "slug": "no-maven-artifact-published-at-the-version",
+      "params": {
+        "artifact": "contract-absent",
+        "groupPath": "eu/wohlben/qits",
+        "name": "eu.wohlben.qits:contract-absent",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

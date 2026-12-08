@@ -1,0 +1,45 @@
+{
+ "note": "The Go module interactions of the consumer pacts against qits-artifacts-service, reduced to what they pin.",
+ "interactions": [
+  {
+   "consumer": "qits-ci-service",
+   "description": "ReleaseJoin (is a release's artifact in the store?): listGoModuleVersions",
+   "state": "no go module with the given path",
+   "method": "GET",
+   "path": "/artifacts/go/go/qits.localhost/contract-absent-module/@v/list",
+   "status": 404
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "SbomCheckService.probe: listGoModuleVersions",
+   "state": "a go module published at a version",
+   "method": "GET",
+   "path": "/artifacts/go/go/qits.localhost/contract-module/@v/list",
+   "status": 200
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "SbomCheckService.probe: listGoModuleVersions",
+   "state": "no go module with the given path",
+   "method": "GET",
+   "path": "/artifacts/go/go/qits.localhost/contract-absent-module/@v/list",
+   "status": 404
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "ScanService.run: listGoModuleVersions",
+   "state": "a go module published at a version",
+   "method": "GET",
+   "path": "/artifacts/go/go/qits.localhost/contract-module/@v/list",
+   "status": 200
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "ScanService.run: listGoModuleVersions",
+   "state": "no go module with the given path",
+   "method": "GET",
+   "path": "/artifacts/go/go/qits.localhost/contract-absent-module/@v/list",
+   "status": 404
+  }
+ ]
+}

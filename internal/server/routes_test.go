@@ -103,7 +103,7 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 // 200). When a family is built, its line moves to the family's own tests.
 func TestEveryRouteOfTheJavaServiceIsRegistered(t *testing.T) {
 	env := start(t)
-	read, ci, system := env.Idp.Agent(t), env.Idp.CIRun(t), env.Idp.System(t)
+	read, system := env.Idp.Agent(t), env.Idp.System(t)
 	type route struct {
 		method, path, bearer string
 		want                 int
@@ -115,45 +115,19 @@ func TestEveryRouteOfTheJavaServiceIsRegistered(t *testing.T) {
 			routes = append(routes, route{method, path, bearer, want})
 		}
 	}
-	// Maven (Part 10): HEAD, GET, PUT on one regex; DELETE and the rest are the family's.
-	add(read, 501, "GET /artifacts/maven/maven/org/example/lib/1.0/lib-1.0.jar", "HEAD /artifacts/maven/maven/org/example/lib/1.0/lib-1.0.pom",
-		"GET /artifacts/maven/maven/org/example/lib/maven-metadata.xml", "GET /artifacts/maven/maven/org/example/lib/1.0/lib-1.0.jar.sha1",
-		"DELETE /artifacts/maven/maven/org/example/lib/1.0/lib-1.0.jar", "GET /artifacts/maven", "POST /artifacts/maven/maven/x")
-	add(ci, 501, "PUT /artifacts/maven/maven/org/example/lib/1.0/lib-1.0.jar")
-	// npm (11.3).
-	add(read, 501, "GET /artifacts/npm/npm/left-pad", "HEAD /artifacts/npm/npm/left-pad", "GET /artifacts/npm/npm/@scope%2fname", "GET /artifacts/npm/npm/@scope/name",
-		"GET /artifacts/npm/npm/left-pad/-/left-pad-1.0.0.tgz", "HEAD /artifacts/npm/npm/left-pad/-/left-pad-1.0.0.tgz",
-		"GET /artifacts/npm/npm/-/package/left-pad/dist-tags", "GET /artifacts/npm/npm/-/ping", "HEAD /artifacts/npm/npm/-/ping",
-		"DELETE /artifacts/npm/npm/left-pad", "POST /artifacts/npm/npm/-/npm/v1/security/audits/quick", "GET /artifacts/npm/npm/-/v1/search", "GET /artifacts/npm")
-	add(ci, 501, "PUT /artifacts/npm/npm/left-pad", "PUT /artifacts/npm/npm/@scope%2fname", "PUT /artifacts/npm/npm/-/package/left-pad/dist-tags/latest")
-	// Go modules (Part 12).
-	add(read, 501, "GET /artifacts/go/go/qits.wohlben.eu/x/@v/list", "GET /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.info", "GET /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.mod",
-		"GET /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.zip", "HEAD /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.zip", "GET /artifacts/go/go/qits.wohlben.eu/x/@latest",
-		"DELETE /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.zip", "GET /artifacts/go")
-	add(ci, 501, "PUT /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.mod", "PUT /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.zip", "PUT /artifacts/go/go/qits.wohlben.eu/x/@v/v1.0.0.info")
-	// OCI (13.4).
-	add(read, 501, "GET /v2", "GET /v2/", "GET /v2/qits/app/blobs/sha256:"+strings.Repeat("a", 64), "HEAD /v2/qits/app/blobs/sha256:"+strings.Repeat("a", 64),
-		"GET /v2/qits/app/blobs/uploads/session-1", "GET /v2/qits/app/manifests/latest", "HEAD /v2/qits/app/manifests/latest",
-		"GET /v2/qits/app/tags/list", "DELETE /v2/qits/app/manifests/latest", "GET /v2/_catalog")
-	add(ci, 501, "POST /v2/qits/app/blobs/uploads/", "PATCH /v2/qits/app/blobs/uploads/session-1", "PUT /v2/qits/app/blobs/uploads/session-1?digest=sha256:x", "PUT /v2/qits/app/manifests/latest")
-	// Docs, SBOMs, daemons, content hashes (Part 15).
-	add(read, 501, "GET /artifacts/docs/docs", "GET /artifacts/docs/docs/@userflows%2fqits-artifacts", "GET /artifacts/docs/docs/site/-/1.0", "GET /artifacts/docs/docs/site/-/1.0/index.html",
-		"DELETE /artifacts/docs/docs/site/-/1.0",
-		"GET /artifacts/sboms/npm/@qits%2fname", "GET /artifacts/sboms/docker/name/-/1.0", "HEAD /artifacts/sboms/docker/name/-/1.0",
-		"GET /artifacts/daemons/qits-ci-daemon/1.0", "HEAD /artifacts/daemons/qits-ci-daemon/1.0",
-		"GET /artifacts/content-hashes/maven/eu.wohlben.qits:lib/-/1.0", "HEAD /artifacts/content-hashes/maven/eu.wohlben.qits:lib/-/1.0", "GET /artifacts/content-hashes/npm/left-pad/-/newest")
-	add(ci, 501, "PUT /artifacts/docs/docs/site/-/1.0", "PUT /artifacts/sboms/docker/name/-/1.0", "PUT /artifacts/daemons/qits-ci-daemon/1.0")
+	// Maven (Part 10) is built: its routes are in internal/maven's own tests.
+	// Go modules (Part 12) are built: their routes are in internal/gomod's tests.
+	// OCI (13.4) is built: its routes are in internal/oci's own tests.
+	// Docs, SBOMs, daemons, content hashes (Part 15) and the generic blobs
+	// (14.1) are built: their routes are in their own packages' tests.
 	// The explorer API (/artifacts/api; 14.1, 15.5, 15.6, Part 16, 17.5).
-	add(read, 501, "GET /artifacts/api/repositories/ci-screenshots/blobs", "GET /artifacts/api/repositories/ci-screenshots/blobs/"+strings.Repeat("a", 64), "HEAD /artifacts/api/repositories/ci-screenshots/blobs/"+strings.Repeat("a", 64),
-		"GET /artifacts/api/repositories/qits/images", "GET /artifacts/api/repositories/qits/images/app/tags", "GET /artifacts/api/repositories/qits/images/app/manifests",
+	add(read, 501, "GET /artifacts/api/repositories/qits/images", "GET /artifacts/api/repositories/qits/images/app/tags", "GET /artifacts/api/repositories/qits/images/app/manifests",
 		"GET /artifacts/api/repositories/npm/packages", "GET /artifacts/api/repositories/npm/packages/left-pad/versions",
 		"GET /artifacts/api/repositories/maven/maven-packages", "GET /artifacts/api/repositories/maven/maven-packages/eu.wohlben.qits:lib/versions",
 		"GET /artifacts/api/repositories/daemons/daemons", "GET /artifacts/api/repositories/daemons/daemons/qits-ci-daemon/versions",
 		"GET /artifacts/api/repositories/docs/docs", "GET /artifacts/api/repositories/docs/docs/site/versions",
-		"GET /artifacts/api/release-origins", "GET /artifacts/api/store/summary", "GET /artifacts/api/gc/plan", "GET /artifacts/api/gc/repositories")
-	add(ci, 501, "POST /artifacts/api/repositories/ci-screenshots/blobs")
-	add(system, 501, "POST /artifacts/api/gc/plan", "POST /artifacts/api/gc/repositories", "POST /artifacts/api/gc/sweep", "POST /artifacts/api/applications/qits-ci/purge",
-		"GET /artifacts/q/swagger-ui", "GET /artifacts/q/swagger-ui/index.html")
+		"GET /artifacts/api/store/summary", "GET /artifacts/api/gc/plan", "GET /artifacts/api/gc/repositories")
+	add(system, 501, "POST /artifacts/api/gc/plan", "POST /artifacts/api/gc/repositories", "POST /artifacts/api/gc/sweep", "POST /artifacts/api/applications/qits-ci/purge")
 	// Built already.
 	add(read, 200, "GET /artifacts/api/repositories", "GET /artifacts/q/openapi", "GET /artifacts/q/openapi?format=json")
 	add("", 200, "GET /artifacts/q/health", "GET /artifacts/q/health/live", "GET /artifacts/q/health/ready", "GET /artifacts/q/health/started")
@@ -185,18 +159,12 @@ func TestEveryRouteOfTheJavaServiceIsRegistered(t *testing.T) {
 // means "admitted": the stub behind the role check answered.
 func TestRolesOfTheAPI(t *testing.T) {
 	env := start(t)
-	agent, admin, ci, system := env.Idp.Agent(t), env.Idp.Admin(t), env.Idp.CIRun(t), env.Idp.System(t)
+	agent, admin, system := env.Idp.Agent(t), env.Idp.Admin(t), env.Idp.System(t)
 	other := env.Idp.Mint(t, []string{"qits:git:external"}, nil)
 	for _, c := range []struct {
 		name, method, path, bearer string
 		want                       int
 	}{
-		{"a CI run uploads a blob", "POST", "/artifacts/api/repositories/ci-screenshots/blobs", ci, 501},
-		{"an agent may not upload", "POST", "/artifacts/api/repositories/ci-screenshots/blobs", agent, 403},
-		{"an admin may not upload", "POST", "/artifacts/api/repositories/ci-screenshots/blobs", admin, 403},
-		{"an upload without a token", "POST", "/artifacts/api/repositories/ci-screenshots/blobs", "", 401},
-		{"an agent reads blobs", "GET", "/artifacts/api/repositories/ci-screenshots/blobs", agent, 501},
-		{"another role reads nothing", "GET", "/artifacts/api/repositories/ci-screenshots/blobs", other, 403},
 		{"another role reads no explorer route", "GET", "/artifacts/api/repositories/npm/packages", other, 403},
 		{"an agent reads the store summary", "GET", "/artifacts/api/store/summary", agent, 501},
 		{"an agent reads the plan", "GET", "/artifacts/api/gc/plan", agent, 501},

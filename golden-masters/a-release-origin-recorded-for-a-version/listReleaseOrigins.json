@@ -1,0 +1,20 @@
+{
+  "origins": [
+    {
+      "packageType": "docker",
+      "packageName": "qits/qits-contract-origin",
+      "version": "2026.1206.120000",
+      "releaseRequestQualifiedId": "qits-contract-origin-service-rr-12",
+      "repositoryName": "qits-contract-origin-service",
+      "recordedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "packageType": "docker",
+      "packageName": "qits/qits-contract-origin",
+      "version": "2026.1205.120000",
+      "releaseRequestQualifiedId": null,
+      "repositoryName": "qits-contract-origin-service",
+      "recordedAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

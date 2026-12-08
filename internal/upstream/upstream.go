@@ -209,6 +209,53 @@ func (c *Client) Fetch(ctx context.Context, who Caller, path string, o blobfs.Wr
 	return &Fetched{Temp: temp, Header: a.resp.Header, Status: a.resp.StatusCode}, nil
 }
 
+// defaultJSONBytes is the cap of GetJSON when the caller names none.
+const defaultJSONBytes = 1 << 20
+
+// GetJSON GETs path with "Accept: application/json" and decodes the body
+// into v. Use it for a small JSON document of the Java API; nothing is
+// staged on the volume, so it needs no Store.
+//
+// The body is held in memory: maxBytes bounds it (1 MiB when zero or less).
+// A longer body is a *blobfs.TooLargeError. Only a 200 is success: 404 is
+// ErrNotFound, another status a *StatusError. A body that ends early, does
+// not match its Content-Length or is not the JSON that v takes is ErrBroken.
+// Off: ErrOff.
+func (c *Client) GetJSON(ctx context.Context, who Caller, path string, maxBytes int64, v any) error {
+	if !c.Enabled() {
+		return ErrOff
+	}
+	if maxBytes <= 0 {
+		maxBytes = defaultJSONBytes
+	}
+	a, err := c.send(ctx, http.MethodGet, who, path, []string{"application/json"})
+	if err != nil {
+		return err
+	}
+	defer a.close()
+	if err := a.checkGet(blobfs.WriteOptions{MaxBytes: maxBytes}); err != nil {
+		return err
+	}
+	raw, err := io.ReadAll(io.LimitReader(a.body, maxBytes+1))
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return fmt.Errorf("upstream: %w", ctx.Err())
+	case err != nil && a.watch.fired.Load():
+		return fmt.Errorf("%w: nothing arrived for %s", ErrBroken, a.watch.limit)
+	case err != nil:
+		return fmt.Errorf("%w: %v", ErrBroken, err)
+	case int64(len(raw)) > maxBytes:
+		return fmt.Errorf("upstream: %w", &blobfs.TooLargeError{Limit: maxBytes})
+	}
+	if err := a.checkLength(); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("%w: not the expected JSON: %v", ErrBroken, err)
+	}
+	return nil
+}
+
 // relayHeaders are the answer headers that Relay always copies to the
 // client.
 var relayHeaders = []string{

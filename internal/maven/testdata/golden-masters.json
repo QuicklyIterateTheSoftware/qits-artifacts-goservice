@@ -1,0 +1,130 @@
+{
+ "source": "qits-artifacts-service golden-masters/index.json: the operations of the Maven wire",
+ "operations": [
+  {
+   "state": "a maven artifact published at a version",
+   "params": {
+    "artifact": "contract-maven",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-maven",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenFile",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+   "status": 200,
+   "responseHeaders": {
+    "Content-Length": "206"
+   }
+  },
+  {
+   "state": "a maven artifact published at a version",
+   "params": {
+    "artifact": "contract-maven",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-maven",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenMetadata",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/maven-metadata.xml",
+   "status": 200,
+   "responseHeaders": {
+    "Content-Type": "application/xml; charset=utf-8"
+   }
+  },
+  {
+   "state": "a maven jar published at a version",
+   "params": {
+    "artifact": "contract-maven",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-maven",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenFile",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+   "status": 200,
+   "responseHeaders": {
+    "Content-Length": "22"
+   }
+  },
+  {
+   "state": "no maven artifact published at the version",
+   "params": {
+    "artifact": "contract-absent",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-absent",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenFile",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+   "status": 404
+  },
+  {
+   "state": "no maven artifact published at the version",
+   "params": {
+    "artifact": "contract-absent",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-absent",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenMetadata",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/maven-metadata.xml",
+   "status": 404
+  },
+  {
+   "state": "no maven artifact published at the version",
+   "params": {
+    "artifact": "contract-absent",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-absent",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "putMavenFile",
+   "method": "PUT",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+   "status": 201,
+   "contentType": "application/xml",
+   "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>eu.wohlben.qits</groupId>\n  <artifactId>contract-absent</artifactId>\n  <version>2100.1.0</version>\n</project>\n"
+  },
+  {
+   "state": "no maven jar published at the version",
+   "params": {
+    "artifact": "contract-absent",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-absent",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "getMavenFile",
+   "method": "GET",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+   "status": 404
+  },
+  {
+   "state": "no maven jar published at the version",
+   "params": {
+    "artifact": "contract-absent",
+    "groupPath": "eu/wohlben/qits",
+    "name": "eu.wohlben.qits:contract-absent",
+    "type": "maven",
+    "version": "2100.1.0"
+   },
+   "operationId": "putMavenFile",
+   "method": "PUT",
+   "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+   "status": 201,
+   "contentType": "application/java-archive",
+   "body": "contract jar 2100.1.0\n"
+  }
+ ]
+}

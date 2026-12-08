@@ -1,0 +1,3256 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-artifacts",
+  "states": [
+    {
+      "name": "a ci-baselines repository holding a blob",
+      "slug": "a-ci-baselines-repository-holding-a-blob",
+      "params": {
+        "id": "330cd821b065be158d5316ca02decbaed6f5534c0d0ab3cbcc75967834a2849f",
+        "repository": "ci-baselines"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBlob",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "33",
+            "Content-Type": "image/png"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headBlob",
+          "method": "HEAD",
+          "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "33",
+            "Content-Type": "image/png"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a ci-baselines repository without the blob",
+      "slug": "a-ci-baselines-repository-without-the-blob",
+      "params": {
+        "id": "4887258618fcf9681113327885cc6f141a6197b4581f096d3a60afd0d4b32eff",
+        "path": "baselines/contract/uploaded.png",
+        "repository": "ci-baselines",
+        "repositoryName": "contract-baselines-app"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBlob",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headBlob",
+          "method": "HEAD",
+          "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "uploadBlob",
+          "method": "POST",
+          "path": "/artifacts/api/repositories/{repository}/blobs",
+          "contentType": "image/png",
+          "bodyBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAwEwAB",
+          "headers": {
+            "X-Artifacts-Meta-git.repository.name": "{repositoryName}",
+            "X-Artifacts-Meta-qits.path": "{path}"
+          },
+          "status": 201,
+          "file": "a-ci-baselines-repository-without-the-blob/uploadBlob.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a content hash recorded for an npm package",
+      "slug": "a-content-hash-recorded-for-an-npm-package",
+      "params": {
+        "name": "contract-package",
+        "type": "npm",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-an-npm-package/getContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-an-npm-package/getNewestContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a content hash recorded for the coordinate",
+      "slug": "a-content-hash-recorded-for-the-coordinate",
+      "params": {
+        "name": "eu.wohlben.qits:contract-artifact",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-the-coordinate/getContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 200,
+          "file": "a-content-hash-recorded-for-the-coordinate/getNewestContentHash.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a daemon nothing has published",
+      "slug": "a-daemon-nothing-has-published",
+      "params": {
+        "daemon": "contract-daemon",
+        "repository": "daemons",
+        "version": "2026.3.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDaemonVersions",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/daemons/{daemon}/versions",
+          "status": 200,
+          "file": "a-daemon-nothing-has-published/listDaemonVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putDaemon",
+          "method": "PUT",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "contentType": "application/octet-stream",
+          "body": "contract-daemon 2026.3.0\n",
+          "status": 201,
+          "file": "a-daemon-nothing-has-published/putDaemon.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a daemon with two versions",
+      "slug": "a-daemon-with-two-versions",
+      "params": {
+        "daemon": "contract-daemon",
+        "repository": "daemons",
+        "version": "2026.2.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDaemon",
+          "method": "GET",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "24"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "24",
+            "Docker-Content-Digest": "sha256:6caecc97403739b2273c00a43c649e5efdebddde20a0ed27ed4fe356a1344aa4",
+            "ETag": "\"6caecc97403739b2273c00a43c649e5efdebddde20a0ed27ed4fe356a1344aa4\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDaemonVersions",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/daemons/{daemon}/versions",
+          "status": 200,
+          "file": "a-daemon-with-two-versions/listDaemonVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDaemons",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/daemons",
+          "status": 200,
+          "file": "a-daemon-with-two-versions/listDaemons.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.daemons[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.daemons"
+          }
+        },
+        {
+          "operationId": "putDaemon",
+          "method": "PUT",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "contentType": "application/octet-stream",
+          "body": "contract-daemon 2026.3.0\n",
+          "status": 409,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a docs catalog naming contract repositories",
+      "slug": "a-docs-catalog-naming-contract-repositories",
+      "params": {
+        "site0": "@routes/contract-frontend",
+        "site1": "@contracts/contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-docs-catalog-naming-contract-repositories/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a docs catalog of every kind",
+      "slug": "a-docs-catalog-of-every-kind",
+      "params": {
+        "site0": "@apidocs/qits-ci",
+        "site1": "@userflows/qits-events",
+        "site2": "@guides/qits-platform",
+        "site3": "@contracts/qits-ci",
+        "site4": "@routes/qits-landing",
+        "site5": "@changelog/qits-ci-service",
+        "site6": "@qits/ui-components",
+        "site7": "qits-storybook"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-docs-catalog-of-every-kind/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a docs site published by two releases",
+      "slug": "a-docs-site-published-by-two-releases",
+      "params": {
+        "docsRepository": "docs",
+        "docsSite": "contract-docs-site"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{docsRepository}/docs/{docsSite}/versions",
+          "status": 200,
+          "file": "a-docs-site-published-by-two-releases/listDocsVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt",
+              "$.versions[*].accessedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a docs site published from two branches",
+      "slug": "a-docs-site-published-from-two-branches",
+      "params": {
+        "branch": "main",
+        "site": "contract-docs-site"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "query": {
+            "meta.git.branch.name": "main"
+          },
+          "status": 200,
+          "file": "a-docs-site-published-from-two-branches/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a docs site published with a content hash",
+      "slug": "a-docs-site-published-with-a-content-hash",
+      "params": {
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "site": "contract-docs-site",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-docs-site-published-with-a-content-hash/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a go module published at a version",
+      "slug": "a-go-module-published-at-a-version",
+      "params": {
+        "module": "qits.localhost/contract-module",
+        "version": "v0.21000101.10101"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listGoModuleVersions",
+          "method": "GET",
+          "path": "/artifacts/go/go/{module}/@v/list",
+          "status": 200,
+          "file": "a-go-module-published-at-a-version/listGoModuleVersions.txt",
+          "responseHeaders": {
+            "Content-Type": "text/plain; charset=utf-8"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a go module version with its go.mod published and no zip yet",
+      "slug": "a-go-module-version-with-its-go-mod-published-and-no-zip-yet",
+      "params": {
+        "module": "qits.localhost/contract-zipless-module",
+        "version": "v0.21000101.10101"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "putGoModuleZip",
+          "method": "PUT",
+          "path": "/artifacts/go/go/{module}/@v/{version}.zip",
+          "contentType": "application/zip",
+          "bodyBase64": "UEsDBBQACAgIAAAAIfAAAAAAAAAAAAAAAAA/AAAAcWl0cy5sb2NhbGhvc3QvY29udHJhY3QtemlwbGVzcy1tb2R1bGVAdjAuMjEwMDAxMDEuMTAxMDEvZ28ubW9ky81PKc1JVSjMLCnWy8lPTszJyC8u0U/OzyspSkwu0a3KLMhJLS7WzQUr4+JKz1cw1DMy4QIAUEsHCMSJxSc2AAAANwAAAFBLAwQUAAgICAAAACHwAAAAAAAAAAAAAAAARAAAAHFpdHMubG9jYWxob3N0L2NvbnRyYWN0LXppcGxlc3MtbW9kdWxlQHYwLjIxMDAwMTAxLjEwMTAxL2NvbnRyYWN0LmdvK0hMzk5MT1VIzs8rKUpMLuECAFBLBwg1cyWNEwAAABEAAABQSwECFAAUAAgICAAAACHwxInFJzYAAAA3AAAAPwAAAAAAAAAAAAAAAAAAAAAAcWl0cy5sb2NhbGhvc3QvY29udHJhY3QtemlwbGVzcy1tb2R1bGVAdjAuMjEwMDAxMDEuMTAxMDEvZ28ubW9kUEsBAhQAFAAICAgAAAAh8DVzJY0TAAAAEQAAAEQAAAAAAAAAAAAAAAAAowAAAHFpdHMubG9jYWxob3N0L2NvbnRyYWN0LXppcGxlc3MtbW9kdWxlQHYwLjIxMDAwMTAxLjEwMTAxL2NvbnRyYWN0LmdvUEsFBgAAAAACAAIA3wAAACgBAAAAAA==",
+          "status": 201,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a go module with an sbom",
+      "slug": "a-go-module-with-an-sbom",
+      "params": {
+        "packageName": "contract-module",
+        "packageType": "go",
+        "version": "2100.101.10101"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-go-module-with-an-sbom/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:a27ede24a052b90cb770d6176c86d70ee239f0d85ff9d7050f44faab733c361d",
+            "ETag": "\"a27ede24a052b90cb770d6176c86d70ee239f0d85ff9d7050f44faab733c361d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-go-module-with-an-sbom/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a maven artifact published at a version",
+      "slug": "a-maven-artifact-published-at-a-version",
+      "params": {
+        "artifact": "contract-maven",
+        "groupPath": "eu/wohlben/qits",
+        "name": "eu.wohlben.qits:contract-maven",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMavenFile",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "206"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getMavenMetadata",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/maven-metadata.xml",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Type": "application/xml; charset=utf-8"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a maven coordinate with an sbom on one of two versions",
+      "slug": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions",
+      "params": {
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "version": "2100.2.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:0ae7ddf8aa022aac25243775b3812921e67ffb7541eeebf2c27941172e5fce5d",
+            "ETag": "\"0ae7ddf8aa022aac25243775b3812921e67ffb7541eeebf2c27941172e5fce5d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listMavenPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/listMavenPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listMavenVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages/{mavenPackage}/versions",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/listMavenVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a maven jar published at a version",
+      "slug": "a-maven-jar-published-at-a-version",
+      "params": {
+        "artifact": "contract-maven",
+        "groupPath": "eu/wohlben/qits",
+        "name": "eu.wohlben.qits:contract-maven",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMavenFile",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "22"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published apidocs bundle",
+      "slug": "a-published-apidocs-bundle",
+      "params": {
+        "path": "openapi.yml",
+        "site": "@apidocs/contract-service",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-apidocs-bundle/getDocsFile.yml",
+          "responseHeaders": {
+            "Content-Length": "388",
+            "Content-Type": "application/octet-stream",
+            "ETag": "\"ead27d831184491a6da78fbfbf4030ccc294503c94456ac8f77bb9346dfd6ed6\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 200,
+          "file": "a-published-apidocs-bundle/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-apidocs-bundle/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published contracts bundle a dependency points into",
+      "slug": "a-published-contracts-bundle-a-dependency-points-into",
+      "params": {
+        "path": "golden-masters/index.json",
+        "site": "@contracts/qits-projects",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-a-dependency-points-into/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "632",
+            "Content-Type": "application/json",
+            "ETag": "\"7f21a850ef3c52123e122c77997e8b253941987e0d5b3bc0e7869afa193f1a4e\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-a-dependency-points-into/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published contracts bundle with a golden-master index",
+      "slug": "a-published-contracts-bundle-with-a-golden-master-index",
+      "params": {
+        "path": "golden-masters/index.json",
+        "site": "@contracts/qits-githost",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-a-golden-master-index/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "1553",
+            "Content-Type": "application/json",
+            "ETag": "\"4c9ba61be59deeb50ddda5dc41375c4d13699fdf81cb75d7f52e746df415732d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-a-golden-master-index/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-a-golden-master-index/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published contracts bundle with a projection entity",
+      "slug": "a-published-contracts-bundle-with-a-projection-entity",
+      "params": {
+        "path": "entities.json",
+        "site": "@contracts/qits-githost",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-a-projection-entity/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "1085",
+            "Content-Type": "application/json",
+            "ETag": "\"0858a8db63e31b78488252b80d73685ae9d255f405ef941cd2a392569e80f25c\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published contracts bundle with an entity map",
+      "slug": "a-published-contracts-bundle-with-an-entity-map",
+      "params": {
+        "path": "entities.json",
+        "site": "@contracts/qits-projects",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-an-entity-map/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "2754",
+            "Content-Type": "application/json",
+            "ETag": "\"911effd3e103c734b9973aeccf2c658ffdbd0af17a9163835aff6e97cfe5344e\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-an-entity-map/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-contracts-bundle-with-an-entity-map/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published docs site",
+      "slug": "a-published-docs-site",
+      "params": {
+        "path": "index.html",
+        "site": "contract-docs-site",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "44",
+            "Content-Type": "text/html; charset=utf-8",
+            "ETag": "\"b5b5c49e35d128ab5d50b2413c6bbddd2d77feeb6f6ea387d6ed9e4e12ad263b\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 200,
+          "file": "a-published-docs-site/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-published-docs-site/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-docs-site/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putDocs",
+          "method": "PUT",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "contentType": "application/gzip",
+          "bodyBase64": "H4sIAAAAAAAA/wEACP/3aW5kZXguaHRtbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQgMDAwMDAwMCAwMDAwMDAwIDAwMDAwMDAwMDU0IDAwMDAwMDAwMDAwIDAxMTU0MQAgMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1c3RhcgAwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwMDAwMDAwIDAwMDAwMDAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8IWRvY3R5cGUgaHRtbD48dGl0bGU+Y29udHJhY3QgZG9jczwvdGl0bGU+CgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC8TqLQAAgAAA==",
+          "status": 409,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published markdown docs bundle",
+      "slug": "a-published-markdown-docs-bundle",
+      "params": {
+        "path": "alpha/first-story/user-story.md",
+        "site": "@userflows/contract-userflows",
+        "version": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-markdown-docs-bundle/getDocsFile.md",
+          "responseHeaders": {
+            "Content-Length": "128",
+            "Content-Type": "text/markdown; charset=utf-8",
+            "ETag": "\"33ef5b564159de696d50e89e9813c32c793cdcb26e4a70b8250c4d420a3607ba\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 200,
+          "file": "a-published-markdown-docs-bundle/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-markdown-docs-bundle/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published markdown docs bundle image",
+      "slug": "a-published-markdown-docs-bundle-image",
+      "params": {
+        "path": "alpha/first-story/screenshot.png",
+        "site": "@userflows/contract-userflows",
+        "version": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "70",
+            "Content-Type": "image/png",
+            "ETag": "\"497790947d4666760ce38f3c00e852c71fdb66cae849bae8e9ede352719e1581\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published routes bundle",
+      "slug": "a-published-routes-bundle",
+      "params": {
+        "path": "manifest.json",
+        "site": "@routes/qits-landing",
+        "version": "2026.1109.73025"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-routes-bundle/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "1886",
+            "Content-Type": "application/json",
+            "ETag": "\"d2d7eb8e88efbce21767fa4d40679724d7de53212bcaaec39a4bc2b904e9c451\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 200,
+          "file": "a-published-routes-bundle/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-published-routes-bundle/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-routes-bundle/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published routes bundle font",
+      "slug": "a-published-routes-bundle-font",
+      "params": {
+        "path": "assets/inter-latin-400-normal.woff2",
+        "site": "@routes/qits-landing",
+        "version": "2026.1109.73025"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "10",
+            "Content-Type": "font/woff2",
+            "ETag": "\"6b724e7b0530e208fd6ba12c9242a49bfbe6a93dc289a1f45ac4bd81621456ca\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published routes bundle freeze",
+      "slug": "a-published-routes-bundle-freeze",
+      "params": {
+        "path": "src/app/routes/projects/[slug]/repositories/project-repositories.page.browser.spec.ts/loaded.html",
+        "site": "@routes/qits-landing",
+        "version": "2026.1109.73025"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-routes-bundle-freeze/getDocsFile.html",
+          "responseHeaders": {
+            "Content-Length": "403",
+            "Content-Type": "text/html; charset=utf-8",
+            "ETag": "\"d855a4aa7687d464ef470a9d9e105cc0f2c4e35ddf0691b448129ed638abce65\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a published routes bundle with kinds and viewports",
+      "slug": "a-published-routes-bundle-with-kinds-and-viewports",
+      "params": {
+        "path": "manifest.json",
+        "site": "@routes/qits-landing",
+        "version": "2026.1111.50732"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-published-routes-bundle-with-kinds-and-viewports/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "4099",
+            "Content-Type": "application/json",
+            "ETag": "\"c848d8a67feb1d987aba97056c60db53ef513ebb5730f30214be31e9b327e10c\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 200,
+          "file": "a-published-routes-bundle-with-kinds-and-viewports/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-published-routes-bundle-with-kinds-and-viewports/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-published-routes-bundle-with-kinds-and-viewports/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a registry handed a pin it cannot file",
+      "slug": "a-registry-handed-a-pin-it-cannot-file",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "sweepGc",
+          "method": "POST",
+          "path": "/artifacts/api/gc/sweep",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "ciDaemon": {
+                "daemonName": "qits-ci-daemon",
+                "daemonVersion": "2026.805.1",
+                "previousDaemonVersion": "",
+                "source": "adopted"
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "cargo",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-registry-handed-a-pin-it-cannot-file/sweepGc.json",
+          "frozen": {
+            "ids": [
+              "$.runId"
+            ],
+            "instants": [
+              "$.executedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount",
+              "$.sweep.blobsUnlinked",
+              "$.sweep.bytesReclaimed",
+              "$.sweep.withheldByGraceWindow",
+              "$.sweep.withheldBytes",
+              "$.sweep.stillReferenced",
+              "$.sweep.alreadyGone"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a registry store with content",
+      "slug": "a-registry-store-with-content",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getStoreSummary",
+          "method": "GET",
+          "path": "/artifacts/api/store/summary",
+          "status": 200,
+          "file": "a-registry-store-with-content/getStoreSummary.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "volatile": [
+              "$.ociPerImageSumBytes",
+              "$.ociUnionBytes",
+              "$.ociMirrorBytes",
+              "$.orphanBytes",
+              "$.npmPublishedBytes",
+              "$.npmProxyTarballBytes",
+              "$.npmProxyPackumentBytes",
+              "$.mavenPublishedBytes",
+              "$.mavenProxyBytes",
+              "$.daemonBinaryBytes",
+              "$.docsBytes",
+              "$.sbomBytes",
+              "$.goModuleBytes",
+              "$.diskTotalBytes"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a registry whose pin sources do not answer",
+      "slug": "a-registry-whose-pin-sources-do-not-answer",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getGcPlan",
+          "method": "GET",
+          "path": "/artifacts/api/gc/plan",
+          "status": 200,
+          "file": "a-registry-whose-pin-sources-do-not-answer/getGcPlan.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.summary.headline",
+              "$.summary.reclaimable",
+              "$.summary.types[*]",
+              "$.pins[*].url",
+              "$.pins[*].outcome",
+              "$.pinFailures[*]",
+              "$.summary.identitiesCondemned",
+              "$.summary.blobsSweepable",
+              "$.summary.reclaimableBytes",
+              "$.summary.withheldByGraceWindow",
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a registry with unpinned identities",
+      "slug": "a-registry-with-unpinned-identities",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "planGcWithSuppliedPins",
+          "method": "POST",
+          "path": "/artifacts/api/gc/plan",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "ciDaemon": {
+                "daemonName": "qits-ci-daemon",
+                "daemonVersion": "2026.805.1",
+                "previousDaemonVersion": "",
+                "source": "adopted"
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "maven",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-registry-with-unpinned-identities/planGcWithSuppliedPins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.summary.headline",
+              "$.summary.reclaimable",
+              "$.summary.types[*]",
+              "$.summary.identitiesCondemned",
+              "$.summary.blobsSweepable",
+              "$.summary.reclaimableBytes",
+              "$.summary.withheldByGraceWindow",
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "sweepGc",
+          "method": "POST",
+          "path": "/artifacts/api/gc/sweep",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "ciDaemon": {
+                "daemonName": "qits-ci-daemon",
+                "daemonVersion": "2026.805.1",
+                "previousDaemonVersion": "",
+                "source": "adopted"
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "maven",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-registry-with-unpinned-identities/sweepGc.json",
+          "frozen": {
+            "ids": [
+              "$.runId"
+            ],
+            "instants": [
+              "$.executedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount",
+              "$.sweep.blobsUnlinked",
+              "$.sweep.bytesReclaimed",
+              "$.sweep.withheldByGraceWindow",
+              "$.sweep.withheldBytes",
+              "$.sweep.stillReferenced",
+              "$.sweep.alreadyGone",
+              "$.disk.blobTablesBytesBefore",
+              "$.disk.blobTablesBytesAfter",
+              "$.disk.databaseBytesBefore",
+              "$.disk.databaseBytesAfter",
+              "$.disk.segmentsDrained",
+              "$.disk.segmentsDropped",
+              "$.disk.segmentsHeld",
+              "$.disk.bytesMoved"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release origin recorded for a version",
+      "slug": "a-release-origin-recorded-for-a-version",
+      "params": {
+        "packageName": "qits/qits-contract-origin",
+        "packageType": "docker",
+        "version": "2026.1206.120000"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listReleaseOrigins",
+          "method": "GET",
+          "path": "/artifacts/api/release-origins",
+          "query": {
+            "packageName": "qits/qits-contract-origin",
+            "packageType": "docker"
+          },
+          "status": 200,
+          "file": "a-release-origin-recorded-for-a-version/listReleaseOrigins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.origins[*].recordedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with no changelog",
+      "slug": "a-repository-with-no-changelog",
+      "params": {
+        "repository": "contract-repository",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/@changelog/{repository}/-/{version}/CHANGELOG.md",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/@changelog/{repository}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with published changelogs",
+      "slug": "a-repository-with-published-changelogs",
+      "params": {
+        "repository": "contract-repository",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/@changelog/{repository}/-/{version}/CHANGELOG.md",
+          "status": 200,
+          "file": "a-repository-with-published-changelogs/getDocsFile.md",
+          "responseHeaders": {
+            "Content-Length": "46",
+            "Content-Type": "text/markdown; charset=utf-8",
+            "ETag": "\"22967a669d2438a98534af7846e3cbb02c06bf2b2281ba29e7d9c8deed054f3d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/@changelog/{repository}/-/{version}",
+          "status": 200,
+          "file": "a-repository-with-published-changelogs/getDocsVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/@changelog/{repository}",
+          "status": 200,
+          "file": "a-repository-with-published-changelogs/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with unpinned identities",
+      "slug": "a-repository-with-unpinned-identities",
+      "params": {
+        "daemon": "contract-daemon",
+        "repository": "daemons"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "planGcRepositoriesWithSuppliedPins",
+          "method": "POST",
+          "path": "/artifacts/api/gc/repositories",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "ciDaemon": {
+                "daemonName": "qits-ci-daemon",
+                "daemonVersion": "2026.805.1",
+                "previousDaemonVersion": "",
+                "source": "adopted"
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "maven",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-repository-with-unpinned-identities/planGcRepositoriesWithSuppliedPins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.repositories[*].identitiesCondemned",
+              "$.repositories[*].identitiesKept",
+              "$.repositories[*].blobsSweepable",
+              "$.repositories[*].reclaimableBytes",
+              "$.repositories[*].withheldByGraceWindow",
+              "$.repositories[*].withheldBytes"
+            ],
+            "listFilteredTo": "$.repositories"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a scoped npm package with an sbom on one of two versions",
+      "slug": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions",
+      "params": {
+        "npmPackage": "@contract/contract-scoped",
+        "npmRepository": "npm",
+        "packageName": "@contract/contract-scoped",
+        "packageType": "npm",
+        "version": "2100.2.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:784116a03937521cbcd4121ea2c71e549f4a7fe070fc70aef0cfc6cc1d42dbea",
+            "ETag": "\"784116a03937521cbcd4121ea2c71e549f4a7fe070fc70aef0cfc6cc1d42dbea\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listNpmPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/listNpmPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listNpmVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages/{npmPackage}/versions",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/listNpmVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a store holding one artifact of every kind",
+      "slug": "a-store-holding-one-artifact-of-every-kind",
+      "params": {
+        "daemon": "contract-daemon",
+        "daemonsRepository": "daemons",
+        "docsRepository": "docs",
+        "docsSite": "contract-docs-site",
+        "image": "contract-image",
+        "imagesRepository": "qits",
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "npmPackage": "contract-package",
+        "npmRepository": "npm",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "screenshotsRepository": "ci-screenshots"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listArtifactRecords",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{screenshotsRepository}/blobs",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listArtifactRecords.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.records"
+          }
+        },
+        {
+          "operationId": "listDaemons",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{daemonsRepository}/daemons",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listDaemons.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.daemons[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.daemons"
+          }
+        },
+        {
+          "operationId": "listDocsSiteSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{docsRepository}/docs",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listDocsSiteSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        },
+        {
+          "operationId": "listDocsVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{docsRepository}/docs/{docsSite}/versions",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listDocsVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageManifestSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/manifests",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listImageManifestSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.manifests[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageTagSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/tags",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listImageTagSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.tags[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listImages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.images"
+          }
+        },
+        {
+          "operationId": "listMavenPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listMavenPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listMavenVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages/{mavenPackage}/versions",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listMavenVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listNpmPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listNpmPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listNpmVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages/{npmPackage}/versions",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listNpmVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/repositories",
+          "status": 200,
+          "file": "a-store-holding-one-artifact-of-every-kind/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repositories[*].createdAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.repositories[*].itemCount",
+              "$.repositories[*].sizeBytes"
+            ],
+            "listFilteredTo": "$.repositories"
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a store with nothing published",
+      "slug": "a-store-with-nothing-published",
+      "params": {
+        "daemon": "contract-daemon",
+        "daemonsRepository": "daemons",
+        "docsRepository": "docs",
+        "docsSite": "contract-docs-site",
+        "image": "contract-image",
+        "imagesRepository": "qits",
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "npmPackage": "contract-package",
+        "npmRepository": "npm",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "screenshotsRepository": "ci-screenshots"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listArtifactRecords",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{screenshotsRepository}/blobs",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listArtifactRecords.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.records"
+          }
+        },
+        {
+          "operationId": "listDaemons",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{daemonsRepository}/daemons",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listDaemons.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.daemons"
+          }
+        },
+        {
+          "operationId": "listDocsSiteSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{docsRepository}/docs",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listDocsSiteSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        },
+        {
+          "operationId": "listDocsVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{docsRepository}/docs/{docsSite}/versions",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listDocsVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageManifestSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/manifests",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listImageManifestSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageTagSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/tags",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listImageTagSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listImages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.images"
+          }
+        },
+        {
+          "operationId": "listMavenPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listMavenPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listMavenVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{mavenRepository}/maven-packages/{mavenPackage}/versions",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listMavenVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listNpmPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listNpmPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.packages"
+          }
+        },
+        {
+          "operationId": "listNpmVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{npmRepository}/packages/{npmPackage}/versions",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listNpmVersionSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/repositories",
+          "status": 200,
+          "file": "a-store-with-nothing-published/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repositories[*].createdAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.repositories[*].itemCount",
+              "$.repositories[*].sizeBytes"
+            ],
+            "listFilteredTo": "$.repositories"
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an application with published artifacts",
+      "slug": "an-application-with-published-artifacts",
+      "params": {
+        "application": "contract-application",
+        "repository": "contract-application-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "purgeApplication",
+          "method": "POST",
+          "path": "/artifacts/api/applications/{application}/purge",
+          "contentType": "application/json",
+          "body": {
+            "repositories": [
+              "contract-application-service"
+            ]
+          },
+          "status": 200,
+          "file": "an-application-with-published-artifacts/purgeApplication.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an empty docs catalog",
+      "slug": "an-empty-docs-catalog",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "an-empty-docs-catalog/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.sites"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an image pushed under a tag",
+      "slug": "an-image-pushed-under-a-tag",
+      "params": {
+        "name": "qits/contract-image",
+        "tag": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getImageManifest",
+          "method": "GET",
+          "path": "/v2/{name}/manifests/{tag}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Type": "application/vnd.oci.image.manifest.v1+json",
+            "Docker-Content-Digest": "sha256:1b91a3dfff59dad5c1d9c7e557ca94e67e96aabad34050385263cffe926ed7a2"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headImageManifest",
+          "method": "HEAD",
+          "path": "/v2/{name}/manifests/{tag}",
+          "status": 200,
+          "responseHeaders": {
+            "Docker-Content-Digest": "sha256:1b91a3dfff59dad5c1d9c7e557ca94e67e96aabad34050385263cffe926ed7a2"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageTags",
+          "method": "GET",
+          "path": "/v2/{name}/tags/list",
+          "query": {
+            "n": "1000"
+          },
+          "status": 200,
+          "file": "an-image-pushed-under-a-tag/listImageTags.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an image with a manifest no tag names",
+      "slug": "an-image-with-a-manifest-no-tag-names",
+      "params": {
+        "image": "contract-image",
+        "imagesRepository": "qits"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listImageManifestSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/manifests",
+          "status": 200,
+          "file": "an-image-with-a-manifest-no-tag-names/listImageManifestSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.manifests[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageTagSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/tags",
+          "status": 200,
+          "file": "an-image-with-a-manifest-no-tag-names/listImageTagSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.tags[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images",
+          "status": 200,
+          "file": "an-image-with-a-manifest-no-tag-names/listImages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.images"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an npm package published at a version",
+      "slug": "an-npm-package-published-at-a-version",
+      "params": {
+        "name": "contract-package",
+        "package": "contract-package",
+        "tag": "main",
+        "tarball": "contract-package-2100.1.0.tgz",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getNpmPackument",
+          "method": "GET",
+          "path": "/artifacts/npm/npm/{package}",
+          "status": 200,
+          "file": "an-npm-package-published-at-a-version/getNpmPackument.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "volatile": [
+              "$.versions[*].dist.tarball"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headNpmTarball",
+          "method": "HEAD",
+          "path": "/artifacts/npm/npm/{package}/-/{tarball}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "2071"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putNpmDistTag",
+          "method": "PUT",
+          "path": "/artifacts/npm/npm/-/package/{package}/dist-tags/{tag}",
+          "contentType": "application/json",
+          "body": "\"2100.1.0\"",
+          "status": 200,
+          "file": "an-npm-package-published-at-a-version/putNpmDistTag.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an sbom published for the coordinate",
+      "slug": "an-sbom-published-for-the-coordinate",
+      "params": {
+        "coordinate": "maven/eu.wohlben.qits:contract-artifact",
+        "packageName": "eu.wohlben.qits:contract-artifact",
+        "packageType": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "an-sbom-published-for-the-coordinate/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386",
+            "ETag": "\"d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headSbom",
+          "method": "HEAD",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "921",
+            "Docker-Content-Digest": "sha256:d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386",
+            "ETag": "\"d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putSbom",
+          "method": "PUT",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "contentType": "application/vnd.cyclonedx+json",
+          "body": {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "version": 1,
+            "metadata": {
+              "component": {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "type": "library",
+                "name": "contract-artifact",
+                "version": "2100.1.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0"
+              }
+            },
+            "components": [
+              {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "type": "library",
+                "name": "contract-library",
+                "version": "1.0.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+              },
+              {
+                "bom-ref": "pkg:npm/contract-helper@2.0.0",
+                "type": "library",
+                "name": "contract-helper",
+                "version": "2.0.0",
+                "purl": "pkg:npm/contract-helper@2.0.0"
+              }
+            ],
+            "dependencies": [
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "dependsOn": [
+                  "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "dependsOn": [
+                  "pkg:npm/contract-helper@2.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:npm/contract-helper@2.0.0",
+                "dependsOn": []
+              }
+            ]
+          },
+          "status": 200,
+          "file": "an-sbom-published-for-the-coordinate/putSbom.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no docs bundle published for the coordinate",
+      "slug": "no-docs-bundle-published-for-the-coordinate",
+      "params": {
+        "path": "index.html",
+        "site": "contract-docs-site",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putDocs",
+          "method": "PUT",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "contentType": "application/gzip",
+          "bodyBase64": "H4sIAAAAAAAA/wEACP/3aW5kZXguaHRtbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQgMDAwMDAwMCAwMDAwMDAwIDAwMDAwMDAwMDU0IDAwMDAwMDAwMDAwIDAxMTU0MQAgMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1c3RhcgAwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwMDAwMDAwIDAwMDAwMDAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8IWRvY3R5cGUgaHRtbD48dGl0bGU+Y29udHJhY3QgZG9jczwvdGl0bGU+CgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC8TqLQAAgAAA==",
+          "status": 201,
+          "file": "no-docs-bundle-published-for-the-coordinate/putDocs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no go module with the given path",
+      "slug": "no-go-module-with-the-given-path",
+      "params": {
+        "module": "qits.localhost/contract-absent-module",
+        "version": "v0.21000101.10101"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listGoModuleVersions",
+          "method": "GET",
+          "path": "/artifacts/go/go/{module}/@v/list",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putGoModuleMod",
+          "method": "PUT",
+          "path": "/artifacts/go/go/{module}/@v/{version}.mod",
+          "contentType": "text/plain; charset=utf-8",
+          "body": "module qits.localhost/contract-absent-module\n\ngo 1.24\n",
+          "status": 201,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no image with the given name",
+      "slug": "no-image-with-the-given-name",
+      "params": {
+        "name": "qits/contract-absent-image",
+        "tag": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getImageManifest",
+          "method": "GET",
+          "path": "/v2/{name}/manifests/{tag}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headImageManifest",
+          "method": "HEAD",
+          "path": "/v2/{name}/manifests/{tag}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImageTags",
+          "method": "GET",
+          "path": "/v2/{name}/tags/list",
+          "query": {
+            "n": "1000"
+          },
+          "status": 200,
+          "file": "no-image-with-the-given-name/listImageTags.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no maven artifact published at the version",
+      "slug": "no-maven-artifact-published-at-the-version",
+      "params": {
+        "artifact": "contract-absent",
+        "groupPath": "eu/wohlben/qits",
+        "name": "eu.wohlben.qits:contract-absent",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getMavenFile",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getMavenMetadata",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/maven-metadata.xml",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putMavenFile",
+          "method": "PUT",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom",
+          "contentType": "application/xml",
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>eu.wohlben.qits</groupId>\n  <artifactId>contract-absent</artifactId>\n  <version>2100.1.0</version>\n</project>\n",
+          "status": 201,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no maven jar published at the version",
+      "slug": "no-maven-jar-published-at-the-version",
+      "params": {
+        "artifact": "contract-absent",
+        "groupPath": "eu/wohlben/qits",
+        "name": "eu.wohlben.qits:contract-absent",
+        "type": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getMavenFile",
+          "method": "GET",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putMavenFile",
+          "method": "PUT",
+          "path": "/artifacts/maven/maven/{groupPath}/{artifact}/{version}/{artifact}-{version}.jar",
+          "contentType": "application/java-archive",
+          "body": "contract jar 2100.1.0\n",
+          "status": 201,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no npm package with the given name",
+      "slug": "no-npm-package-with-the-given-name",
+      "params": {
+        "name": "contract-absent-package",
+        "package": "contract-absent-package",
+        "tag": "main",
+        "tarball": "contract-absent-package-2100.1.0.tgz",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getNpmPackument",
+          "method": "GET",
+          "path": "/artifacts/npm/npm/{package}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headNpmTarball",
+          "method": "HEAD",
+          "path": "/artifacts/npm/npm/{package}/-/{tarball}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putNpmPackage",
+          "method": "PUT",
+          "path": "/artifacts/npm/npm/{package}",
+          "contentType": "application/json",
+          "body": {
+            "_id": "contract-absent-package",
+            "name": "contract-absent-package",
+            "dist-tags": {
+              "latest": "2100.1.0"
+            },
+            "versions": {
+              "2100.1.0": {
+                "name": "contract-absent-package",
+                "version": "2100.1.0",
+                "description": "a contract package",
+                "license": "MIT",
+                "_id": "contract-absent-package@2100.1.0",
+                "dist": {
+                  "shasum": "a841ef4daa82da6ecbd16864a10adce71dcf6340",
+                  "integrity": "sha512-XhRx4Ne033r5JxXNn3m9byelXyZnzjc4nzjGCIExFRkVRKaFwiyNkzGSK5aS+oHsvzExfHEaf38dl1laVkwB+g=="
+                }
+              }
+            },
+            "access": "public",
+            "_attachments": {
+              "contract-absent-package-2100.1.0.tgz": {
+                "content_type": "application/octet-stream",
+                "data": "H4sIAAAAAAAA/wEACP/3cGFja2FnZS9wYWNrYWdlLmpzb24AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQgMDAwMDAwMCAwMDAwMDAwIDAwMDAwMDAwMTUzIDAwMDAwMDAwMDAwIDAxMzQyNQAgMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1c3RhcgAwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwMDAwMDAwIDAwMDAwMDAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7Im5hbWUiOiJjb250cmFjdC1hYnNlbnQtcGFja2FnZSIsInZlcnNpb24iOiIyMTAwLjEuMCIsImRlc2NyaXB0aW9uIjoiYSBjb250cmFjdCBwYWNrYWdlIiwibGljZW5zZSI6Ik1JVCJ9CgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoW4tyAAgAAA==",
+                "length": 2071
+              }
+            }
+          },
+          "status": 201,
+          "file": "no-npm-package-with-the-given-name/putNpmPackage.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no sbom published for the coordinate",
+      "slug": "no-sbom-published-for-the-coordinate",
+      "params": {
+        "coordinate": "maven/eu.wohlben.qits:contract-artifact",
+        "packageName": "eu.wohlben.qits:contract-artifact",
+        "packageType": "maven",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headSbom",
+          "method": "HEAD",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putSbom",
+          "method": "PUT",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "contentType": "application/vnd.cyclonedx+json",
+          "body": {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "version": 1,
+            "metadata": {
+              "component": {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "type": "library",
+                "name": "contract-artifact",
+                "version": "2100.1.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0"
+              }
+            },
+            "components": [
+              {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "type": "library",
+                "name": "contract-library",
+                "version": "1.0.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+              },
+              {
+                "bom-ref": "pkg:npm/contract-helper@2.0.0",
+                "type": "library",
+                "name": "contract-helper",
+                "version": "2.0.0",
+                "purl": "pkg:npm/contract-helper@2.0.0"
+              }
+            ],
+            "dependencies": [
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "dependsOn": [
+                  "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "dependsOn": [
+                  "pkg:npm/contract-helper@2.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:npm/contract-helper@2.0.0",
+                "dependsOn": []
+              }
+            ]
+          },
+          "status": 201,
+          "file": "no-sbom-published-for-the-coordinate/putSbom.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the qits CLI published as a daemon",
+      "slug": "the-qits-cli-published-as-a-daemon",
+      "params": {
+        "daemon": "qits-platform-access-cli",
+        "repository": "daemons",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDaemon",
+          "method": "GET",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "34"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "34",
+            "Docker-Content-Digest": "sha256:a5d7dd70867a55a0ff5a50214d5688e5598b07268b2597a651dc7b1de1ba371e",
+            "ETag": "\"a5d7dd70867a55a0ff5a50214d5688e5598b07268b2597a651dc7b1de1ba371e\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDaemons",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/daemons",
+          "status": 200,
+          "file": "the-qits-cli-published-as-a-daemon/listDaemons.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.daemons[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.daemons"
+          }
+        }
+      ]
+    }
+  ]
+}

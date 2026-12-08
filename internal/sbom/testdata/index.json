@@ -1,0 +1,417 @@
+{
+  "states": [
+    {
+      "name": "a go module with an sbom",
+      "slug": "a-go-module-with-an-sbom",
+      "params": {
+        "packageName": "contract-module",
+        "packageType": "go",
+        "version": "2100.101.10101"
+      },
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-go-module-with-an-sbom/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:a27ede24a052b90cb770d6176c86d70ee239f0d85ff9d7050f44faab733c361d",
+            "ETag": "\"a27ede24a052b90cb770d6176c86d70ee239f0d85ff9d7050f44faab733c361d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-go-module-with-an-sbom/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a maven coordinate with an sbom on one of two versions",
+      "slug": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions",
+      "params": {
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "version": "2100.2.0"
+      },
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:0ae7ddf8aa022aac25243775b3812921e67ffb7541eeebf2c27941172e5fce5d",
+            "ETag": "\"0ae7ddf8aa022aac25243775b3812921e67ffb7541eeebf2c27941172e5fce5d\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-maven-coordinate-with-an-sbom-on-one-of-two-versions/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a scoped npm package with an sbom on one of two versions",
+      "slug": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions",
+      "params": {
+        "npmPackage": "@contract/contract-scoped",
+        "npmRepository": "npm",
+        "packageName": "@contract/contract-scoped",
+        "packageType": "npm",
+        "version": "2100.2.0"
+      },
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:784116a03937521cbcd4121ea2c71e549f4a7fe070fc70aef0cfc6cc1d42dbea",
+            "ETag": "\"784116a03937521cbcd4121ea2c71e549f4a7fe070fc70aef0cfc6cc1d42dbea\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 200,
+          "file": "a-scoped-npm-package-with-an-sbom-on-one-of-two-versions/listSbomVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a store holding one artifact of every kind",
+      "slug": "a-store-holding-one-artifact-of-every-kind",
+      "params": {
+        "daemon": "contract-daemon",
+        "daemonsRepository": "daemons",
+        "docsRepository": "docs",
+        "docsSite": "contract-docs-site",
+        "image": "contract-image",
+        "imagesRepository": "qits",
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "npmPackage": "contract-package",
+        "npmRepository": "npm",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "screenshotsRepository": "ci-screenshots"
+      },
+      "operations": [
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a store with nothing published",
+      "slug": "a-store-with-nothing-published",
+      "params": {
+        "daemon": "contract-daemon",
+        "daemonsRepository": "daemons",
+        "docsRepository": "docs",
+        "docsSite": "contract-docs-site",
+        "image": "contract-image",
+        "imagesRepository": "qits",
+        "mavenPackage": "eu.wohlben.qits:contract-maven",
+        "mavenRepository": "maven",
+        "npmPackage": "contract-package",
+        "npmRepository": "npm",
+        "packageName": "eu.wohlben.qits:contract-maven",
+        "packageType": "maven",
+        "screenshotsRepository": "ci-screenshots"
+      },
+      "operations": [
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an sbom published for the coordinate",
+      "slug": "an-sbom-published-for-the-coordinate",
+      "params": {
+        "coordinate": "maven/eu.wohlben.qits:contract-artifact",
+        "packageName": "eu.wohlben.qits:contract-artifact",
+        "packageType": "maven",
+        "version": "2100.1.0"
+      },
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "file": "an-sbom-published-for-the-coordinate/getSbom.json",
+          "responseHeaders": {
+            "Content-Type": "application/vnd.cyclonedx+json; version=1.6",
+            "Docker-Content-Digest": "sha256:d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386",
+            "ETag": "\"d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headSbom",
+          "method": "HEAD",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "921",
+            "Docker-Content-Digest": "sha256:d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386",
+            "ETag": "\"d041a852de37bb7da84b49234b59978aa9984d0706987af57d92b5577ff2d386\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putSbom",
+          "method": "PUT",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "contentType": "application/vnd.cyclonedx+json",
+          "body": {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "version": 1,
+            "metadata": {
+              "component": {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "type": "library",
+                "name": "contract-artifact",
+                "version": "2100.1.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0"
+              }
+            },
+            "components": [
+              {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "type": "library",
+                "name": "contract-library",
+                "version": "1.0.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+              },
+              {
+                "bom-ref": "pkg:npm/contract-helper@2.0.0",
+                "type": "library",
+                "name": "contract-helper",
+                "version": "2.0.0",
+                "purl": "pkg:npm/contract-helper@2.0.0"
+              }
+            ],
+            "dependencies": [
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "dependsOn": [
+                  "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "dependsOn": [
+                  "pkg:npm/contract-helper@2.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:npm/contract-helper@2.0.0",
+                "dependsOn": []
+              }
+            ]
+          },
+          "status": 200,
+          "file": "an-sbom-published-for-the-coordinate/putSbom.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no sbom published for the coordinate",
+      "slug": "no-sbom-published-for-the-coordinate",
+      "params": {
+        "coordinate": "maven/eu.wohlben.qits:contract-artifact",
+        "packageName": "eu.wohlben.qits:contract-artifact",
+        "packageType": "maven",
+        "version": "2100.1.0"
+      },
+      "operations": [
+        {
+          "operationId": "getSbom",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headSbom",
+          "method": "HEAD",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putSbom",
+          "method": "PUT",
+          "path": "/artifacts/sboms/{packageType}/{packageName}/-/{version}",
+          "contentType": "application/vnd.cyclonedx+json",
+          "body": {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "version": 1,
+            "metadata": {
+              "component": {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "type": "library",
+                "name": "contract-artifact",
+                "version": "2100.1.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0"
+              }
+            },
+            "components": [
+              {
+                "bom-ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "type": "library",
+                "name": "contract-library",
+                "version": "1.0.0",
+                "purl": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+              },
+              {
+                "bom-ref": "pkg:npm/contract-helper@2.0.0",
+                "type": "library",
+                "name": "contract-helper",
+                "version": "2.0.0",
+                "purl": "pkg:npm/contract-helper@2.0.0"
+              }
+            ],
+            "dependencies": [
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-artifact@2100.1.0",
+                "dependsOn": [
+                  "pkg:maven/eu.wohlben.qits/contract-library@1.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:maven/eu.wohlben.qits/contract-library@1.0.0",
+                "dependsOn": [
+                  "pkg:npm/contract-helper@2.0.0"
+                ]
+              },
+              {
+                "ref": "pkg:npm/contract-helper@2.0.0",
+                "dependsOn": []
+              }
+            ]
+          },
+          "status": 201,
+          "file": "no-sbom-published-for-the-coordinate/putSbom.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

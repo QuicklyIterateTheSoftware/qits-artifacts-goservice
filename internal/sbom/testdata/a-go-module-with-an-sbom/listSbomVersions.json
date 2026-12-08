@@ -1,0 +1,13 @@
+{
+  "packageType": "go",
+  "packageName": "contract-module",
+  "versions": [
+    {
+      "version": "2100.101.10101",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "sizeBytes": 1264,
+      "specVersion": "1.6",
+      "digest": "sha256:a27ede24a052b90cb770d6176c86d70ee239f0d85ff9d7050f44faab733c361d"
+    }
+  ]
+}

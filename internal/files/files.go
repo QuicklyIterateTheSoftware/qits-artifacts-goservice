@@ -124,13 +124,9 @@ func (s *Files) put(ctx context.Context, t *blobfs.Temp, f New, within func(q *s
 		ContentType: optional(f.ContentType), PublishedBy: optional(f.PublishedBy), Source: source, Meta: meta,
 	}
 	outcome := Created
-	row, err := q.InsertStoredFile(ctx, params)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// The path is taken. Wait for its writer (the row lock) and compare.
-		existing, lockErr := q.LockStoredFile(ctx, path)
-		if lockErr != nil {
-			return 0, store.StoredFile{}, lockErr
-		}
+	row, existing, taken, err := insertOrLock(ctx, q, params)
+	if taken {
+		// The path is taken, and its row is locked now. Compare.
 		if existing.Sha256 == t.SHA256() {
 			return Same, existing, nil
 		}
@@ -159,6 +155,25 @@ func (s *Files) put(ctx context.Context, t *blobfs.Temp, f New, within func(q *s
 		return 0, store.StoredFile{}, err
 	}
 	return outcome, row, nil
+}
+
+// insertOrLock inserts the row of a free path, or locks the row of a taken
+// one (it waits for the row's writer). taken says which.
+//
+// A delete can remove the row between the two statements; the path is then
+// free again, so the insert is tried again.
+func insertOrLock(ctx context.Context, q *store.Queries, params store.InsertStoredFileParams) (row, existing store.StoredFile, taken bool, err error) {
+	for attempt := 0; ; attempt++ {
+		row, err = q.InsertStoredFile(ctx, params)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return row, store.StoredFile{}, false, err
+		}
+		existing, err = q.LockStoredFile(ctx, params.Path)
+		if errors.Is(err, pgx.ErrNoRows) && attempt < 10 {
+			continue
+		}
+		return store.StoredFile{}, existing, err == nil, err
+	}
 }
 
 // Get returns the row of path, or ErrNotFound.

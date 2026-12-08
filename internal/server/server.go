@@ -8,10 +8,10 @@ import (
 	"net/http"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/docs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apidocs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
-	"qits.wohlben.eu/qits-integrations-golib/apidocs"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 )
@@ -38,15 +38,13 @@ func New(d *app.Deps, probes *health.Registry, families []app.Family) http.Handl
 func Register(mux app.Mux, d *app.Deps, probes *health.Registry, families []app.Family) {
 	q := http.NewServeMux()
 	probes.Register(q)
-	q.Handle("GET /q/openapi", apidocs.Handler(docs.OpenAPI))
+	// The API document and swagger-ui, where the Java service has them.
+	apidocs.Register(q, "/q", Prefix+"/q", docs.OpenAPI)
 	// Being served means being started: main has migrated and the families
 	// have started before the listeners open.
 	q.HandleFunc("GET /q/health/started", func(w http.ResponseWriter, _ *http.Request) {
 		httpkit.JSON(w, http.StatusOK, health.Response{Status: health.Up, Checks: []health.CheckResult{}})
 	})
-	// The Java service ships a swagger-ui bundle here. Not built yet.
-	q.Handle("/q/swagger-ui", httpkit.NotImplemented("swagger-ui"))
-	q.Handle("/q/swagger-ui/", httpkit.NotImplemented("swagger-ui"))
 	mux.Handle(Prefix+"/q/", http.StripPrefix(Prefix, q))
 	mux.Handle(ingress.RegistryTokenPath, ingress.RegistryToken())
 	for _, f := range families {

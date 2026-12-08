@@ -1,0 +1,170 @@
+[
+  {
+    "name": "a ci-baselines repository holding a blob",
+    "slug": "a-ci-baselines-repository-holding-a-blob",
+    "params": {
+      "id": "330cd821b065be158d5316ca02decbaed6f5534c0d0ab3cbcc75967834a2849f",
+      "repository": "ci-baselines"
+    },
+    "operations": [
+      {
+        "operationId": "getBlob",
+        "method": "GET",
+        "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+        "status": 200,
+        "responseHeaders": {
+          "Content-Length": "33",
+          "Content-Type": "image/png"
+        },
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": null
+        }
+      },
+      {
+        "operationId": "headBlob",
+        "method": "HEAD",
+        "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+        "status": 200,
+        "responseHeaders": {
+          "Content-Length": "33",
+          "Content-Type": "image/png"
+        },
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "a ci-baselines repository without the blob",
+    "slug": "a-ci-baselines-repository-without-the-blob",
+    "params": {
+      "id": "4887258618fcf9681113327885cc6f141a6197b4581f096d3a60afd0d4b32eff",
+      "path": "baselines/contract/uploaded.png",
+      "repository": "ci-baselines",
+      "repositoryName": "contract-baselines-app"
+    },
+    "operations": [
+      {
+        "operationId": "getBlob",
+        "method": "GET",
+        "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+        "status": 404,
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": null
+        }
+      },
+      {
+        "operationId": "headBlob",
+        "method": "HEAD",
+        "path": "/artifacts/api/repositories/{repository}/blobs/{id}",
+        "status": 404,
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": null
+        }
+      },
+      {
+        "operationId": "uploadBlob",
+        "method": "POST",
+        "path": "/artifacts/api/repositories/{repository}/blobs",
+        "contentType": "image/png",
+        "bodyBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAwEwAB",
+        "headers": {
+          "X-Artifacts-Meta-git.repository.name": "{repositoryName}",
+          "X-Artifacts-Meta-qits.path": "{path}"
+        },
+        "status": 201,
+        "file": "a-ci-baselines-repository-without-the-blob/uploadBlob.json",
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": null
+        },
+        "expected": "{\n  \"id\": \"4887258618fcf9681113327885cc6f141a6197b4581f096d3a60afd0d4b32eff\"\n}\n"
+      }
+    ]
+  },
+  {
+    "name": "a store holding one artifact of every kind",
+    "slug": "a-store-holding-one-artifact-of-every-kind",
+    "params": {
+      "daemon": "contract-daemon",
+      "daemonsRepository": "daemons",
+      "docsRepository": "docs",
+      "docsSite": "contract-docs-site",
+      "image": "contract-image",
+      "imagesRepository": "qits",
+      "mavenPackage": "eu.wohlben.qits:contract-maven",
+      "mavenRepository": "maven",
+      "npmPackage": "contract-package",
+      "npmRepository": "npm",
+      "packageName": "eu.wohlben.qits:contract-maven",
+      "packageType": "maven",
+      "screenshotsRepository": "ci-screenshots"
+    },
+    "operations": [
+      {
+        "operationId": "listArtifactRecords",
+        "method": "GET",
+        "path": "/artifacts/api/repositories/{screenshotsRepository}/blobs",
+        "status": 200,
+        "file": "a-store-holding-one-artifact-of-every-kind/listArtifactRecords.json",
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": "$.records"
+        },
+        "expected": "{\n  \"records\": []\n}\n"
+      }
+    ]
+  },
+  {
+    "name": "a store with nothing published",
+    "slug": "a-store-with-nothing-published",
+    "params": {
+      "daemon": "contract-daemon",
+      "daemonsRepository": "daemons",
+      "docsRepository": "docs",
+      "docsSite": "contract-docs-site",
+      "image": "contract-image",
+      "imagesRepository": "qits",
+      "mavenPackage": "eu.wohlben.qits:contract-maven",
+      "mavenRepository": "maven",
+      "npmPackage": "contract-package",
+      "npmRepository": "npm",
+      "packageName": "eu.wohlben.qits:contract-maven",
+      "packageType": "maven",
+      "screenshotsRepository": "ci-screenshots"
+    },
+    "operations": [
+      {
+        "operationId": "listArtifactRecords",
+        "method": "GET",
+        "path": "/artifacts/api/repositories/{screenshotsRepository}/blobs",
+        "status": 200,
+        "file": "a-store-with-nothing-published/listArtifactRecords.json",
+        "frozen": {
+          "ids": [],
+          "instants": [],
+          "strings": [],
+          "listFilteredTo": "$.records"
+        },
+        "expected": "{\n  \"records\": []\n}\n"
+      }
+    ]
+  }
+]

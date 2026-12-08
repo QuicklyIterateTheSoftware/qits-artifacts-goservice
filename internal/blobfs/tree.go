@@ -1,0 +1,166 @@
+package blobfs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+)
+
+// TempTree is a directory under root/.tmp that is filled file by file and
+// then moved to its final place in one rename. Use it for an artifact that
+// is a whole tree (an unpacked docs bundle): a reader never sees half of it.
+// A crash before Commit leaves only the temp directory; CleanTemp removes it
+// later by age.
+type TempTree struct {
+	store *Store
+	dir   string
+
+	mu   sync.Mutex
+	done bool
+}
+
+// StageTree makes an empty temp directory.
+func (s *Store) StageTree() (*TempTree, error) {
+	dir, err := os.MkdirTemp(s.tmp, "tree-*")
+	if err != nil {
+		return nil, fmt.Errorf("blobfs: stage tree: %w", err)
+	}
+	if err := os.Chmod(dir, dirMode); err != nil {
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("blobfs: stage tree: %w", err)
+	}
+	return &TempTree{store: s, dir: dir}, nil
+}
+
+// Write stores r as the file rel inside the tree. rel is checked as Clean
+// does (but a first segment may start with a dot), so it cannot leave the tree. It stages the bytes as Stage does (hashes,
+// MaxBytes, fsync) and then links them into the tree, create-only: a second
+// file at the same rel is ErrExists, and a file where a directory is needed
+// (or the reverse) is ErrBadPath.
+func (t *TempTree) Write(ctx context.Context, rel string, r io.Reader, o WriteOptions) (Info, error) {
+	// Checked below a stand-in directory: the tree is not at the volume's
+	// root, so a first segment may start with a dot (.nojekyll).
+	if _, err := Clean("tree/" + rel); err != nil || rel == "" {
+		return Info{}, badPath(rel, "not a safe path inside a tree")
+	}
+	temp, err := t.store.Stage(ctx, r, o)
+	if err != nil {
+		return Info{}, err
+	}
+	defer temp.Discard()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return Info{}, errTempDone
+	}
+	target := filepath.Join(t.dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(target), dirMode); err != nil {
+		if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrExist) {
+			return Info{}, badPath(rel, "a file is in the way of a directory")
+		}
+		return Info{}, fmt.Errorf("blobfs: tree write %q: %w", rel, err)
+	}
+	switch err := os.Link(temp.path, target); {
+	case err == nil:
+	case errors.Is(err, fs.ErrExist):
+		if st, statErr := os.Lstat(target); statErr == nil && st.IsDir() {
+			return Info{}, badPath(rel, "a directory is in the way of a file")
+		}
+		return Info{}, fmt.Errorf("%w: %q", ErrExists, rel)
+	case errors.Is(err, syscall.ENOTDIR):
+		return Info{}, badPath(rel, "a file is in the way of a directory")
+	default:
+		return Info{}, fmt.Errorf("blobfs: tree write %q: %w", rel, err)
+	}
+	return Info{Rel: rel, Size: temp.size, ModTime: temp.modTime, Sums: temp.sums}, nil
+}
+
+// Commit moves the tree to rel in one rename and fsyncs the directories.
+// The target must not be there: an existing file or a directory that holds
+// something is ErrExists (rename(2) replaces only an empty directory). After
+// a nil return the temp directory is gone. After an error it is still there:
+// call Discard.
+func (t *TempTree) Commit(rel string) error {
+	rel, err := Clean(rel)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return errTempDone
+	}
+	s := t.store
+	if err := syncTree(t.dir); err != nil {
+		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+	}
+	target := s.abs(rel)
+	parentRel := ""
+	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
+		parentRel = rel[:i]
+	}
+	toSync := []string{filepath.Dir(target)}
+	for attempt := 0; ; attempt++ {
+		err = os.Rename(t.dir, target)
+		if err == nil {
+			break
+		}
+		if errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.ENOTDIR) {
+			return fmt.Errorf("%w: %q", ErrExists, rel)
+		}
+		if !errors.Is(err, fs.ErrNotExist) || attempt >= commitAttempts {
+			return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+		}
+		// A parent is missing, or a concurrent Delete removed it as empty.
+		made, mkErr := s.mkdirs(parentRel)
+		toSync = append(toSync, made...)
+		if mkErr != nil && !errors.Is(mkErr, fs.ErrNotExist) {
+			return fmt.Errorf("blobfs: commit tree %q: %w", rel, mkErr)
+		}
+	}
+	t.done = true
+	seen := map[string]bool{}
+	for _, dir := range toSync {
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if err := syncDir(dir); err != nil {
+			return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+		}
+	}
+	return nil
+}
+
+// Discard removes the temp directory. It is safe to call more than once and
+// after Commit, so it fits a defer.
+func (t *TempTree) Discard() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return
+	}
+	t.done = true
+	os.RemoveAll(t.dir)
+}
+
+// syncTree fsyncs every directory of the tree, so the names in it survive a
+// crash after the rename. The files were fsynced when they were staged.
+func syncTree(dir string) error {
+	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			return syncDir(path)
+		}
+		return nil
+	})
+}

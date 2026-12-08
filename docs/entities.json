@@ -1,0 +1,435 @@
+{
+  "formatVersion": 2,
+  "application": "qits-artifacts-goservice",
+  "entities": [
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.BlobsRecord",
+      "table": "blobs_record",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listArtifactRecords",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/blobs",
+          "dto": "ListBlobsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "uploadBlob",
+          "method": "POST",
+          "path": "/artifacts/api/repositories/{repo}/blobs",
+          "dto": "UploadResult",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.ContenthashEntry",
+      "table": "contenthash_entry",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.DaemonsBinary",
+      "table": "daemons_binary",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listDaemonVersions",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/daemons/{daemon}/versions",
+          "dto": "ListDaemonVersionsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listDaemons",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/daemons",
+          "dto": "ListDaemonsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.DocsFile",
+      "table": "docs_file",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/{repository}/{site}/-/{version}",
+          "dto": "DocsVersionDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.DocsSite",
+      "table": "docs_site",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getDocsVersion",
+          "method": "GET",
+          "path": "/artifacts/docs/{repository}/{site}/-/{version}",
+          "dto": "DocsVersionDetail",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listDocsSiteSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/docs",
+          "dto": "ListDocsSitesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/{repository}",
+          "dto": "DocsSiteCatalog",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listDocsVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/docs/{site}/versions",
+          "dto": "ListDocsVersionsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/{repository}/{site}",
+          "dto": "DocsVersionList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodFile",
+      "table": "gomod_file",
+      "marking": "technical",
+      "reason": "The files of a Go module version; the go command reads them by path",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodVersion",
+      "table": "gomod_version",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listGoModuleVersions",
+          "method": "GET",
+          "path": "/artifacts/go/go/{module}/@v/list",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenContentHash",
+      "table": "maven_content_hash",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/{version}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "getNewestContentHash",
+          "method": "GET",
+          "path": "/artifacts/content-hashes/{type}/{name}/-/newest",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenFile",
+      "table": "maven_file",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listMavenPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/maven-packages",
+          "dto": "ListMavenPackagesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listMavenVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/maven-packages/{coordinate}/versions",
+          "dto": "ListMavenVersionsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmDistTag",
+      "table": "npm_dist_tag",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getNpmPackument",
+          "method": "GET",
+          "path": "/artifacts/npm/{repository}/{package}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmVersion",
+      "table": "npm_version",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getNpmPackument",
+          "method": "GET",
+          "path": "/artifacts/npm/{repository}/{package}",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listNpmPackages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/packages",
+          "dto": "ListNpmPackagesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listNpmVersionSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/packages/{package}/versions",
+          "dto": "ListNpmVersionsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmVersionTombstone",
+      "table": "npm_version_tombstone",
+      "marking": "technical",
+      "reason": "Versions that were removed, so that a version is never published twice",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciManifest",
+      "table": "oci_manifest",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listImageManifestSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/images/{image}/manifests",
+          "dto": "ListManifestsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listImages",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/images",
+          "dto": "ListImagesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciManifestRef",
+      "table": "oci_manifest_ref",
+      "marking": "technical",
+      "reason": "Which blobs a manifest names; the GC reads it",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciTag",
+      "table": "oci_tag",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listImageTagSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/images/{image}/tags",
+          "dto": "ListTagsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listImageTags",
+          "method": "GET",
+          "path": "/v2/{name}/tags/list",
+          "dto": null,
+          "kind": null,
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.ReleaseOrigin",
+      "table": "release_origin",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listReleaseOrigins",
+          "method": "GET",
+          "path": "/artifacts/api/release-origins",
+          "dto": "ListReleaseOriginsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.Repository",
+      "table": "repository",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/repositories",
+          "dto": "ListRepositoriesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.SbomDocument",
+      "table": "sbom_document",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listSbomVersions",
+          "method": "GET",
+          "path": "/artifacts/sboms/{packageType}/{packageName}",
+          "dto": "SbomVersionList",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.StoredFile",
+      "table": "stored_file",
+      "marking": "technical",
+      "reason": "One row per file on the volume: its size, digests and times. Each family hands its files out through its own tables and routes",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    }
+  ]
+}

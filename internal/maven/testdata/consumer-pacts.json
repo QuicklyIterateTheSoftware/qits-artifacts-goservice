@@ -1,0 +1,595 @@
+{
+ "source": "the consumer pacts against qits-artifacts-service: the interactions of the Maven wire",
+ "interactions": [
+  {
+   "consumer": "qits-bootstrap-cli",
+   "description": "qits-bootstrap bootstrap: publish-<artifact>: getMavenFile",
+   "states": [
+    {
+     "name": "no maven jar published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.jar"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-bootstrap-cli",
+   "description": "qits-bootstrap bootstrap: release-<repository> (the packages held): getMavenFile",
+   "states": [
+    {
+     "name": "a maven jar published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.jar"
+   },
+   "response": {
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-ci-service",
+   "description": "ReleaseJoin (is a release's artifact in the store?): getMavenFile",
+   "states": [
+    {
+     "name": "a maven artifact published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.pom"
+   },
+   "response": {
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-ci-service",
+   "description": "ReleaseJoin (is a release's artifact in the store?): getMavenFile",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.pom"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "SbomCheckService.probe: getMavenMetadata",
+   "states": [
+    {
+     "name": "a maven artifact published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/maven-metadata.xml",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/maven-metadata.xml"
+   },
+   "response": {
+    "headers": {
+     "Content-Type": [
+      "application/xml; charset=utf-8"
+     ]
+    },
+    "matchingRules": {
+     "header": {
+      "Content-Type": {
+       "combine": "AND",
+       "matchers": [
+        {
+         "match": "regex",
+         "regex": ".+"
+        }
+       ]
+      }
+     }
+    },
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "SbomCheckService.probe: getMavenMetadata",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/maven-metadata.xml",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/maven-metadata.xml"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "ScanService.run: getMavenMetadata",
+   "states": [
+    {
+     "name": "a maven artifact published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/maven-metadata.xml",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/maven-metadata.xml"
+   },
+   "response": {
+    "headers": {
+     "Content-Type": [
+      "application/xml; charset=utf-8"
+     ]
+    },
+    "matchingRules": {
+     "header": {
+      "Content-Type": {
+       "combine": "AND",
+       "matchers": [
+        {
+         "match": "regex",
+         "regex": ".+"
+        }
+       ]
+      }
+     }
+    },
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "ScanService.run: getMavenMetadata",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/maven-metadata.xml",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/maven-metadata.xml"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "listDeployedPactInteractions: getMavenFile",
+   "states": [
+    {
+     "name": "a maven jar published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.jar"
+   },
+   "response": {
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-maintenance-service",
+   "description": "listDeployedPactInteractions: getMavenFile",
+   "states": [
+    {
+     "name": "no maven jar published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.jar"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts fetch deployed-pacts: getMavenFile",
+   "states": [
+    {
+     "name": "a maven jar published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.jar"
+   },
+   "response": {
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish contract: putMavenFile",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "body": {
+     "content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>eu.wohlben.qits</groupId>\n  <artifactId>contract-absent</artifactId>\n  <version>2100.1.0</version>\n</project>\n",
+     "contentType": "application/xml",
+     "contentTypeHint": "DEFAULT",
+     "encoded": false
+    },
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "headers": {
+     "Content-Type": [
+      "application/xml"
+     ]
+    },
+    "method": "PUT",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.pom"
+   },
+   "response": {
+    "status": 201
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish contract: putMavenFile",
+   "states": [
+    {
+     "name": "no maven jar published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "body": {
+     "content": "Y29udHJhY3QgamFyIDIxMDAuMS4wCg==",
+     "contentType": "application/java-archive",
+     "contentTypeHint": "DEFAULT",
+     "encoded": "base64"
+    },
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "headers": {
+     "Content-Type": [
+      "application/java-archive"
+     ]
+    },
+    "method": "PUT",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.jar"
+   },
+   "response": {
+    "status": 201
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish maven: getMavenFile",
+   "states": [
+    {
+     "name": "a maven artifact published at a version",
+     "params": {
+      "artifact": "contract-maven",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-maven",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.pom"
+   },
+   "response": {
+    "status": 200
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish maven: getMavenFile",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "method": "GET",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.pom"
+   },
+   "response": {
+    "status": 404
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish maven: putMavenFile",
+   "states": [
+    {
+     "name": "no maven artifact published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "body": {
+     "content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>eu.wohlben.qits</groupId>\n  <artifactId>contract-absent</artifactId>\n  <version>2100.1.0</version>\n</project>\n",
+     "contentType": "application/xml",
+     "contentTypeHint": "DEFAULT",
+     "encoded": false
+    },
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.pom",
+      "type": "ProviderState"
+     }
+    },
+    "headers": {
+     "Content-Type": [
+      "application/xml"
+     ]
+    },
+    "method": "PUT",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.pom"
+   },
+   "response": {
+    "status": 201
+   }
+  },
+  {
+   "consumer": "qits-platform-access-monorepo",
+   "description": "qits artifacts publish maven: putMavenFile",
+   "states": [
+    {
+     "name": "no maven jar published at the version",
+     "params": {
+      "artifact": "contract-absent",
+      "groupPath": "eu/wohlben/qits",
+      "name": "eu.wohlben.qits:contract-absent",
+      "type": "maven",
+      "version": "2100.1.0"
+     }
+    }
+   ],
+   "request": {
+    "body": {
+     "content": "Y29udHJhY3QgamFyIDIxMDAuMS4wCg==",
+     "contentType": "application/java-archive",
+     "contentTypeHint": "DEFAULT",
+     "encoded": "base64"
+    },
+    "generators": {
+     "path": {
+      "dataType": "RAW",
+      "expression": "/artifacts/maven/maven/${groupPath}/${artifact}/${version}/${artifact}-${version}.jar",
+      "type": "ProviderState"
+     }
+    },
+    "headers": {
+     "Content-Type": [
+      "application/java-archive"
+     ]
+    },
+    "method": "PUT",
+    "path": "/artifacts/maven/maven/eu/wohlben/qits/contract-absent/2100.1.0/contract-absent-2100.1.0.jar"
+   },
+   "response": {
+    "status": 201
+   }
+  }
+ ]
+}

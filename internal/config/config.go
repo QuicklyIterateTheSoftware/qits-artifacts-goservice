@@ -47,6 +47,8 @@ type Limits struct {
 	Maven       int64 // QITS_ARTIFACTS_MAVEN_MAX_ARTIFACT_SIZE
 	GoZip       int64 // QITS_ARTIFACTS_GO_MAX_ZIP_SIZE
 	Daemon      int64 // QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE
+	Docs        int64 // QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE: the unpacked bytes of one docs bundle
+	SBOM        int64 // QITS_ARTIFACTS_SBOM_MAX_SIZE
 }
 
 // DefaultLimits are the Java service's values.
@@ -59,6 +61,8 @@ func DefaultLimits() Limits {
 		Maven:       512 * MiB,
 		GoZip:       500 * MiB,
 		Daemon:      256 * MiB,
+		Docs:        1024 * MiB,
+		SBOM:        16 * MiB,
 	}
 }
 
@@ -169,6 +173,8 @@ func Load() (Config, error) {
 	c.Limits.Maven = size("QITS_ARTIFACTS_MAVEN_MAX_ARTIFACT_SIZE", c.Limits.Maven)
 	c.Limits.GoZip = size("QITS_ARTIFACTS_GO_MAX_ZIP_SIZE", c.Limits.GoZip)
 	c.Limits.Daemon = size("QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE", c.Limits.Daemon)
+	c.Limits.Docs = size("QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE", c.Limits.Docs)
+	c.Limits.SBOM = size("QITS_ARTIFACTS_SBOM_MAX_SIZE", c.Limits.SBOM)
 	if err != nil {
 		return Config{}, err
 	}

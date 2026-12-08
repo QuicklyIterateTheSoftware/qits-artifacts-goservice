@@ -194,7 +194,7 @@ func TestSessionCookie(t *testing.T) {
 	if res, _ := call(t, env, "GET", "/artifacts/docs/docs/site/-/1.0/a.png", "Cookie", live); res.StatusCode != 501 {
 		t.Errorf("a docs file with a session: %d", res.StatusCode)
 	}
-	if res, _ := call(t, env, "GET", "/artifacts/q/swagger-ui/index.html", "Cookie", live); res.StatusCode != 501 {
+	if res, _ := call(t, env, "GET", "/artifacts/q/swagger-ui/index.html", "Cookie", live); res.StatusCode != 200 {
 		t.Errorf("swagger-ui with a session: %d", res.StatusCode)
 	}
 	for _, path := range []string{mavenFile, "/artifacts/api/repositories", "/v2/", "/artifacts/npm/npm/x"} {

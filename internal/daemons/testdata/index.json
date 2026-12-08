@@ -1,0 +1,144 @@
+{
+  "states": [
+    {
+      "name": "a daemon nothing has published",
+      "slug": "a-daemon-nothing-has-published",
+      "params": {
+        "daemon": "contract-daemon",
+        "repository": "daemons",
+        "version": "2026.3.0"
+      },
+      "operations": [
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putDaemon",
+          "method": "PUT",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "contentType": "application/octet-stream",
+          "body": "contract-daemon 2026.3.0\n",
+          "status": 201,
+          "file": "a-daemon-nothing-has-published/putDaemon.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a daemon with two versions",
+      "slug": "a-daemon-with-two-versions",
+      "params": {
+        "daemon": "contract-daemon",
+        "repository": "daemons",
+        "version": "2026.2.0"
+      },
+      "operations": [
+        {
+          "operationId": "getDaemon",
+          "method": "GET",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "24"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "24",
+            "Docker-Content-Digest": "sha256:6caecc97403739b2273c00a43c649e5efdebddde20a0ed27ed4fe356a1344aa4",
+            "ETag": "\"6caecc97403739b2273c00a43c649e5efdebddde20a0ed27ed4fe356a1344aa4\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putDaemon",
+          "method": "PUT",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "contentType": "application/octet-stream",
+          "body": "contract-daemon 2026.3.0\n",
+          "status": 409,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the qits CLI published as a daemon",
+      "slug": "the-qits-cli-published-as-a-daemon",
+      "params": {
+        "daemon": "qits-platform-access-cli",
+        "repository": "daemons",
+        "version": "2100.1.0"
+      },
+      "operations": [
+        {
+          "operationId": "getDaemon",
+          "method": "GET",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "34"
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headDaemon",
+          "method": "HEAD",
+          "path": "/artifacts/daemons/{daemon}/{version}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "34",
+            "Docker-Content-Digest": "sha256:a5d7dd70867a55a0ff5a50214d5688e5598b07268b2597a651dc7b1de1ba371e",
+            "ETag": "\"a5d7dd70867a55a0ff5a50214d5688e5598b07268b2597a651dc7b1de1ba371e\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

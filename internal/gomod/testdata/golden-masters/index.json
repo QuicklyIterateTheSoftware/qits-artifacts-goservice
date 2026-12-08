@@ -1,0 +1,94 @@
+{
+ "note": "The Go module states of qits-artifacts-service/golden-masters/index.json, copied unchanged.",
+ "states": [
+  {
+   "name": "a go module published at a version",
+   "slug": "a-go-module-published-at-a-version",
+   "params": {
+    "module": "qits.localhost/contract-module",
+    "version": "v0.21000101.10101"
+   },
+   "dependsOn": [],
+   "operations": [
+    {
+     "operationId": "listGoModuleVersions",
+     "method": "GET",
+     "path": "/artifacts/go/go/{module}/@v/list",
+     "status": 200,
+     "file": "a-go-module-published-at-a-version/listGoModuleVersions.txt",
+     "responseHeaders": {
+      "Content-Type": "text/plain; charset=utf-8"
+     },
+     "frozen": {
+      "ids": [],
+      "instants": [],
+      "strings": [],
+      "listFilteredTo": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "a go module version with its go.mod published and no zip yet",
+   "slug": "a-go-module-version-with-its-go-mod-published-and-no-zip-yet",
+   "params": {
+    "module": "qits.localhost/contract-zipless-module",
+    "version": "v0.21000101.10101"
+   },
+   "dependsOn": [],
+   "operations": [
+    {
+     "operationId": "putGoModuleZip",
+     "method": "PUT",
+     "path": "/artifacts/go/go/{module}/@v/{version}.zip",
+     "contentType": "application/zip",
+     "bodyBase64": "UEsDBBQACAgIAAAAIfAAAAAAAAAAAAAAAAA/AAAAcWl0cy5sb2NhbGhvc3QvY29udHJhY3QtemlwbGVzcy1tb2R1bGVAdjAuMjEwMDAxMDEuMTAxMDEvZ28ubW9ky81PKc1JVSjMLCnWy8lPTszJyC8u0U/OzyspSkwu0a3KLMhJLS7WzQUr4+JKz1cw1DMy4QIAUEsHCMSJxSc2AAAANwAAAFBLAwQUAAgICAAAACHwAAAAAAAAAAAAAAAARAAAAHFpdHMubG9jYWxob3N0L2NvbnRyYWN0LXppcGxlc3MtbW9kdWxlQHYwLjIxMDAwMTAxLjEwMTAxL2NvbnRyYWN0LmdvK0hMzk5MT1VIzs8rKUpMLuECAFBLBwg1cyWNEwAAABEAAABQSwECFAAUAAgICAAAACHwxInFJzYAAAA3AAAAPwAAAAAAAAAAAAAAAAAAAAAAcWl0cy5sb2NhbGhvc3QvY29udHJhY3QtemlwbGVzcy1tb2R1bGVAdjAuMjEwMDAxMDEuMTAxMDEvZ28ubW9kUEsBAhQAFAAICAgAAAAh8DVzJY0TAAAAEQAAAEQAAAAAAAAAAAAAAAAAowAAAHFpdHMubG9jYWxob3N0L2NvbnRyYWN0LXppcGxlc3MtbW9kdWxlQHYwLjIxMDAwMTAxLjEwMTAxL2NvbnRyYWN0LmdvUEsFBgAAAAACAAIA3wAAACgBAAAAAA==",
+     "status": 201,
+     "frozen": {
+      "ids": [],
+      "instants": [],
+      "strings": [],
+      "listFilteredTo": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "no go module with the given path",
+   "slug": "no-go-module-with-the-given-path",
+   "params": {
+    "module": "qits.localhost/contract-absent-module",
+    "version": "v0.21000101.10101"
+   },
+   "dependsOn": [],
+   "operations": [
+    {
+     "operationId": "listGoModuleVersions",
+     "method": "GET",
+     "path": "/artifacts/go/go/{module}/@v/list",
+     "status": 404,
+     "frozen": {
+      "ids": [],
+      "instants": [],
+      "strings": [],
+      "listFilteredTo": null
+     }
+    },
+    {
+     "operationId": "putGoModuleMod",
+     "method": "PUT",
+     "path": "/artifacts/go/go/{module}/@v/{version}.mod",
+     "contentType": "text/plain; charset=utf-8",
+     "body": "module qits.localhost/contract-absent-module\n\ngo 1.24\n",
+     "status": 201,
+     "frozen": {
+      "ids": [],
+      "instants": [],
+      "strings": [],
+      "listFilteredTo": null
+     }
+    }
+   ]
+  }
+ ]
+}

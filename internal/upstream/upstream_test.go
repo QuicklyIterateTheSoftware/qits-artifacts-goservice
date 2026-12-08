@@ -1554,3 +1554,96 @@ func TestWriteError(t *testing.T) {
 		})
 	}
 }
+
+// --- GetJSON ---
+
+func TestGetJSON(t *testing.T) {
+	type doc struct {
+		Names []string `json:"names"`
+	}
+	const path = "/artifacts/api/things?name=a%2Fb"
+	var asked atomic.Int32
+	srv := java(t, func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if r.Method != http.MethodGet || r.URL.RequestURI() != path {
+			t.Errorf("the Java service got %s %s", r.Method, r.URL.RequestURI())
+		}
+		if got := r.Header.Get("Authorization"); got != testBearer {
+			t.Errorf("Authorization = %q", got)
+		}
+		if got := r.Header.Get("Accept"); got != "application/json" {
+			t.Errorf("Accept = %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"names":["a","b"],"more":1}`)
+	})
+	// No store: GetJSON stages nothing.
+	c := newClient(t, srv.URL, nil)
+	var got doc
+	if err := c.GetJSON(context.Background(), Caller{Authorization: testBearer}, path, 0, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Names) != 2 || got.Names[0] != "a" || got.Names[1] != "b" || asked.Load() != 1 {
+		t.Errorf("got %+v after %d calls", got, asked.Load())
+	}
+}
+
+func TestGetJSONOff(t *testing.T) {
+	var nilClient *Client
+	for name, c := range map[string]*Client{"nil": nilClient, "zero": {}} {
+		var v map[string]any
+		if err := c.GetJSON(context.Background(), Caller{}, testPath, 0, &v); !errors.Is(err, ErrOff) || v != nil {
+			t.Errorf("%s: GetJSON = %v, %v; want ErrOff and nothing decoded", name, err, v)
+		}
+	}
+}
+
+func TestGetJSONFailures(t *testing.T) {
+	body := func(status int, text string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			io.WriteString(w, text)
+		}
+	}
+	chunked := func(text string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.(http.Flusher).Flush() // no Content-Length
+			io.WriteString(w, text)
+		}
+	}
+	var tooLarge *blobfs.TooLargeError
+	var status *StatusError
+	for _, c := range []struct {
+		name  string
+		h     http.HandlerFunc
+		check func(error) bool
+	}{
+		{"404 is a plain miss", body(404, "no"), func(err error) bool { return errors.Is(err, ErrNotFound) }},
+		{"500 is a status error", body(500, "boom"), func(err error) bool { return errors.As(err, &status) && status.Status == 500 }},
+		{"204 is not success", body(204, ""), func(err error) bool { return errors.As(err, &status) && status.Status == 204 }},
+		{"not JSON is broken", body(200, "<html>"), func(err error) bool { return errors.Is(err, ErrBroken) }},
+		{"the wrong JSON is broken", body(200, `{"names":"one"}`), func(err error) bool { return errors.Is(err, ErrBroken) }},
+		{"a declared length over the cap", body(200, `{"names":["0123456789"]}`), func(err error) bool { return errors.As(err, &tooLarge) && tooLarge.Limit == 16 }},
+		{"a chunked body over the cap", chunked(`{"names":["0123456789"]}`), func(err error) bool { return errors.As(err, &tooLarge) && tooLarge.Limit == 16 }},
+		{"a body that ends early", func(w http.ResponseWriter, r *http.Request) { sendPartial(t, w, "Content-Length: 10", []byte(`{"na`)) },
+			func(err error) bool { return errors.Is(err, ErrBroken) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			client := newClient(t, java(t, c.h).URL, nil)
+			var got struct {
+				Names []string `json:"names"`
+			}
+			err := client.GetJSON(context.Background(), Caller{}, testPath, 16, &got)
+			if err == nil || !c.check(err) {
+				t.Errorf("GetJSON = %v", err)
+			}
+		})
+	}
+	t.Run("unreachable", func(t *testing.T) {
+		var v any
+		err := newClient(t, closedOrigin(t), nil).GetJSON(context.Background(), Caller{}, testPath, 0, &v)
+		if !errors.Is(err, ErrUnreachable) {
+			t.Errorf("GetJSON = %v; want ErrUnreachable", err)
+		}
+	})
+}

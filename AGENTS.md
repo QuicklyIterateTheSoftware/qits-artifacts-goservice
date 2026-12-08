@@ -36,7 +36,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/contenthash` | `/artifacts/content-hashes/` | stub |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | stub |
 | `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | stub |
-| `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | stub |
+| `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | **built** |
 | `internal/gc` | `/artifacts/api/gc/...` | stub |
 | `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | stub |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | **built** |
@@ -323,6 +323,51 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
   (`internal/files/files_test.go` shows it).
 - The body shapes, status codes and header spellings to match are in `java-surface.md`.
 
+## Contract states
+
+`internal/contracts` holds the service to the Java service's contracts: `TestGoldenMasters` replays
+the Java recordings in `golden-masters/` (54 states, 145 operations), `TestConsumerPacts` verifies
+the pacts the consumers published for `qits-artifacts-service`. Both start the whole service, once
+per provider state, and both fail for a family that is still a stub. That is expected.
+
+**See your own list.** One sub-test per operation or interaction, grouped by family:
+
+    go test ./internal/contracts/ -run 'TestGoldenMasters/maven' -v
+    go test ./internal/contracts/ -run 'TestConsumerPacts/maven' -v
+    QITS_CONTRACT_STATUS=<file> go test ./internal/contracts/ -run 'TestGoldenMasters|TestConsumerPacts' -count=1
+
+The last one writes every failure with one line on why (stub, status, header, body). The tests link
+`libpact_ffi`: set `CGO_LDFLAGS=-L<dir>` and `LD_LIBRARY_PATH=<dir>`. `TestConsumerPacts` reads the
+pacts from `QITS_DEPLOYED_PACTS_DIR`, or fetches them with the `qits` CLI.
+
+**Provider states.** The registry is `internal/contracts/states` (no test imports, so your package
+may import it). Each state has a default set-up in `internal/contracts/states_*_test.go`: a port of
+the Java `ProviderStates`, which publishes through the real routes with a `qits:ci-run` token and
+never touches a table. What HTTP cannot do (a fixed publish time, a row no route writes) is a gap,
+listed in the status file under your family. Close it from your own package, in an `init()`:
+
+```go
+// internal/<family>/contractstates.go
+func init() {
+    states.After("<family>", "a daemon with two versions", func(c *states.Context, params map[string]string) error {
+        // c.Deps: your tables. c.Expect(states.Request{...}, 201): this service's HTTP API.
+        return nil
+    })
+}
+```
+
+- `states.After(family, state, step)`: a step after the default set-up. Use this.
+- `states.Register(state, setup)`: replace the default set-up; return the state's params.
+- `internal/releaseorigin/contractstates.go` is the example.
+- Do not edit `states_*_test.go` to work around your routes: fix the route, or add a step.
+
+**Entity docs.** A new table needs one line in the `Tables` map of
+`internal/contracts/entitydocs_test.go` (the one place there a family edits), then
+`QITS_GOLDEN_UPDATE=true go test ./internal/contracts/ -run TestEntity -count=1`.
+
+**An outbound call** needs a pact: add a row in `internal/contracts/pacts_test.go` (the seams are
+marked there), or `TestEveryCallHasAPact` fails.
+
 ## Known differences from the Java service (decide in your family, or ask)
 
 - **`X-Artifacts-Meta-*` keys arrive in lower case.** Go canonicalises header names, and HTTP/2
@@ -339,5 +384,3 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
   Basic credential. docker uses `/token`.
 - **Logs** go to the telemetry endpoint only (as in the other Go services). Without
   `QITS_TELEMETRY_ENDPOINT` the service logs nothing; in tests run with `-v` to see them.
-- **No swagger-ui yet**: `/artifacts/q/swagger-ui` answers `501`.
-- **No contract tests yet** (golden masters, pacts): its own piece of work; see `.config/qits/release.yml`.

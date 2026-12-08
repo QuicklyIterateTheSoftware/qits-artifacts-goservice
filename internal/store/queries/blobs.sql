@@ -1,0 +1,2 @@
+-- Queries of internal/blobs. Only that package's owner edits this file.
+-- Start every query name with the family, so names never collide across files.

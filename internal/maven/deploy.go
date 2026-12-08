@@ -5,22 +5,21 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
-// ContentHashHeader carries the publisher's content hash on the release pom PUT.
-const ContentHashHeader = "X-Artifacts-Content-Hash"
-
-var contentHashFormat = regexp.MustCompile(`^v[0-9]+:[a-z0-9-]+:[0-9a-f]{1,128}$`)
+// ContentHashHeader carries the publisher's content hash on the release pom
+// PUT. The contenthash family keeps the ledger.
+const ContentHashHeader = contenthash.Header
 
 // maxClaim is how much of a checksum PUT is read.
 const maxClaim = 512
@@ -36,9 +35,9 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 	}
 	// The shape of the content hash, on every PUT, before anything is read.
 	contentHash := r.Header.Get(ContentHashHeader)
-	if _, sent := r.Header[ContentHashHeader]; sent && !contentHashFormat.MatchString(contentHash) {
+	if _, sent := r.Header[ContentHashHeader]; sent && !contenthash.Valid(contentHash) {
 		httpkit.Close(w)
-		httpkit.Text(w, http.StatusBadRequest, ContentHashHeader+" '"+contentHash+"' is not v<n>:<alg>:<hex>")
+		httpkit.Text(w, http.StatusBadRequest, contenthash.MalformedMessage(contentHash))
 		return
 	}
 	file := fileOf(path)
@@ -126,16 +125,19 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 	// stored. A conflict answers 409 with the pom already in place.
 	if contentHash != "" && parsed.isReleasePom() {
 		name := parsed.GroupID + ":" + parsed.ArtifactID
-		recorded, err := h.recordContentHash(r, repository, name, parsed.Version, contentHash)
+		err := contenthash.Record(r.Context(), d, upstream.CallerOf(r), contenthash.Entry{
+			Repository: repository, Ecosystem: contenthash.Maven, Name: name, Version: parsed.Version, Value: contentHash,
+		})
+		var conflict *contenthash.ConflictError
 		switch {
-		case err != nil && isUpstreamError(err):
+		case errors.As(err, &conflict):
+			httpkit.Text(w, http.StatusConflict, conflict.Error())
+			return
+		case err != nil && isUpstreamFailure(err): // the Java ledger could not be asked
 			h.upstreamFailure(w, "the content hash of "+name+"@"+parsed.Version, err)
 			return
 		case err != nil:
 			h.fail(w, "content hash of "+path, err)
-			return
-		case recorded != contentHash:
-			httpkit.Text(w, http.StatusConflict, name+"@"+parsed.Version+" already records content hash "+recorded+"; this upload says "+contentHash)
 			return
 		}
 	}
@@ -208,32 +210,4 @@ func (h *handler) verifyChecksum(w http.ResponseWriter, r *http.Request, reposit
 	default:
 		httpkit.Text(w, http.StatusCreated, "verified\n")
 	}
-}
-
-// recordContentHash records the publisher's content hash of a release and
-// returns the value the ledger holds afterwards. The first value wins: a
-// result other than value is a conflict.
-func (h *handler) recordContentHash(r *http.Request, repository, name, version, value string) (string, error) {
-	ctx := r.Context()
-	q := h.d.Queries()
-	key := store.MavenGetContentHashParams{Repository: repository, PackageName: name, Version: version}
-	recorded, err := q.MavenGetContentHash(ctx, key)
-	if err == nil {
-		return recorded, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return "", err
-	}
-	// The migration: a hash the Java service recorded was first.
-	switch first, err := h.upstreamContentHash(r, repository, name, version); {
-	case err == nil:
-		value = first
-	case err != errAbsent:
-		return "", upstreamError{err}
-	}
-	recorded, err = q.MavenRecordContentHash(ctx, store.MavenRecordContentHashParams{Repository: repository, PackageName: name, Version: version, Value: value})
-	if errors.Is(err, pgx.ErrNoRows) { // another writer was first
-		return q.MavenGetContentHash(ctx, key)
-	}
-	return recorded, err
 }

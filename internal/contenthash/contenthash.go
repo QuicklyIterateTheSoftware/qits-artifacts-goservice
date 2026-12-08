@@ -220,6 +220,26 @@ func List(ctx context.Context, db store.DBTX, repository, ecosystem, name string
 	return out, nil
 }
 
+// Named is one row of the ledger with its package name.
+type Named struct{ Name, Version, Value string }
+
+// ListRepository returns every recorded version of one ecosystem in a
+// repository, by name and version string. The purge reads it: a row may
+// name a version whose files are gone.
+func ListRepository(ctx context.Context, db store.DBTX, repository, ecosystem string) ([]Named, error) {
+	rows, err := store.New(db).ContenthashListRepository(ctx, store.ContenthashListRepositoryParams{
+		Repository: repository, Ecosystem: ecosystem,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Named, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Named{Name: r.PackageName, Version: r.Version, Value: r.Value})
+	}
+	return out, nil
+}
+
 // Registry is what a registry family (maven, npm, gomod) gives the read
 // route: which versions of a name are published in its hosted repository
 // (RepositoryOf), by the registry's own rule.
@@ -311,4 +331,23 @@ func adopt(ctx context.Context, db store.DBTX, ecosystem, name string, got *java
 		Repository: RepositoryOf(ecosystem), Ecosystem: ecosystem, PackageName: name, Version: got.Version, Value: *got.ContentHash,
 	})
 	return err
+}
+
+// Adopt copies the hash that the Java service records for one version into
+// this ledger, unless a row is there. A family calls it when it copies a
+// version from the Java service without a client read (a backfill).
+//
+// Nothing to copy is nil: the upstream is off, Java has no such version, or
+// Java has no hash for it. A Java failure other than "not found" is
+// returned: call again later.
+func Adopt(ctx context.Context, d *app.Deps, who upstream.Caller, ecosystem, name, version string) error {
+	if _, found, err := Lookup(ctx, d.DB, RepositoryOf(ecosystem), ecosystem, name, version); err != nil || found {
+		return err
+	}
+	got, err := askJava(ctx, d, who, ecosystem, name, version)
+	if err != nil || got == nil {
+		return err
+	}
+	got.Version = version
+	return adopt(ctx, d.DB, ecosystem, name, got)
 }

@@ -82,14 +82,6 @@ type GomodVersion struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
-type MavenContentHash struct {
-	Repository  string
-	PackageName string
-	Version     string
-	Value       string
-	CreatedAt   pgtype.Timestamptz
-}
-
 type MavenFile struct {
 	Path       string
 	Repository string

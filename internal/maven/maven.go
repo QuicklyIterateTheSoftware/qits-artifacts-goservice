@@ -33,7 +33,14 @@
 // While the Java service is configured (d.Upstream), a local miss asks it:
 // a file is copied on its first read; a publish treats a file that is only
 // in the Java store as present; maven-metadata.xml lists the versions of
-// both stores. Every call to d.Upstream is in upstream.go.
+// both stores. Every call to d.Upstream is in upstream.go. Copy (upstream.go)
+// copies one file without a client read, for the backfill.
+//
+// # Content hashes
+//
+// The hash on a release pom PUT goes into the shared ledger
+// (internal/contenthash). This family tells the ledger's read route which
+// versions exist (hashRegistry in api.go).
 //
 // # For other families
 //
@@ -49,6 +56,7 @@ import (
 	"unicode"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
@@ -74,6 +82,8 @@ func Register(mux app.Mux, d *app.Deps) {
 		row, err := store.New(d.DB).MavenRepositoryTotals(ctx, repository)
 		return row.Files, row.Bytes, err
 	})
+	// The content-hash reads ask this family which versions exist.
+	contenthash.Provide(contenthash.Maven, hashRegistry{})
 	h := &handler{d: d}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)

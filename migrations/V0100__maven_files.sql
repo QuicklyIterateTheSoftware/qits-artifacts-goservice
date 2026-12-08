@@ -22,15 +22,5 @@ CREATE TABLE maven_file (
 CREATE UNIQUE INDEX maven_file_rel_path ON maven_file (repository, rel_path text_pattern_ops);
 CREATE INDEX maven_file_coordinate ON maven_file (repository, group_id, artifact_id, version);
 
--- The content hash a publisher claimed for a release (the header
--- X-Artifacts-Content-Hash on the release pom PUT). The first value wins.
-CREATE TABLE maven_content_hash (
-    repository   VARCHAR(255)  NOT NULL REFERENCES repository (name),
-    -- groupId:artifactId
-    package_name VARCHAR(1024) NOT NULL,
-    version      VARCHAR(128)  NOT NULL,
-    -- v<n>:<alg>:<hex>
-    value        VARCHAR(160)  NOT NULL,
-    created_at   TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    PRIMARY KEY (repository, package_name, version)
-);
+-- The content hash of a release is in the shared ledger: contenthash_entry
+-- (V0800, internal/contenthash).

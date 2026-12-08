@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -129,13 +130,10 @@ func Open(ctx context.Context, d *app.Deps, repository, relPath string) (*os.Fil
 }
 
 // ContentHash returns the content hash recorded for a release, and whether
-// there is one. name is groupId:artifactId.
+// there is one. name is groupId:artifactId. The rows are in the shared
+// ledger (internal/contenthash), with the ecosystem "maven".
 func ContentHash(ctx context.Context, db store.DBTX, repository, name, version string) (string, bool, error) {
-	value, err := store.New(db).MavenGetContentHash(ctx, store.MavenGetContentHashParams{Repository: repository, PackageName: name, Version: version})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	return value, err == nil, err
+	return contenthash.Lookup(ctx, db, repository, contenthash.Maven, name, version)
 }
 
 // HashKey names one content-hash row: a release of groupId:artifactId.
@@ -202,7 +200,8 @@ func DeleteFiles(ctx context.Context, d *app.Deps, repository string, relPaths [
 		return err
 	}
 	if hash != nil {
-		if _, err := q.MavenDeleteContentHash(ctx, store.MavenDeleteContentHashParams{Repository: repository, PackageName: hash.Name, Version: hash.Version}); err != nil {
+		// In the transaction of the file rows: both go, or neither.
+		if _, err := contenthash.Delete(ctx, tx, repository, contenthash.Maven, hash.Name, hash.Version); err != nil {
 			return err
 		}
 	}
@@ -240,20 +239,46 @@ func DeleteVersion(ctx context.Context, d *app.Deps, repository, groupID, artifa
 // are gone already (the purge finds such rows). It reports whether there
 // was one.
 func DeleteContentHash(ctx context.Context, db store.DBTX, repository, name, version string) (bool, error) {
-	n, err := store.New(db).MavenDeleteContentHash(ctx, store.MavenDeleteContentHashParams{Repository: repository, PackageName: name, Version: version})
-	return n > 0, err
+	return contenthash.Delete(ctx, db, repository, contenthash.Maven, name, version)
 }
 
-// ContentHashKeys returns every content-hash row of a repository. The
+// ContentHashKeys returns every Maven content-hash row of a repository. The
 // purge reads it: a row may name a version whose files are gone.
 func ContentHashKeys(ctx context.Context, db store.DBTX, repository string) ([]HashKey, error) {
-	rows, err := store.New(db).MavenListContentHashes(ctx, repository)
+	rows, err := contenthash.ListRepository(ctx, db, repository, contenthash.Maven)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]HashKey, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, HashKey{Name: r.PackageName, Version: r.Version})
+		out = append(out, HashKey{Name: r.Name, Version: r.Version})
 	}
 	return out, nil
 }
+
+// hashRegistry tells the content-hash reads which versions of the hosted
+// repository "maven" are published (contenthash.Provide): the release
+// versions whose pom is stored. It reads the local store only.
+type hashRegistry struct{}
+
+func (hashRegistry) Has(ctx context.Context, d *app.Deps, name, version string) (bool, error) {
+	versions, err := hashRegistry{}.Versions(ctx, d, name)
+	for _, v := range versions {
+		if v == version {
+			return true, err
+		}
+	}
+	return false, err
+}
+
+// Versions: name is groupId:artifactId. Another shape has no version.
+func (hashRegistry) Versions(ctx context.Context, d *app.Deps, name string) ([]string, error) {
+	groupID, artifactID, ok := strings.Cut(name, ":")
+	if !ok || groupID == "" || artifactID == "" {
+		return nil, nil
+	}
+	return ReleaseVersions(ctx, d.DB, contenthash.RepositoryOf(contenthash.Maven), groupID, artifactID)
+}
+
+// Less: Maven's version order.
+func (hashRegistry) Less(a, b string) bool { return CompareVersions(a, b) < 0 }

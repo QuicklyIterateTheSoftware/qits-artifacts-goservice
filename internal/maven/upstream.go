@@ -3,15 +3,19 @@ package maven
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
@@ -132,18 +136,13 @@ func (h *handler) relayFile(w http.ResponseWriter, r *http.Request, repository, 
 	if !h.d.Upstream.Enabled() {
 		return errAbsent
 	}
-	options := blobfs.WriteOptions{MaxBytes: h.d.Config.Limits.Maven, Hashes: checksumHashes}
-	err := h.d.Upstream.Relay(w, r, upstreamPath(repository, relPath), options, nil, func(got *upstream.Fetched) error {
-		// The ETag of the Java service is the sha256 of the file: do not
-		// keep a copy that does not match it.
-		if digest := strings.Trim(got.Header.Get("ETag"), `"`); sha256Hex.MatchString(digest) && digest != got.Temp.SHA256() {
-			return errors.New("maven: the copied bytes do not match the Java service's ETag")
-		}
+	err := h.d.Upstream.Relay(w, r, upstreamPath(repository, relPath), copyOptions(h.d), nil, func(got *upstream.Fetched) error {
 		// The client has its bytes; keep the copy even if it hangs up now.
 		ctx := context.WithoutCancel(r.Context())
-		_, _, err := h.d.Files.Publish(ctx, got.Temp, files.New{
-			Path: volumePath, Repository: repository, Source: files.SourceUpstream,
-		}, func(q *store.Queries) error { return upsertFile(ctx, q, repository, relPath, volumePath) })
+		done, err := keep(ctx, h.d, upstream.CallerOf(r), got, repository, relPath, volumePath)
+		if done.hashErr != nil { // the content-hash read asks the Java service again
+			h.d.Log.Warn("maven: the content hash of a copied pom was not copied", "path", relPath, "error", done.hashErr)
+		}
 		return err
 	})
 	switch {
@@ -156,22 +155,115 @@ func (h *handler) relayFile(w http.ResponseWriter, r *http.Request, repository, 
 	return nil
 }
 
-// upstreamContentHash reads the content hash the Java service recorded for
-// a release. The Java route reads the repository "maven" only. errAbsent
-// when the Java service has no such version or no hash for it.
-func (h *handler) upstreamContentHash(r *http.Request, repository, name, version string) (string, error) {
-	if !h.d.Upstream.Enabled() || repository != "maven" {
-		return "", errAbsent
+// copyOptions are how a file of the Java service is staged: under this
+// family's cap, with the digests of the checksum reads.
+func copyOptions(d *app.Deps) blobfs.WriteOptions {
+	return blobfs.WriteOptions{MaxBytes: d.Config.Limits.Maven, Hashes: checksumHashes}
+}
+
+// kept is the result of keep.
+type kept struct {
+	// outcome is files.Created when this call stored the file.
+	outcome files.Outcome
+	size    int64
+	// hashErr: the file is stored, the content hash of the pom is not copied.
+	hashErr error
+}
+
+// keep stores a file that was fetched from the Java service, and for a
+// release pom copies its content hash into the ledger. It is the one
+// copy implementation: the GET path (relayFile) and Copy both end here.
+// A file that a publish stored in the meantime stays as it is.
+func keep(ctx context.Context, d *app.Deps, who upstream.Caller, got *upstream.Fetched, repository, relPath, volumePath string) (kept, error) {
+	// The ETag of the Java service is the sha256 of the file: do not keep
+	// a copy that does not match it.
+	if digest := strings.Trim(got.Header.Get("ETag"), `"`); sha256Hex.MatchString(digest) && digest != got.Temp.SHA256() {
+		got.Temp.Discard()
+		return kept{}, fmt.Errorf("%w: maven: the copied bytes do not match the Java service's ETag", upstream.ErrBroken)
 	}
-	var answer struct {
-		ContentHash *string `json:"contentHash"`
+	size := got.Temp.Size()
+	outcome, _, err := d.Files.Publish(ctx, got.Temp, files.New{
+		Path: volumePath, Repository: repository, Source: files.SourceUpstream,
+	}, func(q *store.Queries) error { return upsertFile(ctx, q, repository, relPath, volumePath) })
+	if err != nil {
+		return kept{}, err
 	}
-	path := "/artifacts/content-hashes/maven/" + url.PathEscape(name) + "/-/" + url.PathEscape(version)
-	if err := h.d.Upstream.GetJSON(r.Context(), upstream.CallerOf(r), path, 0, &answer); err != nil {
-		return "", absent(err)
+	return kept{outcome: outcome, size: size, hashErr: copyContentHash(ctx, d, who, repository, relPath)}, nil
+}
+
+// copyContentHash copies the content hash that the Java service records
+// for a release pom into the ledger, unless a row is there. Any other path
+// has no hash. The Java route reads the repository "maven" only.
+func copyContentHash(ctx context.Context, d *app.Deps, who upstream.Caller, repository, relPath string) error {
+	p, ok := ParsePath(relPath)
+	if !ok || !p.isReleasePom() || repository != contenthash.RepositoryOf(contenthash.Maven) {
+		return nil
 	}
-	if answer.ContentHash == nil || *answer.ContentHash == "" {
-		return "", errAbsent
+	return contenthash.Adopt(ctx, d, who, contenthash.Maven, p.GroupID+":"+p.ArtifactID, p.Version)
+}
+
+// ErrDerived: the path names a checksum or a maven-metadata.xml. Those are
+// built on every read and never stored, so there is nothing to copy.
+var ErrDerived = errors.New("maven: checksum files and maven-metadata.xml are derived, not stored")
+
+// Copy copies one file from the Java service into this store without a
+// client read (the backfill). path is the path inside the repository, for
+// example eu/wohlben/x/1.0/x-1.0.pom. who is the credential sent to the Java
+// service. bytes is the size of the file when copied is true.
+//
+//   - Stored here already: false, 0, nil. Call it as often as you like.
+//   - The Java service has no such file: an error that wraps upstream.ErrNotFound.
+//   - No Java service is configured: an error that wraps upstream.ErrOff.
+//   - A checksum or maven-metadata.xml path: an error that wraps ErrDerived.
+//   - A broken body, or bytes that do not match the Java ETag: an error that
+//     wraps upstream.ErrBroken. Nothing is stored.
+//
+// For a release pom the content hash of the Java ledger is copied too. If
+// only that step fails, the error says so and the file stays stored (copied
+// is true); the next call for the same path tries the hash again.
+func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, repository, path string) (copied bool, bytes int64, err error) {
+	if file := fileOf(path); isMetadata(file) || metadataChecksumAlgorithm(file) != "" || checksumAlgorithm(file) != "" {
+		return false, 0, fmt.Errorf("maven: copy of %s: %w", path, ErrDerived)
 	}
-	return *answer.ContentHash, nil
+	if _, err := repositories.Find(ctx, d.DB, repository, repositories.MavenPackages); err != nil {
+		return false, 0, fmt.Errorf("maven: copy into the repository %s: %w", repository, err)
+	}
+	volumePath, err := VolumePath(repository, path)
+	if err != nil {
+		return false, 0, fmt.Errorf("maven: copy of %s: %w", path, err)
+	}
+	switch _, err := d.Files.Get(ctx, volumePath); {
+	case err == nil:
+		// Stored. Only a hash that an earlier call could not copy is left.
+		if err := copyContentHash(ctx, d, who, repository, path); err != nil {
+			return false, 0, fmt.Errorf("maven: %s is stored, its content hash is not copied: %w", path, err)
+		}
+		return false, 0, nil
+	case !errors.Is(err, files.ErrNotFound):
+		return false, 0, err
+	}
+	got, err := d.Upstream.Fetch(ctx, who, upstreamPath(repository, path), copyOptions(d))
+	if err != nil {
+		return false, 0, fmt.Errorf("maven: copy of %s: %w", path, err)
+	}
+	defer got.Temp.Discard()
+	done, err := keep(ctx, d, who, got, repository, path, volumePath)
+	if err != nil {
+		return false, 0, fmt.Errorf("maven: copy of %s: %w", path, err)
+	}
+	// Another writer stored the path first: this call copied nothing.
+	if done.outcome != files.Created {
+		done.size = 0
+	}
+	if done.hashErr != nil {
+		return done.outcome == files.Created, done.size, fmt.Errorf("maven: %s is stored, its content hash is not copied: %w", path, done.hashErr)
+	}
+	return done.outcome == files.Created, done.size, nil
+}
+
+// isUpstreamFailure reports whether err says that the Java service could
+// not answer (it refused, did not answer, or sent a broken body).
+func isUpstreamFailure(err error) bool {
+	var se *upstream.StatusError
+	return errors.As(err, &se) || errors.Is(err, upstream.ErrUnreachable) || errors.Is(err, upstream.ErrBroken)
 }

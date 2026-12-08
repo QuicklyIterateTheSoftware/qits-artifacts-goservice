@@ -24,3 +24,10 @@ WHERE repository = $1 AND ecosystem = $2 AND package_name = $3;
 SELECT version, value, created_at FROM contenthash_entry
 WHERE repository = $1 AND ecosystem = $2 AND package_name = $3
 ORDER BY version;
+
+-- name: ContenthashListRepository :many
+-- Every recorded version of one ecosystem in a repository, for the purge: a
+-- row may name a version whose files are gone.
+SELECT package_name, version, value FROM contenthash_entry
+WHERE repository = $1 AND ecosystem = $2
+ORDER BY package_name, version;

@@ -48,21 +48,6 @@ FOR UPDATE;
 DELETE FROM stored_file
 WHERE repository = $1 AND path = ANY(sqlc.arg(paths)::text[]);
 
--- name: MavenRecordContentHash :one
--- The first value wins. Returns nothing when a row was there.
-INSERT INTO maven_content_hash (repository, package_name, version, value)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (repository, package_name, version) DO NOTHING
-RETURNING value;
-
--- name: MavenGetContentHash :one
-SELECT value FROM maven_content_hash
-WHERE repository = $1 AND package_name = $2 AND version = $3;
-
--- name: MavenDeleteContentHash :execrows
-DELETE FROM maven_content_hash
-WHERE repository = $1 AND package_name = $2 AND version = $3;
-
 -- name: MavenRepositoryTotals :one
 -- The repository list's figures: the files, and the bytes of the distinct
 -- contents (two files with the same bytes count once).
@@ -72,8 +57,3 @@ SELECT
         SELECT DISTINCT s.sha256, s.size_bytes
         FROM maven_file m JOIN stored_file s ON s.path = m.path
         WHERE m.repository = $1) d)::bigint AS bytes;
-
--- name: MavenListContentHashes :many
-SELECT package_name, version, value FROM maven_content_hash
-WHERE repository = $1
-ORDER BY package_name, version;

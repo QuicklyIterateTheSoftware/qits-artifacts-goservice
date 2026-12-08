@@ -149,3 +149,42 @@ func (q *Queries) ContenthashListPackage(ctx context.Context, arg ContenthashLis
 	}
 	return items, nil
 }
+
+const contenthashListRepository = `-- name: ContenthashListRepository :many
+SELECT package_name, version, value FROM contenthash_entry
+WHERE repository = $1 AND ecosystem = $2
+ORDER BY package_name, version
+`
+
+type ContenthashListRepositoryParams struct {
+	Repository string
+	Ecosystem  string
+}
+
+type ContenthashListRepositoryRow struct {
+	PackageName string
+	Version     string
+	Value       string
+}
+
+// Every recorded version of one ecosystem in a repository, for the purge: a
+// row may name a version whose files are gone.
+func (q *Queries) ContenthashListRepository(ctx context.Context, arg ContenthashListRepositoryParams) ([]ContenthashListRepositoryRow, error) {
+	rows, err := q.db.Query(ctx, contenthashListRepository, arg.Repository, arg.Ecosystem)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContenthashListRepositoryRow
+	for rows.Next() {
+		var i ContenthashListRepositoryRow
+		if err := rows.Scan(&i.PackageName, &i.Version, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

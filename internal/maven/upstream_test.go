@@ -25,6 +25,8 @@ type javaService struct {
 	hashes map[string]string
 	// fail, when set, is the status of every answer.
 	fail int
+	// hashFail, when set, is the status of every content-hash answer.
+	hashFail int
 	// short makes a file's body end before its Content-Length.
 	short bool
 	// requests counts by "<METHOD> <path>"; credentials are the
@@ -70,6 +72,10 @@ func (j *javaService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/artifacts/content-hashes/maven/"); ok {
 		name, version, _ := strings.Cut(rest, "/-/")
 		j.requests[r.Method+" content-hash "+name+"@"+version]++
+		if j.hashFail != 0 {
+			text(j.hashFail, "internal content-hash store error")
+			return
+		}
 		value, recorded := j.hashes[name+"@"+version]
 		if !recorded {
 			text(404, "no such version: maven "+name+"@"+version)
@@ -478,7 +484,7 @@ func TestContentHashOfTheJavaStore(t *testing.T) {
 	}
 	// The Java service cannot answer: the pom is stored, the hash is not decided.
 	java.set(func() { java.fail = 500 })
-	s.Pool.Exec(context.Background(), "delete from maven_content_hash where version = '2.0.0'")
+	s.Pool.Exec(context.Background(), "delete from contenthash_entry where version = '2.0.0'")
 	res, body = s.put("eu/wohlben/qits/hashed/2.0.0/hashed-2.0.0.pom", "pom 2", "X-Artifacts-Content-Hash: "+two)
 	expect(t, "the Java service fails", res, body, 502, "the Java artifact service could not answer for the content hash of eu.wohlben.qits:hashed@2.0.0")
 }

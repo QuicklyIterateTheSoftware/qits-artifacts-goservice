@@ -524,7 +524,7 @@ func TestContentHash(t *testing.T) {
 	// The 409 comes after the pom is stored.
 	late := "eu/wohlben/qits/hashed/2.0.0/hashed-2.0.0.pom"
 	s.mustPut(late, "pom 2")
-	if _, err := s.Pool.Exec(ctx, "insert into maven_content_hash (repository, package_name, version, value) values ('maven', 'eu.wohlben.qits:hashed', '3.0.0', $1)", one); err != nil {
+	if _, err := s.Pool.Exec(ctx, "insert into contenthash_entry (repository, ecosystem, package_name, version, value) values ('maven', 'maven', 'eu.wohlben.qits:hashed', '3.0.0', $1)", one); err != nil {
 		t.Fatal(err)
 	}
 	res, body = s.put("eu/wohlben/qits/hashed/3.0.0/hashed-3.0.0.pom", "pom 3", header+two)

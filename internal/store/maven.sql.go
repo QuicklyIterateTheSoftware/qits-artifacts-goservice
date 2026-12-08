@@ -11,25 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const mavenDeleteContentHash = `-- name: MavenDeleteContentHash :execrows
-DELETE FROM maven_content_hash
-WHERE repository = $1 AND package_name = $2 AND version = $3
-`
-
-type MavenDeleteContentHashParams struct {
-	Repository  string
-	PackageName string
-	Version     string
-}
-
-func (q *Queries) MavenDeleteContentHash(ctx context.Context, arg MavenDeleteContentHashParams) (int64, error) {
-	result, err := q.db.Exec(ctx, mavenDeleteContentHash, arg.Repository, arg.PackageName, arg.Version)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const mavenDeleteFiles = `-- name: MavenDeleteFiles :execrows
 DELETE FROM stored_file
 WHERE repository = $1 AND path = ANY($2::text[])
@@ -47,24 +28,6 @@ func (q *Queries) MavenDeleteFiles(ctx context.Context, arg MavenDeleteFilesPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const mavenGetContentHash = `-- name: MavenGetContentHash :one
-SELECT value FROM maven_content_hash
-WHERE repository = $1 AND package_name = $2 AND version = $3
-`
-
-type MavenGetContentHashParams struct {
-	Repository  string
-	PackageName string
-	Version     string
-}
-
-func (q *Queries) MavenGetContentHash(ctx context.Context, arg MavenGetContentHashParams) (string, error) {
-	row := q.db.QueryRow(ctx, mavenGetContentHash, arg.Repository, arg.PackageName, arg.Version)
-	var value string
-	err := row.Scan(&value)
-	return value, err
 }
 
 const mavenListArtifactFiles = `-- name: MavenListArtifactFiles :many
@@ -118,38 +81,6 @@ func (q *Queries) MavenListArtifactFiles(ctx context.Context, arg MavenListArtif
 			&i.AccessedAt,
 			&i.Source,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mavenListContentHashes = `-- name: MavenListContentHashes :many
-SELECT package_name, version, value FROM maven_content_hash
-WHERE repository = $1
-ORDER BY package_name, version
-`
-
-type MavenListContentHashesRow struct {
-	PackageName string
-	Version     string
-	Value       string
-}
-
-func (q *Queries) MavenListContentHashes(ctx context.Context, repository string) ([]MavenListContentHashesRow, error) {
-	rows, err := q.db.Query(ctx, mavenListContentHashes, repository)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MavenListContentHashesRow
-	for rows.Next() {
-		var i MavenListContentHashesRow
-		if err := rows.Scan(&i.PackageName, &i.Version, &i.Value); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -288,33 +219,6 @@ func (q *Queries) MavenLockFiles(ctx context.Context, arg MavenLockFilesParams) 
 		return nil, err
 	}
 	return items, nil
-}
-
-const mavenRecordContentHash = `-- name: MavenRecordContentHash :one
-INSERT INTO maven_content_hash (repository, package_name, version, value)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (repository, package_name, version) DO NOTHING
-RETURNING value
-`
-
-type MavenRecordContentHashParams struct {
-	Repository  string
-	PackageName string
-	Version     string
-	Value       string
-}
-
-// The first value wins. Returns nothing when a row was there.
-func (q *Queries) MavenRecordContentHash(ctx context.Context, arg MavenRecordContentHashParams) (string, error) {
-	row := q.db.QueryRow(ctx, mavenRecordContentHash,
-		arg.Repository,
-		arg.PackageName,
-		arg.Version,
-		arg.Value,
-	)
-	var value string
-	err := row.Scan(&value)
-	return value, err
 }
 
 const mavenRepositoryTotals = `-- name: MavenRepositoryTotals :one

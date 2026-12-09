@@ -117,6 +117,8 @@ authentication.
 
 The per-family size caps are in `internal/config` (`Limits`).
 
+Memory: process memory 40–55 MiB under 8 parallel 1 GiB transfers; the limit is 256m; killed at 64m.
+
 ## Who may call
 
 Every request needs a credential, on 443 and on 8080. Only `/artifacts/q/health` and below is open.

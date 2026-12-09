@@ -43,7 +43,7 @@ func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, 
 	if err != nil {
 		return err
 	}
-	v, err := h.view(r, repository, pkg)
+	v, err := h.view(w, r, repository, pkg)
 	if err != nil {
 		return err
 	}

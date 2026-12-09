@@ -182,6 +182,7 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		if upstream.Outage(err) {
 			// The Java service failed: every record held here, alone.
 			d.Log.Warn("blobs: the Java service failed; the list names this store only", "repository", repo.Name, "error", err)
+			upstream.MarkLocalOnly(w)
 			union, err = false, nil
 		}
 		if err != nil {

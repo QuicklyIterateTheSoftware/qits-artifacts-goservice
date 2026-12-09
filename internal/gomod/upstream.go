@@ -97,9 +97,16 @@ func (h *handler) upstreamList(r *http.Request, repository, escapedModule string
 		return nil, false, err
 	}
 	for _, line := range strings.Split(string(raw), "\n") {
-		if v, ok := ParseVersion(strings.TrimSpace(line)); ok {
-			versions = append(versions, v)
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
+		v, ok := ParseVersion(line)
+		if !ok {
+			// Not a version list (a login page, say).
+			return nil, false, fmt.Errorf("%w: its @v/list holds a line that is no version", upstream.ErrBroken)
+		}
+		versions = append(versions, v)
 	}
 	return versions, true, nil
 }
@@ -267,4 +274,13 @@ func CopyVersion(ctx context.Context, d *app.Deps, who upstream.Caller, reposito
 		return false, bytes, err
 	}
 	return true, bytes, hash()
+}
+
+// cacheOf is the Cache-Control of a list or @latest: no-cache, or no-store
+// when the answer is this store's alone (upstream.MarkLocalOnly).
+func cacheOf(w http.ResponseWriter) string {
+	if w.Header().Get(upstream.Header) == "unavailable" {
+		return "no-store"
+	}
+	return noCache
 }

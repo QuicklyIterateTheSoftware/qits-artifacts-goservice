@@ -90,3 +90,45 @@ func TestOutage(t *testing.T) {
 		}
 	}
 }
+
+// Only a failure of the Java service as a whole starts the pause: a 4xx or
+// a body that does not parse may come from the path one caller chose, and
+// must not switch the next caller to lists of this store alone.
+func TestOnlyAWholeOutageStartsThePause(t *testing.T) {
+	var status atomic.Int32
+	srv := java(t, func(w http.ResponseWriter, r *http.Request) {
+		if s := int(status.Load()); s != 0 {
+			w.WriteHeader(s)
+			return
+		}
+		if r.URL.Path == "/garbage" {
+			w.Write([]byte("<html>"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{}`))
+	})
+	c := newClient(t, srv.URL, nil)
+	ctx := Listing(context.Background())
+	var v map[string]any
+	for _, s := range []int32{400, 401, 403, 404, 410, 422} {
+		status.Store(s)
+		_ = c.GetJSON(ctx, Service(), "/caller/chose/this", 0, &v)
+		status.Store(0)
+		if err := c.GetJSON(ctx, Service(), "/x", 0, &v); err != nil {
+			t.Errorf("after a %d for another path, the next listing call: %v", s, err)
+		}
+	}
+	if err := c.GetJSON(ctx, Service(), "/garbage", 0, &v); !Outage(err) {
+		t.Fatalf("a body that is no JSON: %v", err)
+	}
+	if err := c.GetJSON(ctx, Service(), "/x", 0, &v); err != nil {
+		t.Errorf("after a broken body for another path, the next listing call: %v", err)
+	}
+	status.Store(503)
+	_ = c.GetJSON(ctx, Service(), "/x", 0, &v)
+	status.Store(0)
+	if err := c.GetJSON(ctx, Service(), "/x", 0, &v); !errors.Is(err, errSkipped) {
+		t.Errorf("after a 503, the next listing call: %v, want it skipped", err)
+	}
+}

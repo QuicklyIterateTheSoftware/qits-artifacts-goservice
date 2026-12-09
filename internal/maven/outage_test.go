@@ -30,7 +30,7 @@ func TestAJavaOutageKeepsLocalMetadata(t *testing.T) {
 		}
 		timed("metadata", func() {
 			res, body := s.get("eu/x/a/maven-metadata.xml")
-			if res.StatusCode != 200 || !strings.Contains(body, "<version>1.0</version>") {
+			if res.StatusCode != 200 || !strings.Contains(body, "<version>1.0</version>") || res.Header.Get(upstream.Header) != "unavailable" || res.Header.Get("Cache-Control") != "no-store" {
 				t.Errorf("java %s: metadata: %d %q", mode, res.StatusCode, body)
 			}
 		})

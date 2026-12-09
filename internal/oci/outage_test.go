@@ -25,7 +25,7 @@ func TestAJavaOutageKeepsLocalTags(t *testing.T) {
 		env.Deps.Upstream.Resume()
 		at := time.Now()
 		res, body := do(t, "GET", env.URL+"/v2/qits/app/tags/list", agent, nil)
-		if res.StatusCode != 200 || !strings.Contains(body, `"1"`) {
+		if res.StatusCode != 200 || !strings.Contains(body, `"1"`) || res.Header.Get(upstream.Header) != "unavailable" || res.Header.Get("Cache-Control") != "no-store" {
 			t.Errorf("java %s: tags/list: %d %s", mode, res.StatusCode, body)
 		}
 		if took := time.Since(at); took > upstream.ShortTimeout+2*time.Second {

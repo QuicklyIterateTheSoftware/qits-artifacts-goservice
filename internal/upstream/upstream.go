@@ -560,9 +560,11 @@ const (
 
 // Listing marks ctx for a call whose answer is merged into what this store
 // holds (a version list, a tag list, maven-metadata.xml). Such a call ends
-// after ShortTimeout. After a failure (see Outage), listing calls are not
-// sent for Pause and fail at once with ErrUnreachable. The caller answers
-// from this store alone when it holds something, and logs a warning.
+// after ShortTimeout. After a failure, listing calls are not
+// sent for Pause and fail at once with ErrUnreachable; only a failure of
+// the Java service as a whole starts the pause (no answer, a 5xx), never a
+// 4xx. The caller answers from this store alone when it holds something,
+// marks the answer with MarkLocalOnly, and logs a warning.
 func Listing(ctx context.Context) context.Context {
 	return context.WithValue(ctx, modeKey{}, listing)
 }
@@ -592,6 +594,19 @@ func Outage(err error) bool {
 		errors.Is(err, context.DeadlineExceeded)
 }
 
+// localOnly is the value of Header on an answer that lists this store
+// alone because the Java service failed.
+const localOnly = "unavailable"
+
+// MarkLocalOnly marks an answer that lists this store alone because the
+// Java service failed (see Listing): "X-Qits-Upstream: unavailable" and
+// "Cache-Control: no-store", so no client keeps the partial list. Call it
+// before the status is written, and after any other Cache-Control.
+func MarkLocalOnly(w http.ResponseWriter) {
+	w.Header().Set(Header, localOnly)
+	w.Header().Set("Cache-Control", "no-store")
+}
+
 // Resume ends a pause at once: the next listing call is sent.
 func (c *Client) Resume() {
 	if c != nil {
@@ -603,14 +618,27 @@ func (c *Client) skipping() bool {
 	return time.Now().UnixNano() < c.skipUntil.Load()
 }
 
-// note starts the pause after a failed listing call, and ends it after a
-// listing call that got an answer.
+// pauses reports whether err is a failure of the Java service as a whole,
+// whatever the path: no answer (dial, reset, timeout), no bearer of this
+// service's own, or a 5xx. A 4xx or a body that does not parse may depend
+// on the path a caller chose, so it never starts the pause: else one caller
+// could switch every other caller to lists of this store alone.
+func pauses(err error) bool {
+	var se *StatusError
+	if errors.As(err, &se) {
+		return !se.local && se.Status >= 500
+	}
+	return errors.Is(err, ErrUnreachable) || errors.Is(err, ErrNoCredential) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// note starts the pause after a listing call failed in a way that pauses,
+// and ends it after a listing call that got an answer.
 func (c *Client) note(ctx context.Context, err error) {
 	if mode, _ := ctx.Value(modeKey{}).(callMode); mode != listing || errors.Is(err, errSkipped) {
 		return
 	}
 	switch {
-	case Outage(err):
+	case pauses(err):
 		if !c.skipping() {
 			c.log().Warn("upstream: the Java service failed a listing call; listings skip it for a while", "pause", Pause, "error", err)
 		}

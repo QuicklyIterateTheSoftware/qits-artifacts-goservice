@@ -45,9 +45,11 @@ the purge never go there.
   4 s), a list that merges both stores answers from this store alone and logs a warning:
   `maven-metadata.xml` and its checksums, the npm packument and dist-tags, Go `@v/list` and
   `@latest`, OCI `tags/list`, content-hash reads of a version held here, and the explorer,
-  docs, SBOM and CI blob lists. After such a failure these lists skip the Java service for
-  30 s. A list of a name held only there still answers `502`, as does a read of a file held
-  only there.
+  docs, SBOM and CI blob lists. Such an answer carries `X-Qits-Upstream: unavailable` and
+  `Cache-Control: no-store`. After the Java service fails as a whole (no answer, or a `5xx`)
+  these lists skip it for 30 s; a `4xx` never starts that pause. A list of a name held only
+  there still answers `502` (the explorer lists answer this store's rows, maybe none), as
+  does a read of a file held only there.
 - A publish that must ask the Java service whether the version is there already (a Maven or
   Go release, an npm publish or dist-tag move, a recorded content hash) fails closed: when
   the Java service does not answer within 4 s, the publish answers `502` ("cannot tell

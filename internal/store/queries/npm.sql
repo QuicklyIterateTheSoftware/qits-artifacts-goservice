@@ -6,8 +6,10 @@
 
 -- name: NpmLockPackage :exec
 -- One writer per package at a time, in both processes: held to the end of
--- the transaction. Take it before reading what a write depends on.
-SELECT pg_advisory_xact_lock(hashtextextended('npm:' || sqlc.arg(repository)::text || '/' || sqlc.arg(package_name)::text, 0));
+-- the transaction. Take it before reading what a write depends on. Class 2
+-- (app.LockClassNPMPackage): the name is a client's string, and must not
+-- reach a lock of the one-key form.
+SELECT pg_advisory_xact_lock(2, hashtext(sqlc.arg(repository)::text || '/' || sqlc.arg(package_name)::text));
 
 -- name: NpmGetVersion :one
 SELECT v.repository, v.package_name, v.version, v.tarball_path, v.integrity, v.shasum, v.manifest_json, v.created_at,

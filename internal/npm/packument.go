@@ -212,7 +212,7 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository,
 	if err != nil {
 		return err
 	}
-	v, err := h.view(r, repository, pkg)
+	v, err := h.view(w, r, repository, pkg)
 	if err != nil {
 		return err
 	}
@@ -230,8 +230,9 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository,
 // view is the package for a read: with the upstream on, merged with the
 // Java packument. When the Java service fails (upstream.Outage), the view
 // is this store alone, if it holds a version; else the read fails, since
-// "could not ask" must not read as "not published".
-func (h *registry) view(r *http.Request, repository string, pkg packageName) (*view, error) {
+// "could not ask" must not read as "not published". A view of this store
+// alone is marked on w (upstream.MarkLocalOnly).
+func (h *registry) view(w http.ResponseWriter, r *http.Request, repository string, pkg packageName) (*view, error) {
 	java, err := h.readJavaPackument(upstream.Listing(r.Context()), upstream.CallerOf(r), repository, pkg)
 	if err == nil {
 		return h.load(r.Context(), repository, pkg, java)
@@ -248,5 +249,6 @@ func (h *registry) view(r *http.Request, repository string, pkg packageName) (*v
 		return nil, failed
 	}
 	h.d.Log.Warn("npm: the Java artifact service failed; the packument lists this store only", "package", pkg.full, "error", err)
+	upstream.MarkLocalOnly(w)
 	return v, nil
 }

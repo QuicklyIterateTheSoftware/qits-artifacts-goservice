@@ -527,7 +527,7 @@ func (q *Queries) NpmListVersions(ctx context.Context, arg NpmListVersionsParams
 
 const npmLockPackage = `-- name: NpmLockPackage :exec
 
-SELECT pg_advisory_xact_lock(hashtextextended('npm:' || $1::text || '/' || $2::text, 0))
+SELECT pg_advisory_xact_lock(2, hashtext($1::text || '/' || $2::text))
 `
 
 type NpmLockPackageParams struct {
@@ -541,7 +541,9 @@ type NpmLockPackageParams struct {
 // Lists are in byte order (COLLATE "C"), so the order does not depend on the
 // database's collation and equals a sort in Go.
 // One writer per package at a time, in both processes: held to the end of
-// the transaction. Take it before reading what a write depends on.
+// the transaction. Take it before reading what a write depends on. Class 2
+// (app.LockClassNPMPackage): the name is a client's string, and must not
+// reach a lock of the one-key form.
 func (q *Queries) NpmLockPackage(ctx context.Context, arg NpmLockPackageParams) error {
 	_, err := q.db.Exec(ctx, npmLockPackage, arg.Repository, arg.PackageName)
 	return err

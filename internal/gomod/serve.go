@@ -90,6 +90,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, modul
 		// The Java service failed: list this store alone.
 		h.d.Log.Warn("go: the Java artifact service failed; @v/list lists this store only", "module", module, "error", err)
 		there, err = nil, nil
+		upstream.MarkLocalOnly(w)
 	}
 	if err != nil {
 		h.upstreamFailed(w, err)
@@ -116,7 +117,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, modul
 			body.WriteString(v.Text + "\n")
 		}
 	}
-	respond(w, http.StatusOK, textType, noCache, []byte(body.String()))
+	respond(w, http.StatusOK, textType, cacheOf(w), []byte(body.String()))
 }
 
 // latest answers @latest: the .info of the highest release, else of the
@@ -137,6 +138,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 		// The Java service failed: the best of this store.
 		h.d.Log.Warn("go: the Java artifact service failed; @latest is the latest of this store", "module", module, "error", err)
 		answered, err = false, nil
+		upstream.MarkLocalOnly(w)
 	}
 	if err != nil {
 		h.upstreamFailed(w, err)
@@ -164,7 +166,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 			fail(w, http.StatusNotFound, "not found: no published versions of "+module)
 			return
 		}
-		respond(w, http.StatusOK, jsonType, noCache, derivedInfo(best.Text, zip.CreatedAt.Time))
+		respond(w, http.StatusOK, jsonType, cacheOf(w), derivedInfo(best.Text, zip.CreatedAt.Time))
 		return
 	}
 	f, _, err := h.d.Volume.OpenFile(info.Path)
@@ -178,7 +180,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 		fail(w, http.StatusInternalServerError, "could not read the .info of "+module+"@"+best.Text)
 		return
 	}
-	respond(w, http.StatusOK, jsonType, noCache, raw)
+	respond(w, http.StatusOK, jsonType, cacheOf(w), raw)
 }
 
 func kindsOf(rows []store.GomodFilesOfVersionRow) map[string]store.GomodFilesOfVersionRow {

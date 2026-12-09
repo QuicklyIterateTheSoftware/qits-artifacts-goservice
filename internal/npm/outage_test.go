@@ -22,7 +22,7 @@ func TestAJavaOutageKeepsLocalPackuments(t *testing.T) {
 		for _, path := range []string{"/npm/solo", "/npm/-/package/solo/dist-tags"} {
 			s.Deps.Upstream.Resume()
 			at := time.Now()
-			if res, body := c.get(path); res.StatusCode != 200 {
+			if res, body := c.get(path); res.StatusCode != 200 || res.Header.Get(upstream.Header) != "unavailable" || res.Header.Get("Cache-Control") != "no-store" {
 				t.Errorf("java %s: GET %s: %d %s", mode, path, res.StatusCode, body)
 			}
 			if took := time.Since(at); took > upstream.ShortTimeout+2*time.Second {

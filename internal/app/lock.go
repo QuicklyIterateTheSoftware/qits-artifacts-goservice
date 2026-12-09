@@ -17,7 +17,9 @@ type Acquirer interface {
 // when the other process holds the lock. Call release when the work is done.
 //
 // The lock lives on one connection, held until release. name is any fixed
-// text; prefix it with the family ("gc:sweep").
+// text; prefix it with the family ("gc:sweep"). Never a text a client
+// chose: such locks take the two-key form with a class of their own (see
+// the classes below), which never meets this one-key form.
 func Lock(ctx context.Context, pool Acquirer, name string) (release func(), ok bool, err error) {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
@@ -33,3 +35,12 @@ func Lock(ctx context.Context, pool Acquirer, name string) (release func(), ok b
 		conn.Release()
 	}, true, nil
 }
+
+// The classes of the two-key advisory locks (pg_advisory_lock(class, key)).
+// A lock whose key comes from a client's string (a tag, a package name) uses
+// one of them, so no client string can reach a lock of the one-key form:
+// Lock, the OCI store lock, the migrator.
+const (
+	LockClassOCITag     = 1
+	LockClassNPMPackage = 2
+)

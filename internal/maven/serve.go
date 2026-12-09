@@ -109,7 +109,7 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, repository, 
 // serveDocument answers maven-metadata.xml (algorithm "") or the checksum
 // of that document.
 func (h *handler) serveDocument(w http.ResponseWriter, r *http.Request, repository, path, algorithm string) {
-	document, refusal, err := h.document(r, repository, directoryOf(path))
+	document, refusal, err := h.document(w, r, repository, directoryOf(path))
 	switch {
 	case errors.Is(err, errNotMetadata):
 		h.upstreamFailure(w, path, err)
@@ -143,7 +143,10 @@ func (h *handler) serveDocument(w http.ResponseWriter, r *http.Request, reposito
 // nothing local, the Java document is passed on as it is. Without a Java
 // service the result is the local rows only, byte for byte what the Java
 // service derives from the same rows.
-func (h *handler) document(r *http.Request, repository, prefix string) ([]byte, *answer, error) {
+//
+// When the Java service fails and the directory holds files here, the
+// document lists this store alone and w is marked (upstream.MarkLocalOnly).
+func (h *handler) document(w http.ResponseWriter, r *http.Request, repository, prefix string) ([]byte, *answer, error) {
 	snapshot := IsSnapshotVersion(fileOf(prefix))
 	if !snapshot && prefix == "" {
 		return nil, &answer{http.StatusNotFound, "no metadata at the repository root: " + prefix}, nil
@@ -159,6 +162,7 @@ func (h *handler) document(r *http.Request, repository, prefix string) ([]byte, 
 		}
 		// The Java service failed: answer from this store alone.
 		h.d.Log.Warn("maven: the Java service failed; metadata lists this store only", "path", prefix, "error", err)
+		upstream.MarkLocalOnly(w)
 		java = nil
 	}
 	var document []byte
@@ -171,6 +175,7 @@ func (h *handler) document(r *http.Request, repository, prefix string) ([]byte, 
 	if errors.Is(err, errNotMetadata) && len(rows) > 0 {
 		// The Java service sent something that is no metadata (a login page).
 		h.d.Log.Warn("maven: the Java service sent no metadata; metadata lists this store only", "path", prefix, "error", err)
+		upstream.MarkLocalOnly(w)
 		if snapshot {
 			return h.snapshotMetadata(prefix, rows, nil)
 		}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/crane"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 )
 
 // A copy on a read that is slower than a push never sets the tag back to
@@ -59,4 +60,32 @@ func TestACopyOnReadKeepsATagPushedMeanwhile(t *testing.T) {
 	if got != m.digest || row.Digest != m.digest || row.Source != SourcePublish {
 		t.Fatalf("the tag pushed as %s is served as %s (the Java service's old image is %s); row: %s source %s", m.digest, got, oldDigest, row.Digest, row.Source)
 	}
+}
+
+// A tag lock lives in a keyspace of its own: even a tag whose hash equals
+// the store lock's key does not hold the store lock, nor a lock of app.Lock.
+func TestATagLockCannotReachAGlobalLock(t *testing.T) {
+	env, g := start(t, nil, nil)
+	ctx := t.Context()
+	conn, err := env.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	for _, global := range []string{lockKey(storeLockName), lockKey("gc:sweep")} {
+		// What a tag lock would take if the client's string hashed like the global key.
+		if _, err := conn.Exec(ctx, "select pg_advisory_lock($1::int4, hashtext($2))", app.LockClassOCITag, global); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, release, err := g.lockStore(ctx, false)
+	if err != nil {
+		t.Fatalf("the store lock: %v", err)
+	}
+	release()
+	unlock, ok, err := app.Lock(ctx, env.Pool, "gc:sweep")
+	if err != nil || !ok {
+		t.Fatalf("app.Lock: %v %v", ok, err)
+	}
+	unlock()
 }

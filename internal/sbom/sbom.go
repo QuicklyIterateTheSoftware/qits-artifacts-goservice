@@ -421,6 +421,7 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, 
 	if err != nil && len(rows) > 0 && upstream.Outage(err) {
 		// The Java service failed: the versions held here alone.
 		d.Log.Warn("sbom: the Java service failed; the list names this store only", "type", packageType, "name", name, "error", err)
+		upstream.MarkLocalOnly(w)
 		java, err = nil, nil
 	}
 	if err != nil {

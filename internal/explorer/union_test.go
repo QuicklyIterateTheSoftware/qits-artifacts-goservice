@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // java is a fake Java service: canned answers by escaped path. Any other
@@ -311,6 +313,10 @@ func TestUnionAnswersLocallyWhenJavaFails(t *testing.T) {
 			env.Deps.Upstream.Resume()
 			if got, out := get(t, env, path); got != 200 || out != alone[path] {
 				t.Errorf("%s: GET %s: %d %s, want 200 %s", what, path, got, out, alone[path])
+			}
+			res, _ := env.Request(t, "GET", path, env.Idp.Agent(t), "")
+			if res.Header.Get(upstream.Header) != "unavailable" || res.Header.Get("Cache-Control") != "no-store" {
+				t.Errorf("%s: GET %s is not marked as this store's alone: %v", what, path, res.Header)
 			}
 		}
 	}

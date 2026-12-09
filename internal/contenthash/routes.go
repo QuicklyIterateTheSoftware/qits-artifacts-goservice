@@ -63,7 +63,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, ecosystem, name,
 		return
 	}
 	// A HEAD asks only whether the version exists; a GET needs its hash too.
-	version, hash, found, err := h.resolve(r.Context(), upstream.CallerOf(r), ecosystem, name, requested, r.Method == http.MethodGet)
+	version, hash, found, err := h.resolve(w, r.Context(), upstream.CallerOf(r), ecosystem, name, requested, r.Method == http.MethodGet)
 	switch {
 	case upstream.Outage(err):
 		// Never a 404: a client reads 404 as "not published, publish now".
@@ -116,8 +116,9 @@ var warned sync.Map // ecosystem -> logged once that it has no registry
 //
 // When the Java service fails (upstream.Outage), a version held here is
 // still found: newest is the newest here. Only a hash that this ledger
-// lacks and the caller needs (needHash) stays an error.
-func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, name, requested string, needHash bool) (version string, hash *string, found bool, err error) {
+// lacks and the caller needs (needHash) stays an error. Such an answer is
+// marked on w (upstream.MarkLocalOnly).
+func (h *handler) resolve(w http.ResponseWriter, ctx context.Context, who upstream.Caller, ecosystem, name, requested string, needHash bool) (version string, hash *string, found bool, err error) {
 	d := h.d
 	listing := upstream.Listing(ctx)
 	reg := registryOf(ecosystem)
@@ -151,6 +152,7 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 		theirs, err := askJava(listing, d, who, ecosystem, name, Newest)
 		if found && upstream.Outage(err) {
 			d.Log.Warn("content hashes: the Java service failed; newest is the newest of this store", "ecosystem", ecosystem, "name", name, "error", err)
+			upstream.MarkLocalOnly(w)
 			theirs, err = nil, nil
 		}
 		if err != nil {
@@ -191,6 +193,7 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 	if java == nil {
 		java, err = askJava(listing, d, who, ecosystem, name, version)
 		if !needHash && upstream.Outage(err) {
+			upstream.MarkLocalOnly(w)
 			return version, nil, true, nil
 		}
 		if err != nil {

@@ -221,6 +221,7 @@ func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
 			if err != nil && held > 0 && upstream.Outage(err) {
 				// The Java service failed: the tags held here alone.
 				g.log.Warn("oci: the Java service failed; the tag list names this store's tags only", "name", rt.name, "error", err)
+				upstream.MarkLocalOnly(w)
 				clear(theirs)
 				break
 			}

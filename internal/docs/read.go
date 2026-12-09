@@ -168,6 +168,7 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, repository, n
 		if err != nil && known && upstream.Outage(err) {
 			// The Java service failed: the versions held here alone.
 			h.d.Log.Warn("docs: the Java service failed; the list names this store only", "name", name, "error", err)
+			upstream.MarkLocalOnly(w)
 			java, err = nil, nil
 		}
 		if err != nil {
@@ -209,6 +210,7 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 		if upstream.Outage(err) {
 			// The Java service failed: every site held here, alone.
 			h.d.Log.Warn("docs: the Java service failed; the catalog names this store only", "error", err)
+			upstream.MarkLocalOnly(w)
 			java, err = false, nil
 		}
 		if err != nil {

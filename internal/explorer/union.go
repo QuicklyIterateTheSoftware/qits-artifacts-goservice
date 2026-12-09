@@ -57,6 +57,7 @@ func (h *handlers) java(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 	if upstream.Outage(err) {
 		h.d.Log.Warn("explorer: the Java service failed; the list names this store only", "path", r.URL.Path, "error", err)
+		upstream.MarkLocalOnly(w)
 		return nil
 	}
 	status := upstream.WriteError(w, err)

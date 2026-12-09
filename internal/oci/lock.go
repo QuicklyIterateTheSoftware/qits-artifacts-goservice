@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -96,8 +97,10 @@ func (g *Registry) lockStore(ctx context.Context, shared bool) (conn *pgxpool.Co
 func (g *Registry) lockTag(ctx context.Context, conn *pgxpool.Conn, name, tag string) (release func(), err error) {
 	ctx, cancel := context.WithTimeout(ctx, lockWait)
 	defer cancel()
-	key := lockKey("oci:tag:" + name + ":" + tag)
-	if _, err := conn.Exec(ctx, "select pg_advisory_lock(hashtext($1))", key); err != nil {
+	// The two-key form with its own class: the tag is a client's string, and
+	// must not reach the store lock or any lock of app.Lock.
+	key := name + ":" + tag
+	if _, err := conn.Exec(ctx, "select pg_advisory_lock($1::int4, hashtext($2))", app.LockClassOCITag, key); err != nil {
 		// Granted while cancelled, maybe: close the session, which frees it.
 		_ = conn.Conn().Close(context.Background())
 		if ctx.Err() != nil {
@@ -108,7 +111,7 @@ func (g *Registry) lockTag(ctx context.Context, conn *pgxpool.Conn, name, tag st
 	return func() {
 		bg, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(bg, "select pg_advisory_unlock(hashtext($1))", key); err != nil {
+		if _, err := conn.Exec(bg, "select pg_advisory_unlock($1::int4, hashtext($2))", app.LockClassOCITag, key); err != nil {
 			_ = conn.Conn().Close(context.Background())
 		}
 	}, nil

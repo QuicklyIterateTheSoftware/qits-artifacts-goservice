@@ -30,13 +30,16 @@ func TestAJavaOutageKeepsLocalModules(t *testing.T) {
 	}
 	for i, mode := range testkit.Outages {
 		java.Set(mode)
-		check := func(what string, want int, send func() (*http.Response, string)) {
+		check := func(what string, want int, send func() (*http.Response, string), marked ...bool) {
 			t.Helper()
 			env.Deps.Upstream.Resume()
 			at := time.Now()
 			res, body := send()
 			if res.StatusCode != want {
 				t.Errorf("java %s: %s: %d %q, want %d", mode, what, res.StatusCode, body, want)
+			}
+			if len(marked) > 0 && (res.Header.Get(upstream.Header) != "unavailable" || res.Header.Get("Cache-Control") != "no-store") {
+				t.Errorf("java %s: %s is not marked as this store's alone: %v", mode, what, res.Header)
 			}
 			if took := time.Since(at); took > upstream.ShortTimeout+2*time.Second {
 				t.Errorf("java %s: %s took %s", mode, what, took)
@@ -50,8 +53,8 @@ func TestAJavaOutageKeepsLocalModules(t *testing.T) {
 				return f.send("HEAD", env.URL+contenthash.Mount+"/go/"+m+"/-/"+v, f.ci, nil)
 			}
 		}
-		check("@v/list", 200, get("/go/"+Escape(m)+"/@v/list"))
-		check("@latest", 200, get("/go/"+Escape(m)+"/@latest"))
+		check("@v/list", 200, get("/go/"+Escape(m)+"/@v/list"), true)
+		check("@latest", 200, get("/go/"+Escape(m)+"/@latest"), true)
 		check("content-hash HEAD of a version with a hash", 200, hash("v1.1.0"))
 		check("content-hash HEAD of a version without a hash", 200, hash("v1.0.0"))
 		check("content-hash HEAD of newest", 200, hash("newest"))

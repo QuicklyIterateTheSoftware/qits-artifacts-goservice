@@ -517,10 +517,20 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 	umlauts := strings.Repeat("ä", 128)
 	w.events.add("fits-1", "SoftwareRelease", "2026-01-02T00:00:00Z", event("  "+long(32)+" ", long(1024), umlauts, long(255), long(255)))
 	w.events.add("good", "SoftwareRelease", "2026-01-03T00:00:00Z", full)
+	// A database without UTF-8 (SQL_ASCII, as initdb picks without a
+	// locale) counts bytes: there the umlauts do not fit, and the event is
+	// settled with a warning instead of blocking the events behind it.
+	var encoding string
+	if err := w.artifacts.QueryRow(context.Background(), "show server_encoding").Scan(&encoding); err != nil {
+		t.Fatal(err)
+	}
+	countsCharacters := encoding == "UTF8"
 	w.caughtUp(2)
-	w.wantRows(
-		"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z",
-		long(32)+"|"+long(1024)+"|"+umlauts+"|"+long(255)+"|"+long(255)+"|2026-12-08T09:00:00Z")
+	wantRows := []string{"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z"}
+	if countsCharacters {
+		wantRows = append(wantRows, long(32)+"|"+long(1024)+"|"+umlauts+"|"+long(255)+"|"+long(255)+"|2026-12-08T09:00:00Z")
+	}
+	w.wantRows(wantRows...)
 	if w.claims() != 2 || w.watermark() != "good" {
 		t.Errorf("%d claims, watermark %q; want 2 and \"good\"", w.claims(), w.watermark())
 	}
@@ -529,14 +539,18 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 
 	// The warning names the event, the field and the lengths, not the value.
 	log := logged.all()
-	for _, want := range []string{
+	wantLog := []string{
 		"SoftwareRelease long-1-type cannot be stored and is skipped: packageType has 33 characters, the column takes 32",
 		"long-2-name cannot be stored and is skipped: packageName has 1025 characters, the column takes 1024",
 		"long-3-version cannot be stored and is skipped: version has 129 characters, the column takes 128",
 		"long-4-request cannot be stored and is skipped: releaseRequestQualifiedId has 256 characters, the column takes 255",
 		"long-5-repository cannot be stored and is skipped: repoName has 256 characters, the column takes 255",
 		"long-6-nul cannot be stored and is skipped: packageName has a NUL character",
-	} {
+	}
+	if !countsCharacters {
+		wantLog = append(wantLog, "SoftwareRelease fits-1 cannot be stored and is skipped")
+	}
+	for _, want := range wantLog {
 		if !strings.Contains(log, want) {
 			t.Errorf("the log lacks %q", want)
 		}
@@ -556,7 +570,7 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 			t.Errorf("Handle of %s: %v", id, err)
 		}
 	}
-	if n := len(w.rows()); n != 2 {
-		t.Errorf("%d rows after Handle, want 2", n)
+	if n := len(w.rows()); n != len(wantRows) {
+		t.Errorf("%d rows after Handle, want %d", n, len(wantRows))
 	}
 }

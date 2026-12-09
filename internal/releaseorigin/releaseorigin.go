@@ -36,6 +36,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
@@ -75,7 +76,16 @@ func Listeners(d *app.Deps) []eventstream.Listener {
 				return nil
 			}
 			// An error leaves the event owed: the next sweep tries again.
-			return Record(ctx, d, o)
+			// A value the database can never take is settled with a warning
+			// instead: a database that counts bytes, not characters
+			// (SQL_ASCII), refuses values unstorable() lets through.
+			err := Record(ctx, d, o)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && (pgErr.Code == "22001" || pgErr.Code == "22021") {
+				d.Log.Warn(fmt.Sprintf("%s %s cannot be stored and is skipped: %s", f.Name, f.ID, pgErr.Message))
+				return nil
+			}
+			return err
 		},
 	}}
 }

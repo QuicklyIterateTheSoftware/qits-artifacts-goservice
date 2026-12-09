@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-
-	"golang.org/x/sys/unix"
 )
 
 // TempTree is a directory under root/.tmp that is filled file by file and
@@ -102,11 +100,6 @@ func (t *TempTree) Commit(rel string) error {
 		return errTempDone
 	}
 	s := t.store
-	// One syncfs makes every file of the tree durable. A fsync per file
-	// took minutes for a docs site of 20000 files on a slow disk.
-	if err := syncFS(t.dir); err != nil {
-		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
-	}
 	if err := syncTree(t.dir); err != nil {
 		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
 	}
@@ -160,26 +153,51 @@ func (t *TempTree) Discard() {
 	os.RemoveAll(t.dir)
 }
 
-// syncFS flushes the whole file system that holds dir to disk (syncfs(2)).
-func syncFS(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return unix.Syncfs(int(d.Fd()))
-}
+// treeSyncs is how many fsyncs of one tree run at the same time. One after
+// the other, a docs site of 20000 files took minutes on a slow disk; in
+// parallel the file system joins them into few journal commits. syncfs(2)
+// was fast too, but it also flushes what every other process wrote, which on
+// a busy shared disk took longer than a small site.
+const treeSyncs = 16
 
-// syncTree fsyncs every directory of the tree, so the names in it survive a
-// crash after the rename. syncFS made the files durable before.
+// syncTree fsyncs every file and directory of the tree, so the tree survives
+// a crash after the rename.
 func syncTree(dir string) error {
-	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+	paths := make(chan string)
+	errs := make(chan error, treeSyncs)
+	var wg sync.WaitGroup
+	for range treeSyncs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var first error
+			for p := range paths {
+				if first == nil {
+					first = syncDir(p)
+				}
+			}
+			errs <- first
+		}()
+	}
+	walkErr := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if e.IsDir() {
-			return syncDir(path)
+		if e.IsDir() || e.Type().IsRegular() {
+			paths <- path
 		}
 		return nil
 	})
+	close(paths)
+	wg.Wait()
+	close(errs)
+	if walkErr != nil {
+		return walkErr
+	}
+	for err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

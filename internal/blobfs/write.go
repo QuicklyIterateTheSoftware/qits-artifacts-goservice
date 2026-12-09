@@ -72,7 +72,7 @@ type WriteOptions struct {
 	CheckSize bool
 
 	// noSync skips the file's fsync. Only TempTree.Write sets it: the tree
-	// syncs its whole file system once before its Commit renames it.
+	// fsyncs every file in parallel before its Commit renames it.
 	noSync bool
 }
 
@@ -239,7 +239,8 @@ func (s *Store) mkdirs(relDir string) (changed []string, err error) {
 	return changed, nil
 }
 
-// syncDir fsyncs a directory so a new entry in it survives a power loss.
+// syncDir fsyncs a directory so a new entry in it survives a power loss. It
+// fsyncs a file the same way.
 // A directory that is gone is fine: a Delete removed the entry again.
 func syncDir(dir string) error {
 	d, err := os.Open(dir)

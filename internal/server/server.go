@@ -31,6 +31,7 @@ func New(d *app.Deps, probes *health.Registry, families []app.Family) http.Handl
 	var h http.Handler = mux
 	h = d.Guard.Middleware(h)
 	h = httpkit.BodyCeiling(d.Config.Limits.Body, h)
+	h = httpkit.CleanPaths(h)
 	return httpx.Middleware(h)
 }
 

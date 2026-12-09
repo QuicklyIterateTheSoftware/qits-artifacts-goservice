@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // JSON writes v with status as "application/json".
@@ -83,6 +84,19 @@ var ErrCeiling = errors.New("httpkit: the request body is over the global ceilin
 // ErrIdle is returned by an upload read when the client sent nothing for the
 // idle timeout.
 var ErrIdle = errors.New("httpkit: the upload stood still for too long")
+
+// CleanPaths refuses a request whose path, after decoding, holds a NUL
+// byte or bytes that are not UTF-8: no name in this store has them, and
+// Postgres cannot take them as text.
+func CleanPaths(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.IndexByte(r.URL.Path, 0) >= 0 || !utf8.ValidString(r.URL.Path) {
+			Text(w, http.StatusBadRequest, "the path holds a NUL byte or bytes that are not UTF-8")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // BodyCeiling refuses a request whose declared length is over limit with the
 // bare 413, before any route. A body without a declared length (chunked) is

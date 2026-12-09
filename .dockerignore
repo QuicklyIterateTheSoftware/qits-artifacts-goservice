@@ -1,3 +1,21 @@
+# The image build needs go.mod, go.sum and the Go sources with the files they embed
+# (migrations/*.sql, docs/openapi.yml, internal/apidocs/swaggerui). Nothing else enters the context,
+# so a change to a test or a contract file does not rebuild the image layers.
 .git
+.gitignore
+.dockerignore
 .qits-reports
+.sbom
+.config
 *.test
+*.md
+
+# Tests and what only tests read.
+**/*_test.go
+**/testdata
+internal/testkit
+golden-masters
+pacts
+sqlc.yaml
+docs/entities.json
+docs/database

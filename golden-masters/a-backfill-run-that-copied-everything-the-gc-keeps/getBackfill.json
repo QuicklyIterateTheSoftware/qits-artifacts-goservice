@@ -1,0 +1,52 @@
+{
+  "run": {
+    "id": 1,
+    "state": "done",
+    "pinsSupplied": true,
+    "startedAt": "2026-01-01T00:00:00Z",
+    "updatedAt": "2026-01-01T00:00:00Z",
+    "finishedAt": "2026-01-01T00:00:00Z",
+    "passes": 2,
+    "note": ""
+  },
+  "upstream": "on",
+  "copied": {
+    "items": 2,
+    "bytes": 48
+  },
+  "present": {
+    "items": 0,
+    "bytes": 0
+  },
+  "pending": {
+    "items": 0,
+    "bytes": 0
+  },
+  "failed": {
+    "items": 0,
+    "bytes": 0
+  },
+  "types": [
+    {
+      "type": "daemon-binaries",
+      "copied": {
+        "items": 2,
+        "bytes": 48
+      },
+      "present": {
+        "items": 0,
+        "bytes": 0
+      },
+      "pending": {
+        "items": 0,
+        "bytes": 0
+      },
+      "failed": {
+        "items": 0,
+        "bytes": 0
+      }
+    }
+  ],
+  "failedItems": [],
+  "pendingItems": []
+}

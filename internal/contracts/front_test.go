@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,17 +114,80 @@ func (p *front) setUp(t testing.TB, state string) (map[string]string, error) {
 	}
 	p.scope = &scope{TB: t}
 	p.last, p.setupErr = nil, nil
-	clock := &states.Clock{}
-	b := &backend{t: t, env: testkit.Start(p.scope, testkit.Options{Families: families.All(), Now: clock.Now,
-		// The recordings were made on the domain localhost (the Go module
-		// prefix qits.localhost is in the params).
-		Config: func(c *config.Config) { c.Domain = "localhost" }})}
-	p.current.Store(b)
 	ctx, cancel := context.WithCancel(context.Background())
 	p.scope.Cleanup(cancel)
+	clock := &states.Clock{}
+	opts := testkit.Options{Families: families.All(), Now: clock.Now,
+		// The recordings were made on the domain localhost (the Go module
+		// prefix qits.localhost is in the params).
+		Config: func(c *config.Config) { c.Domain = "localhost" }}
+	var oldErr error
+	if old, ok := stOldStores[state]; ok {
+		var java http.Handler
+		if java, oldErr = p.oldStore(t, ctx, old); oldErr == nil {
+			opts.Java = java
+		}
+	}
+	b := &backend{t: t, env: testkit.Start(p.scope, opts)}
+	// Cancel again before the services stop: cleanups run last first, and
+	// a set-up may hold a connection until ctx ends (the backfill lock).
+	p.scope.Cleanup(cancel)
+	p.current.Store(b)
+	if oldErr != nil {
+		p.setupErr = oldErr
+		return nil, oldErr
+	}
 	params, err := states.SetUp(&states.Context{Ctx: ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token, Clock: clock}, state)
 	p.setupErr = err
 	return params, err
+}
+
+// stOldStore is the old Java service of a state that needs the upstream on
+// (the backfill states). A second service of this code stands in for it,
+// as in the backfill's own tests: it has the Java service's wire and list
+// APIs.
+type stOldStore struct {
+	// seed publishes what the old store holds, through its HTTP API.
+	seed func(old *states.Context) error
+	// refuse, when set, makes the old store answer 500 to every path that
+	// contains it.
+	refuse string
+}
+
+// stOldStores are the states with an old store, by name.
+var stOldStores = map[string]stOldStore{}
+
+// javaStandIn is the old store as the service under test reaches it: it
+// takes the service's own bearer and asks the stand-in with a qits:system
+// bearer of the stand-in's idp.
+type javaStandIn struct {
+	env    *testkit.Env
+	system string
+	refuse string
+}
+
+func (j *javaStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if j.refuse != "" && strings.Contains(r.URL.Path, j.refuse) {
+		http.Error(w, "the old store refuses this path", http.StatusInternalServerError)
+		return
+	}
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+j.system)
+	j.env.Handler.ServeHTTP(w, r)
+}
+
+// oldStore starts the stand-in of the old Java service in the current
+// scope and seeds it.
+func (p *front) oldStore(t testing.TB, ctx context.Context, old stOldStore) (http.Handler, error) {
+	clock := &states.Clock{}
+	b := &backend{t: t, env: testkit.Start(p.scope, testkit.Options{Families: families.All(), Now: clock.Now,
+		Config: func(c *config.Config) { c.Domain = "localhost" }})}
+	if old.seed != nil {
+		if err := old.seed(&states.Context{Ctx: ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token, Clock: clock}); err != nil {
+			return nil, fmt.Errorf("the old store: %w", err)
+		}
+	}
+	return &javaStandIn{env: b.env, system: b.token(app.RoleSystem), refuse: old.refuse}, nil
 }
 
 // forget drops the last answer and set-up error, before the next interaction.

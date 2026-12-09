@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-01-01T00:00:00Z",
+  "upstream": "off",
+  "passed": false,
+  "pinFailures": [
+    "",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "required": 0,
+  "resolved": 0,
+  "missing": [],
+  "unmatchedPins": [],
+  "types": []
+}

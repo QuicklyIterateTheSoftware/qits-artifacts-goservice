@@ -378,6 +378,8 @@ func FamilyOf(method, path string) string {
 		return "gc"
 	case has("/artifacts/api/applications/"):
 		return "purge"
+	case has("/artifacts/api/migration/"):
+		return "backfill"
 	case has("/artifacts/api/release-origins"):
 		return "releaseorigin"
 	case has("/artifacts/q/"):

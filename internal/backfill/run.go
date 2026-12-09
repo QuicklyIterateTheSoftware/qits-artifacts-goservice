@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	// lockName is the advisory lock of a run: one process works on it.
-	lockName = "backfill:run"
+	// LockName is the advisory lock of a run (app.Lock): one process works
+	// on it. The contract states hold it to keep a run still.
+	LockName = "backfill:run"
 	// parallel is how many items one process copies at once.
 	parallel = 4
 	// maxAttempts is how often a pass tries a failed item, over all passes
@@ -88,7 +89,7 @@ func (w *worker) work(ctx context.Context) {
 		w.d.Log.Error("backfill: the database cannot hand out a connection for the run lock")
 		return
 	}
-	release, got, err := app.Lock(ctx, pool, lockName)
+	release, got, err := app.Lock(ctx, pool, LockName)
 	if err != nil || !got {
 		return
 	}

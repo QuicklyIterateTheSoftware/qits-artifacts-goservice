@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contracts/states"
+	"qits.wohlben.eu/qits-integrations-golib/contracts"
 )
 
 // The golden masters are the Java service's (golden-masters/, copied from
@@ -37,7 +39,12 @@ import (
 //	freeze ids and instants, and compare with the committed file, key order included
 //
 // Nothing is ever rewritten: the Java recordings stay the truth until the
-// cutover.
+// cutover. An operation the Java service does not have (the backfill) is
+// recorded here: with QITS_GOLDEN_UPDATE=true, an answer file the index names
+// and that does not exist yet is written from the service's answer, reduced
+// and frozen as the replay reduces and freezes it. The index entry (state,
+// request, status, frozen) is written by hand, as for every Go provider. To
+// record an answer again, delete its file first.
 
 // TestGoldenMasters replays every recorded operation, one sub-test each,
 // grouped by the family that serves the operation:
@@ -266,9 +273,14 @@ func replay(t *testing.T, p *front, dir string, state goldenState, op goldenOp) 
 	if op.File == nil {
 		return "" // a HEAD, a refusal, raw bytes: the status and the headers are the answer
 	}
-	committed, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(*op.File)))
-	if err != nil {
+	file := filepath.Join(dir, filepath.FromSlash(*op.File))
+	committed, err := os.ReadFile(file)
+	record := errors.Is(err, fs.ErrNotExist) && contracts.Updating()
+	if err != nil && !record {
 		t.Fatal(err)
+	}
+	if record && !strings.HasSuffix(*op.File, ".json") {
+		t.Fatalf("%s: only a JSON answer is recorded", *op.File)
 	}
 	if !strings.HasSuffix(*op.File, ".json") {
 		// A text answer, recorded verbatim.
@@ -280,10 +292,6 @@ func replay(t *testing.T, p *front, dir string, state goldenState, op goldenOp) 
 	got, err := decodeOrdered(answer)
 	if err != nil {
 		return "body differs: no JSON: " + oneLine(string(answer))
-	}
-	want, err := decodeOrdered(committed)
-	if err != nil {
-		t.Fatalf("golden-masters/%s is not JSON: %v", *op.File, err)
 	}
 	rule, ok := replayRules[state.Slug+"/"+op.OperationID]
 	if !ok {
@@ -309,6 +317,20 @@ func replay(t *testing.T, p *front, dir string, state goldenState, op goldenOp) 
 	got, err = freezer.freeze(got)
 	if err != nil {
 		return "body differs: " + err.Error()
+	}
+	if record {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, indented(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("recorded golden-masters/%s", *op.File)
+		return ""
+	}
+	want, err := decodeOrdered(committed)
+	if err != nil {
+		t.Fatalf("golden-masters/%s is not JSON: %v", *op.File, err)
 	}
 	if why := firstDifference(got, want, "$"); why != "" {
 		return "body differs at " + why
@@ -510,6 +532,66 @@ func decodeValue(dec *json.Decoder) (any, error) {
 	}
 	_, err = dec.Token()
 	return o, err
+}
+
+// indented is v as a golden-master file: JSON with an indent of two, keys
+// in order, and a newline at the end, as the Java recorder writes it.
+func indented(v any) []byte {
+	var out bytes.Buffer
+	var walk func(v any, indent string)
+	walk = func(v any, indent string) {
+		inner := indent + "  "
+		switch t := v.(type) {
+		case *ordered:
+			if len(t.keys) == 0 {
+				out.WriteString("{}")
+				return
+			}
+			out.WriteString("{\n")
+			for i, k := range t.keys {
+				out.WriteString(inner)
+				out.Write(jsonText(k))
+				out.WriteString(": ")
+				walk(t.vals[k], inner)
+				if i < len(t.keys)-1 {
+					out.WriteByte(',')
+				}
+				out.WriteByte('\n')
+			}
+			out.WriteString(indent + "}")
+		case []any:
+			if len(t) == 0 {
+				out.WriteString("[]")
+				return
+			}
+			out.WriteString("[\n")
+			for i, e := range t {
+				out.WriteString(inner)
+				walk(e, inner)
+				if i < len(t)-1 {
+					out.WriteByte(',')
+				}
+				out.WriteByte('\n')
+			}
+			out.WriteString(indent + "]")
+		case json.Number:
+			out.WriteString(t.String())
+		default:
+			out.Write(jsonText(t))
+		}
+	}
+	walk(v, "")
+	out.WriteByte('\n')
+	return out.Bytes()
+}
+
+// jsonText is v as JSON, with no HTML escapes.
+func jsonText(v any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
 // compact is v as JSON on one line, keys in order.

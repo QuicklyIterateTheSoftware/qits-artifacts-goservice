@@ -1,0 +1,61 @@
+{
+  "run": {
+    "id": 1,
+    "state": "stopped",
+    "pinsSupplied": true,
+    "startedAt": "2026-01-01T00:00:00Z",
+    "updatedAt": "2026-01-01T00:00:00Z",
+    "finishedAt": null,
+    "passes": 2,
+    "note": "1 items failed; GET /artifacts/api/migration/backfill lists them"
+  },
+  "upstream": "on",
+  "copied": {
+    "items": 1,
+    "bytes": 24
+  },
+  "present": {
+    "items": 0,
+    "bytes": 0
+  },
+  "pending": {
+    "items": 0,
+    "bytes": 0
+  },
+  "failed": {
+    "items": 1,
+    "bytes": 0
+  },
+  "types": [
+    {
+      "type": "daemon-binaries",
+      "copied": {
+        "items": 1,
+        "bytes": 24
+      },
+      "present": {
+        "items": 0,
+        "bytes": 0
+      },
+      "pending": {
+        "items": 0,
+        "bytes": 0
+      },
+      "failed": {
+        "items": 1,
+        "bytes": 0
+      }
+    }
+  ],
+  "failedItems": [
+    {
+      "type": "daemon-binaries",
+      "repository": "daemons",
+      "identity": "contract-daemon@2026.1.0",
+      "rule": "among the last 2 released versions of this identity group — releases are kept by policy, not by access",
+      "error": "upstream: the Java service answered 500",
+      "attempts": 2
+    }
+  ],
+  "pendingItems": []
+}

@@ -14,6 +14,7 @@ require (
 	github.com/pact-foundation/pact-go/v2 v2.9.1
 	github.com/sirupsen/logrus v1.10.2
 	golang.org/x/mod v0.41.0
+	golang.org/x/sys v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
 	qits.wohlben.eu/qits-ci-golden-masters v0.20261207.230502
 	qits.wohlben.eu/qits-events-golden-masters v0.20261205.183202
@@ -91,7 +92,6 @@ require (
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	golang.org/x/net v0.60.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260819154853-08b0e4226688 // indirect

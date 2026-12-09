@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // TempTree is a directory under root/.tmp that is filled file by file and
@@ -41,7 +43,8 @@ func (s *Store) StageTree() (*TempTree, error) {
 
 // Write stores r as the file rel inside the tree. rel is checked as Clean
 // does (but a first segment may start with a dot), so it cannot leave the tree. It stages the bytes as Stage does (hashes,
-// MaxBytes, fsync) and then links them into the tree, create-only: a second
+// MaxBytes), but without a fsync per file: Commit syncs the file system once.
+// It then links them into the tree, create-only: a second
 // file at the same rel is ErrExists, and a file where a directory is needed
 // (or the reverse) is ErrBadPath.
 func (t *TempTree) Write(ctx context.Context, rel string, r io.Reader, o WriteOptions) (Info, error) {
@@ -50,6 +53,7 @@ func (t *TempTree) Write(ctx context.Context, rel string, r io.Reader, o WriteOp
 	if _, err := Clean("tree/" + rel); err != nil || rel == "" {
 		return Info{}, badPath(rel, "not a safe path inside a tree")
 	}
+	o.noSync = true
 	temp, err := t.store.Stage(ctx, r, o)
 	if err != nil {
 		return Info{}, err
@@ -98,6 +102,11 @@ func (t *TempTree) Commit(rel string) error {
 		return errTempDone
 	}
 	s := t.store
+	// One syncfs makes every file of the tree durable. A fsync per file
+	// took minutes for a docs site of 20000 files on a slow disk.
+	if err := syncFS(t.dir); err != nil {
+		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+	}
 	if err := syncTree(t.dir); err != nil {
 		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
 	}
@@ -151,8 +160,18 @@ func (t *TempTree) Discard() {
 	os.RemoveAll(t.dir)
 }
 
+// syncFS flushes the whole file system that holds dir to disk (syncfs(2)).
+func syncFS(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return unix.Syncfs(int(d.Fd()))
+}
+
 // syncTree fsyncs every directory of the tree, so the names in it survive a
-// crash after the rename. The files were fsynced when they were staged.
+// crash after the rename. syncFS made the files durable before.
 func syncTree(dir string) error {
 	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {

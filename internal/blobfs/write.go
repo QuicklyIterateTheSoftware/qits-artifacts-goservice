@@ -70,6 +70,10 @@ type WriteOptions struct {
 	Size int64
 	// CheckSize makes Size count even when it is 0, to expect an empty body.
 	CheckSize bool
+
+	// noSync skips the file's fsync. Only TempTree.Write sets it: the tree
+	// syncs its whole file system once before its Commit renames it.
+	noSync bool
 }
 
 // copyBufBytes is the size of the one buffer a Stage uses. No body is ever
@@ -330,8 +334,10 @@ func (s *Store) Stage(ctx context.Context, r io.Reader, o WriteOptions) (_ *Temp
 	if o.SHA256 != "" && !strings.EqualFold(o.SHA256, sums[SHA256]) {
 		return nil, fmt.Errorf("%w: got sha256 %s, want %s", ErrDigestMismatch, sums[SHA256], o.SHA256)
 	}
-	if err := f.Sync(); err != nil {
-		return nil, fmt.Errorf("blobfs: stage: %w", err)
+	if !o.noSync {
+		if err := f.Sync(); err != nil {
+			return nil, fmt.Errorf("blobfs: stage: %w", err)
+		}
 	}
 	st, err := f.Stat()
 	if err != nil {

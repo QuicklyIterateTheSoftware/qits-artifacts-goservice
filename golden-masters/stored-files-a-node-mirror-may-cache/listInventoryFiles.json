@@ -1,0 +1,11 @@
+{
+  "paths": [
+    "/artifacts/go/go/qits.localhost/contract-module/@v/v0.21000101.10101.info",
+    "/artifacts/go/go/qits.localhost/contract-module/@v/v0.21000101.10101.mod",
+    "/artifacts/go/go/qits.localhost/contract-module/@v/v0.21000101.10101.zip",
+    "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.jar",
+    "/artifacts/maven/maven/eu/wohlben/qits/contract-maven/2100.1.0/contract-maven-2100.1.0.pom",
+    "/artifacts/npm/npm/contract-package/-/contract-package-2100.1.0.tgz"
+  ],
+  "next": null
+}

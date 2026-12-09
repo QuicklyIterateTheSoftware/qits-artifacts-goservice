@@ -880,6 +880,92 @@ paths:
       security:
       - SecurityScheme:
         - qits:system
+  /artifacts/api/inventory/digests:
+    get:
+      operationId: listInventoryDigests
+      description: "Every OCI digest this store holds, in order: each manifest, and each config, layer and child manifest a held manifest names. What a node mirror reads to drop the images the GC removed. Paged by keyset: pass the page's next as after until next is null. Only a list read to its end is the whole store. Answers 503 while the store is still copied from the old Java service (QITS_ARTIFACTS_JAVA_ORIGIN), when it is not complete; the GC deletes nothing then either."
+      parameters:
+      - description: "The next of the page before; absent for the first page"
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: Entries per page, 1 to 5000; more is read as 5000
+        name: limit
+        in: query
+        schema:
+          format: int32
+          default: 5000
+          maximum: 5000
+          minimum: 1
+          type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryDigestsPage"
+        "400":
+          description: Bad Request
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "503":
+          description: "The store is still copied from the old Java service, so the list is not complete"
+      summary: Inventory of image digests
+      tags:
+      - Inventory
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/inventory/files:
+    get:
+      operationId: listInventoryFiles
+      description: "Every file of the maven, npm and go repositories that a client reads by URL path, in path order: each stored file, and the .info of each published Go version. Maven checksums are derived and not listed. What a node mirror reads to drop the files the GC removed. Paged by keyset: pass the page's next as after until next is null. Only a list read to its end is the whole store. Answers 503 while the store is still copied from the old Java service (QITS_ARTIFACTS_JAVA_ORIGIN), when it is not complete; the GC deletes nothing then either."
+      parameters:
+      - description: "The next of the page before; absent for the first page"
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: Entries per page, 1 to 5000; more is read as 5000
+        name: limit
+        in: query
+        schema:
+          format: int32
+          default: 5000
+          maximum: 5000
+          minimum: 1
+          type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryFilesPage"
+        "400":
+          description: Bad Request
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "503":
+          description: "The store is still copied from the old Java service, so the list is not complete"
+      summary: Inventory of stored files
+      tags:
+      - Inventory
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
   /artifacts/api/migration/backfill:
     get:
       operationId: getBackfill
@@ -2408,6 +2494,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PackageVersionSummary"
+    InventoryDigestsPage:
+      type: object
+      properties:
+        digests:
+          type: array
+          items:
+            type: string
+          description: "sha256:<hex>, in order"
+        next:
+          type: string
+          nullable: true
+          description: The after of the next page; null on the last page
+    InventoryFilesPage:
+      type: object
+      properties:
+        paths:
+          type: array
+          items:
+            type: string
+          description: "URL paths such as /artifacts/maven/maven/org/x/lib/1.0/lib-1.0.jar, in order"
+        next:
+          type: string
+          nullable: true
+          description: The after of the next page; null on the last page
     ListReleaseOriginsResponse:
       type: object
       properties:

@@ -78,8 +78,7 @@
               "matchers": [
                 {
                   "match": "type",
-                  "max": 1,
-                  "min": 1
+                  "min": 0
                 }
               ]
             },

@@ -103,10 +103,10 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 		s.Deployments, s.CI, s.Maintenance, s.Workspaces, s.Projects = at[0], at[1], at[2], at[3], at[4]
 		return gcpins.NewReader(&app.Deps{}, s).Read(ctx, nil).Sources[i]
 	}
-	pact := func(golden *contracts.GoldenMasters, i int, state, operationID, suffix string, consumes ...string) contracts.ConsumerPact {
+	pact := func(golden *contracts.GoldenMasters, i int, state, operationID, suffix string, anyLength []string, consumes ...string) contracts.ConsumerPact {
 		return golden.Pact(t, decl.Repository, nil, contracts.GoldenRow{
 			Trigger: contracts.OnOperation("getGcPlan"), State: state, OperationID: operationID, Client: pinClient,
-			Consumes: consumes,
+			Consumes: consumes, AnyLength: anyLength,
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {
 				got := read(ctx, i, base+strings.TrimSuffix(op.Path, suffix))
 				if !got.Answered || len(got.Keeps) == 0 {
@@ -119,18 +119,20 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 	return []contracts.ConsumerPact{
 		pact(contracts.MustReadGoldenMasters(t, copied("qits-deployments-golden-masters"), "qits-deployments-service"), 0,
 			"an application deployed in an environment", "listPins", "/pins",
+			// An application usually pins two versions: current and rollback.
+			[]string{"pins[].shas"},
 			"pins[].applicationName", "pins[].shas[]"),
 		pact(contracts.MustReadGoldenMasters(t, cigoldenmasters.FS, "qits-ci-service"), 1,
-			"a pinned daemon", "getDaemonPin", "/daemon",
+			"a pinned daemon", "getDaemonPin", "/daemon", nil,
 			"daemonName", "daemonVersion", "previousDaemonVersion", "source"),
 		pact(contracts.MustReadGoldenMasters(t, copied("qits-maintenance-golden-masters"), "qits-maintenance-service"), 2,
-			"manifests that pin artifacts", "listDependencyPins", "/pins",
+			"manifests that pin artifacts", "listDependencyPins", "/pins", nil,
 			"pins[].ecosystem", "pins[].name", "pins[].version"),
 		pact(contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice"), 3,
-			"a configured workspace image", "listLaunchPins", "/pins",
+			"a configured workspace image", "listLaunchPins", "/pins", nil,
 			"pins[].image", "pins[].version"),
 		pact(contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-service"), 4,
-			"an agent launch image in use", "listLaunchPins", "/pins",
+			"an agent launch image in use", "listLaunchPins", "/pins", nil,
 			"pins[].image", "pins[].version"),
 	}
 }

@@ -205,7 +205,13 @@ func (g *GC) orphanFile(ctx context.Context, repository string, info blobfs.Info
 	}
 	// Always rolled back: the claim is a lock, never a row.
 	defer tx.Rollback(context.WithoutCancel(ctx))
-	if _, err := store.New(tx).GcClaimPath(ctx, store.GcClaimPathParams{Path: info.Rel, Repository: repository}); err != nil {
+	q := store.New(tx)
+	// The path lock first, then the row: the order of a publish
+	// (files.Files), so the two cannot wait on each other.
+	if err := q.LockPath(ctx, info.Rel); err != nil {
+		return err
+	}
+	if _, err := q.GcClaimPath(ctx, store.GcClaimPathParams{Path: info.Rel, Repository: repository}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // a row came since the list: not an orphan
 		}
@@ -227,8 +233,9 @@ func (g *GC) orphanFile(ctx context.Context, repository string, info blobfs.Info
 		return nil
 	}
 	if remove {
-		// Under the path lock, and only while no row names it.
-		if err := d.Files.RemoveOrphan(ctx, info.Rel); err != nil {
+		// In this transaction, under the path lock and the claim: no other
+		// transaction, so no second lock this one would wait for.
+		if err := d.Volume.Delete(info.Rel); err != nil {
 			return err
 		}
 		d.Log.Info("gc: removed a file that no row names", "path", info.Rel, "bytes", now.Size)

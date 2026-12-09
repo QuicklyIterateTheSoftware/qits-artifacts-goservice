@@ -244,6 +244,9 @@ func (s *Files) Delete(ctx context.Context, path string) (bool, error) {
 // until its commit, so it never removes a file a publish has stored: a
 // publish that came first has its row by then, one that comes later waits
 // and stores its file after the removal. It runs to its end when ctx ends.
+// Never call it while holding a lock on the path in another transaction
+// (a row lock, the path lock): it would wait on that transaction for good.
+// The lock order everywhere is the path lock first, then the row.
 func (s *Files) RemoveOrphan(ctx context.Context, path string) error {
 	path, err := blobfs.Clean(path)
 	if err != nil {

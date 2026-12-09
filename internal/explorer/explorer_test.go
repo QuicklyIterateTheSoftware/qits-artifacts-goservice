@@ -207,8 +207,9 @@ func TestRefusalsAndEmptyLists(t *testing.T) {
 		{"docs/docs/@none/such/versions", 200, `{"versions":[]}`},
 		// A name that is no directory name: no such site.
 		{"docs/docs/a%20b/x%3F/versions", 200, `{"versions":[]}`},
-		{"daemons/daemons/x%00/versions", 200, `{"versions":[]}`},
-		{"no%00pe/docs", 404, "{\"message\":\"No such artifacts repository: no\\u0000pe\"}"},
+		// A NUL byte in the path: 400 before any route.
+		{"daemons/daemons/x%00/versions", 400, "the path holds a NUL byte or bytes that are not UTF-8"},
+		{"no%00pe/docs", 400, "the path holds a NUL byte or bytes that are not UTF-8"},
 	} {
 		status, body := get(t, env, api+c.path)
 		if status != c.status || body != c.body {
@@ -216,7 +217,7 @@ func TestRefusalsAndEmptyLists(t *testing.T) {
 		}
 	}
 	// Not a route: a name with no list after it.
-	for _, path := range []string{"qits/images/x", "qits/images/x/y", "npm/packages/x", "maven/maven-packages/g:a", "docs/docs/x", "daemons/daemons/x", "daemons/daemons/x/y/versions", "docs/docs/x%00/versions"} {
+	for _, path := range []string{"qits/images/x", "qits/images/x/y", "npm/packages/x", "maven/maven-packages/g:a", "docs/docs/x", "daemons/daemons/x", "daemons/daemons/x/y/versions"} {
 		if status, body := get(t, env, api+path); status != 404 {
 			t.Errorf("GET %s: %d %s, want 404", path, status, body)
 		}

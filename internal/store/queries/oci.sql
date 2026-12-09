@@ -17,8 +17,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (repository, image, digest, position) DO NOTHING;
 
 -- name: OciUpsertTag :exec
--- A tag was set. A push always wins; a copy or a repair only fills a gap or
--- corrects the digest.
+-- A tag was set. A push always wins. A repair (from the store's own files)
+-- corrects the digest. A copy fills a gap or corrects a copy, never a push.
 INSERT INTO oci_tag (repository, image, tag, digest, updated_at, published_by, source)
 VALUES ($1, $2, $3, $4, sqlc.arg(now)::timestamptz, $5, $6)
 ON CONFLICT (repository, image, tag) DO UPDATE SET
@@ -26,7 +26,8 @@ ON CONFLICT (repository, image, tag) DO UPDATE SET
     updated_at   = EXCLUDED.updated_at,
     published_by = EXCLUDED.published_by,
     source       = EXCLUDED.source
-WHERE EXCLUDED.source = 'publish' OR oci_tag.digest <> EXCLUDED.digest;
+WHERE EXCLUDED.source = 'publish'
+   OR (oci_tag.digest <> EXCLUDED.digest AND (EXCLUDED.source <> 'upstream' OR oci_tag.source <> 'publish'));
 
 -- name: OciGetManifest :one
 SELECT * FROM oci_manifest WHERE repository = $1 AND image = $2 AND digest = $3;

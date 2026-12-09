@@ -145,12 +145,26 @@ func (g *Registry) storeManifest(ctx context.Context, repo distribution.Reposito
 	repository, image, _ := split(name)
 	s := stored{repository: repository, image: image, digest: dgst.String(), contentType: got.contentType, raw: got.raw, source: SourceUpstream}
 	if _, err := digest.Parse(ref); err != nil {
-		desc := got.desc
-		desc.Digest = dgst
-		if err := repo.Tags(ctx).Tag(ctx, ref, desc); err != nil {
+		// A tag written here (a push while this copy waited on the Java
+		// service) wins: the copy only fills a tag that is absent.
+		unlock, err := g.lockTag(ctx, conn, name, ref)
+		if err != nil {
 			return err
 		}
-		s.tag = ref
+		defer unlock()
+		switch _, err := repo.Tags(ctx).Get(ctx, ref); {
+		case err == nil:
+			g.log.Info("oci: a copied manifest is stored, the tag set here stays", "name", name, "tag", ref)
+		case errors.As(err, new(distribution.ErrTagUnknown)):
+			desc := got.desc
+			desc.Digest = dgst
+			if err := repo.Tags(ctx).Tag(ctx, ref, desc); err != nil {
+				return err
+			}
+			s.tag = ref
+		default:
+			return err
+		}
 	}
 	if err := g.recordOn(ctx, conn, s); err != nil {
 		// The copy is in the store and will be served; the repair at the

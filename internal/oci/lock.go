@@ -87,3 +87,29 @@ func (g *Registry) lockStore(ctx context.Context, shared bool) (conn *pgxpool.Co
 		conn.Release()
 	}, nil
 }
+
+// lockTag takes the lock of one tag on conn, the connection that holds the
+// store lock, and waits for it at most lockWait. A manifest PUT and the
+// store of a copied manifest take it around the tag write and its row, so
+// a copy that started before a push cannot set the tag back after it: the
+// copy checks under the lock whether the tag is here, and leaves it so.
+func (g *Registry) lockTag(ctx context.Context, conn *pgxpool.Conn, name, tag string) (release func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, lockWait)
+	defer cancel()
+	key := lockKey("oci:tag:" + name + ":" + tag)
+	if _, err := conn.Exec(ctx, "select pg_advisory_lock(hashtext($1))", key); err != nil {
+		// Granted while cancelled, maybe: close the session, which frees it.
+		_ = conn.Conn().Close(context.Background())
+		if ctx.Err() != nil {
+			return nil, errLockTimeout
+		}
+		return nil, fmt.Errorf("oci: tag lock: %w", err)
+	}
+	return func() {
+		bg, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(bg, "select pg_advisory_unlock(hashtext($1))", key); err != nil {
+			_ = conn.Conn().Close(context.Background())
+		}
+	}, nil
+}

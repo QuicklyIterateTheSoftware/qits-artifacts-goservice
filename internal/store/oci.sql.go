@@ -586,7 +586,8 @@ ON CONFLICT (repository, image, tag) DO UPDATE SET
     updated_at   = EXCLUDED.updated_at,
     published_by = EXCLUDED.published_by,
     source       = EXCLUDED.source
-WHERE EXCLUDED.source = 'publish' OR oci_tag.digest <> EXCLUDED.digest
+WHERE EXCLUDED.source = 'publish'
+   OR (oci_tag.digest <> EXCLUDED.digest AND (EXCLUDED.source <> 'upstream' OR oci_tag.source <> 'publish'))
 `
 
 type OciUpsertTagParams struct {
@@ -599,8 +600,8 @@ type OciUpsertTagParams struct {
 	Now         pgtype.Timestamptz
 }
 
-// A tag was set. A push always wins; a copy or a repair only fills a gap or
-// corrects the digest.
+// A tag was set. A push always wins. A repair (from the store's own files)
+// corrects the digest. A copy fills a gap or corrects a copy, never a push.
 func (q *Queries) OciUpsertTag(ctx context.Context, arg OciUpsertTagParams) error {
 	_, err := q.db.Exec(ctx, ociUpsertTag,
 		arg.Repository,

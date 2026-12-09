@@ -232,6 +232,15 @@ func (g *Registry) putManifest(w http.ResponseWriter, r *http.Request, rt route)
 		return
 	}
 	defer release()
+	if _, err := digest.Parse(rt.ref); err != nil {
+		// A copy from the Java service must not set this tag back.
+		unlock, err := g.lockTag(ctx, conn, rt.name, rt.ref)
+		if err != nil {
+			g.unavailable(w, "manifest PUT", err)
+			return
+		}
+		defer unlock()
+	}
 
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.ContentLength = int64(len(raw))

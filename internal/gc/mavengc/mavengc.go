@@ -97,6 +97,8 @@ type Adapter struct {
 	// beforeDelete is nil outside tests. A test moves the store with it
 	// between the adapter's last read and its delete.
 	beforeDelete func(repository string, paths []string)
+	// foreign is set only in a run of the migration (migrating.go).
+	foreign *engine.Foreign
 }
 
 // New returns the adapter of one run.
@@ -372,6 +374,10 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 	closed, incomplete := From(seeds, hosted, documents)
+	if err := documents.migration.failed(); err != nil {
+		// The old store could not be read: nothing is known about the type.
+		return nil, err
+	}
 
 	if incomplete != nil {
 		everything := FailClosed(incomplete.Coordinate, incomplete.Reason)
@@ -501,6 +507,8 @@ type storeDocuments struct {
 	poms, jars  map[string]stored
 	sboms       map[string]sbom.Entry
 	sbomsFailed error
+	// The migration (migrating.go): nil outside it.
+	migration *migration
 }
 
 // documents finds the pom and the main jar of every candidate, and every
@@ -509,51 +517,65 @@ type storeDocuments struct {
 // snapshot. A pom or jar with a classifier does not count.
 func (a *Adapter) documents(ctx context.Context, candidates []engine.Candidate) (*storeDocuments, error) {
 	docs := &storeDocuments{ctx: ctx, d: a.d, poms: map[string]stored{}, jars: map[string]stored{}, sboms: map[string]sbom.Entry{}}
+	docs.migration = a.migrationOf(candidates)
 	for _, c := range candidates {
-		u := a.units[c.Key()]
-		if u == nil || !u.parsed {
-			continue
+		if u := a.units[c.Key()]; u != nil {
+			docs.index(u)
 		}
-		stem := u.artifactID + "-" + versionOf(u.identity)
-		for _, f := range u.files {
-			at := stored{repository: u.repository, path: f.Path, sha256: f.SHA256}
-			switch f.Name {
-			case stem + ".pom":
-				if _, has := docs.poms[u.identity]; !has {
-					docs.poms[u.identity] = at
-				}
-			case stem + ".jar":
-				if _, has := docs.jars[u.identity]; !has {
-					docs.jars[u.identity] = at
-				}
+	}
+	if err := docs.loadSBOMs(); err != nil {
+		return nil, err
+	}
+	return docs, nil
+}
+
+// index notes where the pom and the main jar of one coordinate are.
+func (s *storeDocuments) index(u *unit) {
+	if !u.parsed {
+		return
+	}
+	stem := u.artifactID + "-" + versionOf(u.identity)
+	for _, f := range u.files {
+		at := stored{repository: u.repository, path: f.Path, sha256: f.SHA256}
+		switch f.Name {
+		case stem + ".pom":
+			if _, has := s.poms[u.identity]; !has {
+				s.poms[u.identity] = at
+			}
+		case stem + ".jar":
+			if _, has := s.jars[u.identity]; !has {
+				s.jars[u.identity] = at
 			}
 		}
 	}
-	// The SBOM of a coordinate is the "maven" document named
-	// groupId:artifactId at the coordinate's version, in any SBOM
-	// repository.
-	rows, err := a.d.Queries().ListRepositories(ctx)
+}
+
+// loadSBOMs lists every Maven SBOM. The SBOM of a coordinate is the "maven"
+// document named groupId:artifactId at the coordinate's version, in any
+// SBOM repository.
+func (s *storeDocuments) loadSBOMs() error {
+	rows, err := s.d.Queries().ListRepositories(s.ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, repository := range rows {
 		if repository.Type != repositories.SBOMs.Key {
 			continue
 		}
-		entries, err := sbom.List(ctx, a.d.DB, repository.Name)
+		entries, err := sbom.List(s.ctx, s.d.DB, repository.Name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, e := range entries {
 			if e.PackageType != "maven" {
 				continue
 			}
-			if _, has := docs.sboms[e.PackageName+":"+e.Version]; !has {
-				docs.sboms[e.PackageName+":"+e.Version] = e
+			if _, has := s.sboms[e.PackageName+":"+e.Version]; !has {
+				s.sboms[e.PackageName+":"+e.Version] = e
 			}
 		}
 	}
-	return docs, nil
+	return nil
 }
 
 // readWhole reads a document, MaxDocumentBytes at most. A longer one is an
@@ -571,6 +593,9 @@ func readWhole(f *os.File, name string) ([]byte, error) {
 
 // Pom reads the coordinate's pom. Reading does not count as an access.
 func (s *storeDocuments) Pom(coordinate string) ([]byte, bool, error) {
+	if err := s.complete(coordinate); err != nil {
+		return nil, true, err
+	}
 	at, has := s.poms[coordinate]
 	if !has {
 		return nil, false, nil
@@ -586,6 +611,9 @@ func (s *storeDocuments) Pom(coordinate string) ([]byte, bool, error) {
 
 // SBOM reads the coordinate's stored SBOM.
 func (s *storeDocuments) SBOM(coordinate string) ([]byte, bool, error) {
+	if err := s.complete(coordinate); err != nil {
+		return nil, true, err
+	}
 	entry, has := s.sboms[coordinate]
 	if !has {
 		return nil, false, nil
@@ -612,6 +640,9 @@ func (s *storeDocuments) SBOM(coordinate string) ([]byte, bool, error) {
 //     short): the Java service may still find the entry;
 //   - the jar has the entry more than once.
 func (s *storeDocuments) Descriptor(coordinate string) ([]byte, bool, error) {
+	if err := s.complete(coordinate); err != nil {
+		return nil, false, err
+	}
 	at, has := s.jars[coordinate]
 	if !has {
 		return nil, false, nil

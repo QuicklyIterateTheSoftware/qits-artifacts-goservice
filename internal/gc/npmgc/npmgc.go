@@ -70,6 +70,8 @@ func keptByDistTag(tag string) string {
 type Adapter struct {
 	d *app.Deps
 	s settings.Settings
+	// foreign is set only in a run of the migration (migrating.go).
+	foreign *engine.Foreign
 }
 
 // New returns the adapter of one run.
@@ -107,17 +109,23 @@ func candidateOf(v npm.Version) engine.Candidate {
 	if v.AccessedAt != nil && v.AccessedAt.After(last) {
 		last = *v.AccessedAt
 	}
-	parsed, semver := parseVersion(v.Version)
+	c := Shell(v.Repository, v.Package, v.Version)
+	c.LastAccessAt, c.Blobs, c.StampedAt = last, blobsOf(v), v.PublishedAt
+	return c
+}
+
+// Shell is the identity of a version as Enumerate names it, with no blobs
+// and no times: also for a version the old Java store holds (the
+// migration, engine.Foreign).
+func Shell(repository, packageName, version string) engine.Candidate {
+	parsed, semver := parseVersion(version)
 	return engine.Candidate{
-		Repository: v.Repository,
-		Identity:   v.Package + "@" + v.Version,
+		Repository: repository,
+		Identity:   packageName + "@" + version,
 		// The newest-2 rule counts per package of one repository: two
 		// packages must not use each other's places.
-		Group:        v.Repository + "/" + v.Package,
-		Released:     semver && !parsed.isPrerelease(),
-		LastAccessAt: last,
-		Blobs:        blobsOf(v),
-		StampedAt:    v.PublishedAt,
+		Group:    repository + "/" + packageName,
+		Released: semver && !parsed.isPrerelease(),
 	}
 }
 
@@ -173,6 +181,9 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 			}
 		}
 	}
+	// The migration: the dist-tags of the old store, after the local ones,
+	// so a tag that was moved here stays where it points.
+	a.foreignTags(candidates, tagged, tagsByPackage)
 	tagOf := func(c engine.Candidate) (string, bool) {
 		tag, ok := tagged[c.Group+"@"+versionPart(c.Identity)]
 		return tag, ok
@@ -201,6 +212,10 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	reached, gap := Closure(seeds, hosted, documents)
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
+	}
+	if err := documents.migration.failed(); err != nil {
+		// The old store could not be read: nothing is known about the type.
+		return nil, err
 	}
 
 	if gap != nil {
@@ -238,6 +253,8 @@ type storeDocuments struct {
 	repositoryOf  map[string]string
 	tagsByPackage map[string]map[string]string
 	sboms         map[string]sbom.Entry
+	// The migration (migrating.go): nil outside it.
+	migration *migration
 }
 
 // tooLarge has the text of the Java exception: the reason sentence quotes it.
@@ -249,34 +266,48 @@ func tooLarge(what string) error {
 // when the walk reaches the version.
 func (a *Adapter) documents(ctx context.Context, repositoryOf map[string]string, tagsByPackage map[string]map[string]string) (*storeDocuments, error) {
 	docs := &storeDocuments{ctx: ctx, d: a.d, repositoryOf: repositoryOf, tagsByPackage: tagsByPackage, sboms: map[string]sbom.Entry{}}
-	rows, err := a.d.Queries().ListRepositories(ctx)
-	if err != nil {
+	if a.foreign != nil && a.foreign.Fetch != nil {
+		docs.migration = &migration{foreign: a.foreign, done: map[string]bool{}}
+	}
+	if err := docs.loadSBOMs(); err != nil {
 		return nil, err
+	}
+	return docs, nil
+}
+
+// loadSBOMs lists every npm SBOM.
+func (s *storeDocuments) loadSBOMs() error {
+	rows, err := s.d.Queries().ListRepositories(s.ctx)
+	if err != nil {
+		return err
 	}
 	for _, repository := range rows {
 		if repository.Type != repositories.SBOMs.Key {
 			continue
 		}
-		entries, err := sbom.List(ctx, a.d.DB, repository.Name)
+		entries, err := sbom.List(s.ctx, s.d.DB, repository.Name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, e := range entries {
 			if e.PackageType != sbomPackageType {
 				continue
 			}
-			if _, had := docs.sboms[e.PackageName+"@"+e.Version]; !had {
-				docs.sboms[e.PackageName+"@"+e.Version] = e
+			if _, had := s.sboms[e.PackageName+"@"+e.Version]; !had {
+				s.sboms[e.PackageName+"@"+e.Version] = e
 			}
 		}
 	}
-	return docs, nil
+	return nil
 }
 
 func (s *storeDocuments) Manifest(coordinate string) ([]byte, error) {
 	repository, ok := s.repositoryOf[coordinate]
 	if !ok {
 		return nil, nil
+	}
+	if err := s.complete(coordinate); err != nil {
+		return nil, err
 	}
 	manifest, err := npm.Manifest(s.ctx, s.d.DB, repository, packagePart(coordinate), versionPart(coordinate))
 	if errors.Is(err, npm.ErrNoSuchVersion) {
@@ -295,6 +326,9 @@ func (s *storeDocuments) Manifest(coordinate string) ([]byte, error) {
 }
 
 func (s *storeDocuments) SBOM(coordinate string) ([]byte, error) {
+	if err := s.complete(coordinate); err != nil {
+		return nil, err
+	}
 	entry, ok := s.sboms[coordinate]
 	if !ok {
 		return nil, nil

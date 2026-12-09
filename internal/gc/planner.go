@@ -30,7 +30,7 @@ func (g *GC) newRun() *run {
 // migration rule first, then one sentence per pin source that did not answer.
 func (r *run) blockers(p *pins.Pins) []string {
 	out := []string{}
-	if why := migrationBlock(r.g.d); why != "" {
+	if why := MigrationBlock(r.g.d); why != "" {
 		out = append(out, why)
 	}
 	return append(out, p.Failures...)

@@ -94,6 +94,14 @@ var ErrBusy = errors.New("oci: a collection is already running")
 // that no manifest names and that is older than c.Grace is removed. With an
 // empty c it is a plain sweep.
 //
+// A blob no manifest names goes too, also one that was never named (the
+// Java service kept those for ever). Checked for qits-3560: no client of
+// the platform pushes a blob without its manifest or reads one by digest
+// without reading a manifest first. The one that did, the CI daemon's
+// bootstrap upload, is now a daemon binary (/artifacts/daemons). A push
+// that stops between its layers and its manifest leaves blobs that go
+// after the grace period; a digest pin (Collection.KeepBlobs) keeps one.
+//
 // It holds the store lock exclusively: manifest PUTs of both processes wait
 // (lock.go). Pulls and blob uploads go on. One Collect runs at a time; a
 // second one returns ErrBusy.

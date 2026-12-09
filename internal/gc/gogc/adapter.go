@@ -38,7 +38,14 @@ func FailClosed(identity, reason string) string {
 type Adapter struct {
 	d *app.Deps
 	s settings.Settings
+	// foreign is set only in a run of the migration (qits-3560).
+	foreign *engine.Foreign
 }
+
+// Migrate takes the old store's identities for this run (engine.Migrating).
+// The keep closure then copies a version the old Java store holds before it
+// reads its go.mod. It goes away with internal/upstream.
+func (a *Adapter) Migrate(f *engine.Foreign) { a.foreign = f }
 
 // New makes the adapter of one run.
 func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
@@ -81,16 +88,22 @@ func Released(version string) bool {
 }
 
 func candidateOf(v gomod.StoredVersion) engine.Candidate {
+	c := Shell(v.Repository, v.Module, v.Version)
+	c.LastAccessAt, c.Blobs, c.StampedAt = v.LastAccessAt(), blobsOf(v), v.StampedAt()
+	return c
+}
+
+// Shell is the identity of a version as Enumerate names it, with no blobs
+// and no times: also for a version the old Java store holds (the
+// migration, engine.Foreign).
+func Shell(repository, module, version string) engine.Candidate {
 	return engine.Candidate{
-		Repository: v.Repository,
-		Identity:   identityOf(v),
+		Repository: repository,
+		Identity:   module + at + version,
 		// The group is the module, so two modules never spend each other's
 		// "newest two" slots.
-		Group:        v.Repository + "/" + v.Module,
-		Released:     Released(v.Version),
-		LastAccessAt: v.LastAccessAt(),
-		Blobs:        blobsOf(v),
-		StampedAt:    v.StampedAt(),
+		Group:    repository + "/" + module,
+		Released: Released(version),
 	}
 }
 
@@ -142,26 +155,60 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	// Where the go.mod of each identity is. As in the Java service, the
 	// first repository that holds an identity answers for it.
 	mods := map[string]gomod.File{}
-	known := map[string]bool{}
-	for _, name := range repositoryNames {
-		versions, err := gomod.ListVersions(ctx, a.d.DB, name)
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range versions {
-			identity := identityOf(v)
-			if known[identity] {
-				continue
+	load := func() error {
+		known := map[string]bool{}
+		for _, name := range repositoryNames {
+			versions, err := gomod.ListVersions(ctx, a.d.DB, name)
+			if err != nil {
+				return err
 			}
-			known[identity] = true
-			for _, f := range v.Files {
-				if f.Kind == gomod.KindMod {
-					mods[identity] = f
+			for _, v := range versions {
+				identity := identityOf(v)
+				if known[identity] {
+					continue
+				}
+				known[identity] = true
+				for _, f := range v.Files {
+					if f.Kind == gomod.KindMod {
+						mods[identity] = f
+					}
 				}
 			}
 		}
+		return nil
+	}
+	if err := load(); err != nil {
+		return nil, err
+	}
+	// The migration: a version the old store holds is copied here before
+	// its go.mod is read.
+	repositoryOf := map[string]string{}
+	for _, c := range candidates {
+		if _, has := repositoryOf[c.Identity]; !has {
+			repositoryOf[c.Identity] = c.Repository
+		}
+	}
+	fetched := map[string]bool{}
+	var fetchFailed error
+	complete := func(identity string) error {
+		key := engine.Key{Repository: repositoryOf[identity], Identity: identity}
+		if a.foreign == nil || a.foreign.Fetch == nil || fetched[identity] || !a.foreign.Holds(key) {
+			return fetchFailed
+		}
+		fetched[identity] = true
+		err := a.foreign.Fetch(ctx, key)
+		if err == nil {
+			err = load()
+		}
+		if err != nil && fetchFailed == nil {
+			fetchFailed = fmt.Errorf("the keep closure of go stops at %s, which the old store holds: %w", identity, err)
+		}
+		return fetchFailed
 	}
 	reached, gap := From(seeds, hosted, DocumentsFunc(func(identity string) ([]byte, bool, error) {
+		if err := complete(identity); err != nil {
+			return nil, true, err
+		}
 		f, ok := mods[identity]
 		if !ok {
 			return nil, false, nil
@@ -169,6 +216,10 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		mod, err := a.read(f)
 		return mod, true, err
 	}))
+	if fetchFailed != nil {
+		// The old store could not be read: nothing is known about the type.
+		return nil, fetchFailed
+	}
 
 	if gap != nil {
 		everything := FailClosed(gap.Identity, gap.Reason)

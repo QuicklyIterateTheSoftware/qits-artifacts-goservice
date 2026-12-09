@@ -63,37 +63,51 @@ func (o own) readsPins() bool        { return true }
 func (o own) note() string           { return o.caption }
 
 func (o own) plan(ctx context.Context, p *pins.Pins) (engine.Plan, error) {
+	plan, _, err := o.planWith(ctx, p, nil)
+	return plan, err
+}
+
+// planWith is plan over this store and, with foreign set, the identities of
+// the old store too (keeps.go). It also returns the local candidates.
+func (o own) planWith(ctx context.Context, p *pins.Pins, foreign *engine.Foreign) (engine.Plan, []engine.Candidate, error) {
 	wire := o.adapter.Type().Wire()
 	if !p.Complete() {
-		return engine.Plan{}, illegalState{"refusing to plan " + wire + " without live pins: " + p.WhyIncomplete()}
+		return engine.Plan{}, nil, illegalState{"refusing to plan " + wire + " without live pins: " + p.WhyIncomplete()}
 	}
 	entry, err := o.settings.Of(wire)
 	if err != nil {
-		return engine.Plan{}, illegalState{err.Error()}
+		return engine.Plan{}, nil, illegalState{err.Error()}
 	}
 	if entry.Strategy != settings.Own {
-		return engine.Plan{}, illegalState{wire + " is configured as '" + string(entry.Strategy) + "' but this strategy only runs the own engine; set qits.artifacts.gc.type." + wire + ".strategy=own or retire this bean"}
+		return engine.Plan{}, nil, illegalState{wire + " is configured as '" + string(entry.Strategy) + "' but this strategy only runs the own engine; set qits.artifacts.gc.type." + wire + ".strategy=own or retire this bean"}
 	}
-	candidates, err := o.adapter.Enumerate(ctx)
+	local, err := o.adapter.Enumerate(ctx)
 	if err != nil {
-		return engine.Plan{}, err
+		return engine.Plan{}, nil, err
 	}
 	window, err := o.settings.RequireWindow(wire)
 	if err != nil {
-		return engine.Plan{}, illegalState{err.Error()}
+		return engine.Plan{}, nil, illegalState{err.Error()}
+	}
+	candidates := local
+	if foreign != nil {
+		candidates = engine.Union(local, foreign)
+		if migrating, ok := o.adapter.(engine.Migrating); ok {
+			migrating.Migrate(foreign)
+		}
 	}
 	now := o.now()
 	pinned, err := o.adapter.PinnedBy(ctx, candidates, p)
 	if err != nil {
-		return engine.Plan{}, err
+		return engine.Plan{}, nil, err
 	}
 	var held map[string]struct{}
 	if holder, ok := o.adapter.(engine.Holder); ok {
 		if held, err = holder.Held(ctx); err != nil {
-			return engine.Plan{}, err
+			return engine.Plan{}, nil, err
 		}
 	}
-	return engine.OwnPlan(o.adapter.Less, candidates, window, now, engine.Keeps(pinned, p), held), nil
+	return engine.OwnPlan(o.adapter.Less, candidates, window, now, engine.Keeps(pinned, p), held), local, nil
 }
 
 func (o own) apply(ctx context.Context, plan engine.Plan, grace engine.Grace) (engine.Applied, error) {

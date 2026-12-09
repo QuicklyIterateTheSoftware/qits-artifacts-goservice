@@ -508,7 +508,7 @@ func TestWhileTheJavaServiceIsTheUpstreamNothingIsDeleted(t *testing.T) {
 	// An orphan file, old enough to go: it must stay too.
 	orphan := filepath.Join(env.Data, "docs", "docs", "left-behind.txt")
 	writeOld(t, orphan, "x")
-	why := migrationBlock(env.Deps)
+	why := MigrationBlock(env.Deps)
 	if why == "" || !strings.Contains(why, "still being copied from the old artifacts service") {
 		t.Fatalf("the migration rule is off with an upstream: %q", why)
 	}

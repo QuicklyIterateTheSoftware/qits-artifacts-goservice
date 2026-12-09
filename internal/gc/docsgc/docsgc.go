@@ -92,16 +92,22 @@ func candidateOf(v docs.Version, blobs []engine.Blob) engine.Candidate {
 	if v.AccessedAt != nil && v.AccessedAt.After(last) {
 		last = *v.AccessedAt
 	}
+	c := Shell(v.Repository, v.Name, v.Version)
+	c.LastAccessAt, c.Blobs, c.StampedAt = last, blobs, stampOf(v)
+	return c
+}
+
+// Shell is the identity of a version as Enumerate names it, with no blobs
+// and no times: also for a version the old Java store holds (the
+// migration, engine.Foreign).
+func Shell(repository, name, version string) engine.Candidate {
 	return engine.Candidate{
-		Repository: v.Repository,
-		Identity:   v.Name + "@" + v.Version,
+		Repository: repository,
+		Identity:   name + "@" + version,
 		// The newest-2 rule counts per site: two sites must not use each
 		// other's places.
-		Group:        v.Repository + "/" + v.Name,
-		Released:     calver.MatchString(v.Version),
-		LastAccessAt: last,
-		Blobs:        blobs,
-		StampedAt:    stampOf(v),
+		Group:    repository + "/" + name,
+		Released: calver.MatchString(version),
 	}
 }
 

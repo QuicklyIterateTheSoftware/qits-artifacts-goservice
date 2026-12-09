@@ -90,20 +90,49 @@ func (a *Adapter) Enumerate(ctx context.Context) ([]engine.Candidate, error) {
 			if e.AccessedAt != nil && e.AccessedAt.After(last) {
 				last = *e.AccessedAt
 			}
-			out = append(out, engine.Candidate{
-				Repository: e.Repository,
-				Identity:   e.PackageType + "/" + e.PackageName + "@" + e.Version,
-				// The newest-2 rule counts per package: every artifact of the
-				// platform publishes into the one repository.
-				Group:        e.Repository + "/" + e.PackageType + "/" + e.PackageName,
-				Released:     calver.MatchString(e.Version),
-				LastAccessAt: last,
-				Blobs:        []engine.Blob{engine.FileBlob(e.Path, e.SHA256, e.SizeBytes, e.StoredAt)},
-				StampedAt:    e.CreatedAt,
-			})
+			c := Shell(e.Repository, e.PackageType, e.PackageName, e.Version)
+			c.LastAccessAt, c.StampedAt = last, e.CreatedAt
+			c.Blobs = []engine.Blob{engine.FileBlob(e.Path, e.SHA256, e.SizeBytes, e.StoredAt)}
+			out = append(out, c)
 		}
 	}
 	return out, nil
+}
+
+// Shell is the identity of a document as Enumerate names it, with no blobs
+// and no times: also for a document the old Java store holds (the
+// migration, engine.Foreign).
+func Shell(repository, packageType, packageName, version string) engine.Candidate {
+	return engine.Candidate{
+		Repository: repository,
+		Identity:   packageType + "/" + packageName + "@" + version,
+		// The newest-2 rule counts per package: every artifact of the
+		// platform publishes into the one repository.
+		Group:    repository + "/" + packageType + "/" + packageName,
+		Released: calver.MatchString(version),
+	}
+}
+
+// PackageOf is the SBOM package of an artifact: the reverse of the lookup
+// in presence.versions, kept beside it. name is groupId:artifactId, the npm
+// package, the image without its repository, the daemon, or the Go module.
+// ok is false for a type with no SBOMs and for a Go module outside prefix.
+func PackageOf(t repositories.Type, repository, name, goPrefix string) (packageType, packageName string, ok bool) {
+	switch t.Key {
+	case repositories.MavenPackages.Key:
+		return "maven", name, true
+	case repositories.NPMPackages.Key:
+		return "npm", name, true
+	case repositories.OCIImages.Key:
+		return "docker", repository + "/" + name, true
+	case repositories.DaemonBinaries.Key:
+		return "daemon", name, true
+	case repositories.GoModules.Key:
+		if rest, under := strings.CutPrefix(name, goPrefix+"/"); under && goPrefix != "" {
+			return "go", rest, true
+		}
+	}
+	return "", "", false
 }
 
 // split cuts an identity: the type ends at the first "/", the version

@@ -230,14 +230,30 @@ func latest(created time.Time, accessed *time.Time) time.Time {
 	return *accessed
 }
 
+// TagShell is the identity of a tag as Enumerate names it, with no blobs:
+// for a tag the old Java store holds (the migration, engine.Foreign).
+func TagShell(repository, image, tag string) engine.Candidate {
+	return engine.Candidate{
+		Repository: repository, Identity: image + ":" + tag, Group: group(repository, image),
+		Released: calver.MatchString(tag),
+	}
+}
+
+// ManifestShell is the identity of a manifest no tag names, as Enumerate
+// names it. Its one blob is the manifest itself, so a pin of its digest
+// keeps it. digest is "sha256:<hex>".
+func ManifestShell(repository, image, digest string) engine.Candidate {
+	return engine.Candidate{
+		Repository: repository, Identity: image + "@" + digest, Group: group(repository, image),
+		Blobs: []engine.Blob{engine.OCIBlob(hexOf(digest), 0, time.Time{})},
+	}
+}
+
 // tagCandidate is the identity of one tag. ok is false when the manifest the
 // tag names has no row: the tag then holds no blobs.
 func (im *image) tagCandidate(t oci.Tag) engine.Candidate {
-	c := engine.Candidate{
-		Repository: im.repository, Identity: im.name + ":" + t.Tag, Group: group(im.repository, im.name),
-		Released: calver.MatchString(t.Tag), LastAccessAt: latest(t.UpdatedAt, t.AccessedAt),
-		Blobs: []engine.Blob{}, StampedAt: t.UpdatedAt,
-	}
+	c := TagShell(im.repository, im.name, t.Tag)
+	c.LastAccessAt, c.Blobs, c.StampedAt = latest(t.UpdatedAt, t.AccessedAt), []engine.Blob{}, t.UpdatedAt
 	if m, ok := im.byDigest[t.Digest]; ok {
 		c.Blobs = im.blobs(m)
 		// The later of the two pushes this identity comes from.

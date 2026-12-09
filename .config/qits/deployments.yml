@@ -6,8 +6,15 @@
 # qits_artifacts_goservice_eventstream, and the idp client is <env>-qits-artifacts-goservice.
 # Nothing of the Java service's database is used.
 
-# A second name while the Java service holds `registry`. A later release changes it to `registry`.
-host: registry-go
+# The name docker resolves every image reference against. The Java service (qits-artifacts) claims
+# it too until its release to `registry-java`. `takes_host_from` is what lets both claim it: the
+# deployer refuses two claims of one host, and any claim of the platform name `registry` but its
+# owner's, unless the claims are linked so. Both are `ingress: direct`, so qits-dns and the private
+# route table give the name to the first by application name, qits-artifacts, and to this service
+# once the Java service lets go (qits-3560). Until then this service answers only on its own
+# address. Remove `takes_host_from` at the Java service's retirement.
+host: registry
+takes_host_from: qits-artifacts
 
 # The Java service's paths: /artifacts (registries, API, health) and /v2 (docker and podman take
 # no prefix before /v2/). The gate also answers /token, docker's token realm.
@@ -15,6 +22,13 @@ routes: /artifacts,/v2
 
 # Served by the private edges only, as the Java service.
 exposure: private
+
+# Where this application hangs in the sidebar, as the Java service's file declares it. Both entries
+# show until the Java release removes its own.
+navigation-entries: services.details.Artifacts:6, daemons.details.Artifacts:6, libs.details.Artifacts:6, apps.details.Artifacts:6, images.details.Artifacts:6
+
+# swagger-ui, which the shell's Api Docs viewer frames for this repository.
+api-docs: /artifacts/q/swagger-ui
 
 # Read inside the container on plain 8080, with no credential.
 health_path: /artifacts/q/health/ready

@@ -148,5 +148,7 @@ install. The first run fetches the Postgres binaries through qits-mirror, so it 
 
 ## Names
 
-The application name (`qits-artifacts-goservice`), the host (`registry-go`) and the artifact names
-in `.config/qits/` are for the time beside the Java service. They are decided again at the cutover.
+The application name (`qits-artifacts-goservice`) and the artifact names in `.config/qits/` are for
+the time beside the Java service. They are decided again at the cutover. The host is `registry`,
+which the Java service also claims until its release to `registry-java`; qits-dns gives the name to
+qits-artifacts until then.

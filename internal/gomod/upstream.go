@@ -200,6 +200,11 @@ func (h *handler) copyVersion(ctx context.Context, who upstream.Caller, c coordi
 	if err != nil {
 		return fetched, fmt.Errorf("%w: the zip of %s@%s: %v", upstream.ErrBroken, c.module, c.version, err)
 	}
+	// Check before anything is stored: a stored .mod that does not match its
+	// zip would refuse every later copy, also a correct one.
+	if goModSHA256 != "" && goModSHA256 != mod.Temp.SHA256() {
+		return fetched, fmt.Errorf("%w: the .mod of %s@%s differs from the go.mod in its zip", upstream.ErrBroken, c.module, c.version)
+	}
 
 	if err := h.d.Queries().GomodEnsureVersion(ctx, store.GomodEnsureVersionParams{Repository: c.repository, ModulePath: c.module, Version: c.version}); err != nil {
 		return fetched, err

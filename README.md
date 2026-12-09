@@ -99,7 +99,7 @@ authentication.
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |
-| `QITS_TELEMETRY_ENDPOINT` | none | Logs, traces and metrics go here. Without it the service logs nothing. |
+| `QITS_TELEMETRY_ENDPOINT` | `https://observability.qits.<domain>/observability/api/otel` | Logs, traces and metrics go here. Warnings, errors and a failed start also go to stderr (`docker logs`). With no endpoint, every log line goes to stderr. |
 
 The per-family size caps are in `internal/config` (`Limits`).
 

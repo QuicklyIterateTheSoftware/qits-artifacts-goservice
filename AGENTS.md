@@ -431,5 +431,6 @@ marked there), or `TestEveryCallHasAPact` fails.
   guard judges its roles. The guard's "not a Basic credential" answer only shows without the gate.
 - **`/artifacts/token`** only answers its `401` Basic challenge: behind the gate it never sees a
   Basic credential. docker uses `/token`.
-- **Logs** go to the telemetry endpoint only (as in the other Go services). Without
-  `QITS_TELEMETRY_ENDPOINT` the service logs nothing; in tests run with `-v` to see them.
+- **Logs** go to the telemetry endpoint (from `QITS_TELEMETRY_ENDPOINT`, else from the
+  domain). Warnings, errors and a failed start also go to stderr; with no endpoint, every line
+  does (`logger.go`). The other Go services log to the endpoint only.

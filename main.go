@@ -39,7 +39,9 @@ func main() {
 	err := run(ctx, nil)
 	stop()
 	if err != nil {
-		slog.Error("qits-artifacts-goservice stopped", "error", err)
+		// The telemetry export is shut down by now: stderr is the one place
+		// left that docker logs shows.
+		fmt.Fprintf(os.Stderr, "qits-artifacts-goservice stopped: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -48,7 +50,7 @@ func main() {
 // when set, is told the addresses the server listens on: plain, and TLS (nil
 // without a certificate). A missing setting is an error: there is no mode
 // that starts without the database, the idp client or the domain.
-func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
+func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -62,15 +64,23 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		return err
 	}
 	shutdown, err := telemetry.Setup(ctx, telemetry.Options{Tokens: tokens})
+	exporting := true
 	switch {
 	case errors.Is(err, telemetry.ErrNoEndpoint):
-		shutdown = func(context.Context) error { return nil }
+		shutdown, exporting = func(context.Context) error { return nil }, false
 	case err != nil:
 		return err
 	}
 	defer shutdown(context.Background())
-	log := telemetry.Logger(Publisher)
+	log := newLogger(Publisher, exporting, os.Stderr)
 	slog.SetDefault(log)
+	// Runs before the shutdown above, so the cause also reaches the
+	// telemetry endpoint.
+	defer func() {
+		if err != nil {
+			log.Error("qits-artifacts-goservice stopped", "error", err)
+		}
+	}()
 
 	pool, err := db.OpenFromEnv(ctx)
 	if err != nil {
@@ -139,7 +149,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 		Causation:     func(ctx context.Context) string { return httpx.From(ctx).CausationID },
 		WithCausation: httpx.WithCausation,
 		OnBehalfOf:    func(ctx context.Context) string { return httpx.From(ctx).OnBehalfOf },
-		Logger:        telemetry.Logger("eventstream"),
+		Logger:        newLogger("eventstream", exporting, os.Stderr),
 		Publisher:     Publisher,
 		Listeners:     listeners,
 	})

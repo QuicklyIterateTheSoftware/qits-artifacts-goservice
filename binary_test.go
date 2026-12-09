@@ -42,14 +42,13 @@ func TestTheBinary(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		set  []string
-		// says is what the output must name. Empty: the refusal comes after
-		// the log moved to the telemetry endpoint, so only the exit code tells.
+		// says is what the output must name.
 		says string
 	}{
 		{"neither the origin nor the environment name", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=", "QITS_ENVIRONMENT="}, "QITS_ARTIFACTS_JAVA_ORIGIN"},
 		{"no origin at all", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=registry.example.com"}, "QITS_ARTIFACTS_JAVA_ORIGIN"},
-		{"plain http to a public host", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=http://registry.example.com"}, ""},
-		{"https to a host outside the platform", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=https://qits." + testkit.Domain + ".evil.com"}, ""},
+		{"plain http to a public host", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=http://registry.example.com"}, "this service's bearer goes only to"},
+		{"https to a host outside the platform", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=https://qits." + testkit.Domain + ".evil.com"}, "this service's bearer goes only to"},
 	} {
 		refused := exec.Command(bin)
 		refused.Env = append(os.Environ(), c.set...)
@@ -72,7 +71,7 @@ func TestTheBinary(t *testing.T) {
 		}
 	}
 
-	// A free port: the log goes to the telemetry endpoint only, so the
+	// A free port: info lines go to the telemetry endpoint only, so the
 	// binary cannot tell this test where it listens.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -49,6 +49,7 @@ var Blocks = []Block{
 	{"releaseorigin", 1100, 1199, "schema_migrations_releaseorigin"},
 	{"gc", 1200, 1299, "schema_migrations_gc"},
 	{"purge", 1300, 1399, "schema_migrations_purge"},
+	{"backfill", 1400, 1499, "schema_migrations_backfill"},
 }
 
 var versioned = regexp.MustCompile(`^V([0-9]{4})__`)

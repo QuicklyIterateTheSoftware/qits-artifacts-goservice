@@ -7,10 +7,8 @@ The platform's artifact registry, in Go. It replaces the Java `qits-artifacts-se
 - The wire surface is the Java service's: Maven, npm, Go modules, OCI images, docs, SBOMs, daemon
   binaries, CI blobs, the explorer API. `docs/openapi.yml` is the Java API document.
 
-**State:** this is the shared base. The gate, the publish guard, the volume layer, the copy from
-the Java service, the repositories API and the seeder work. Every other family is a stub that
-registers its routes with the right roles and answers `501`. `AGENTS.md` is the map for the people
-who build the families.
+**State:** every family is built: the wire surfaces, the explorer, the GC, the purge, and the
+migration tools (backfill and pin check). `AGENTS.md` is the map of the code.
 
 ## The volume
 
@@ -31,9 +29,49 @@ Postgres decides which writer wins a path.
 
 ## Copy from the Java service
 
-With `QITS_ARTIFACTS_JAVA_ORIGIN` set, a read that misses locally is fetched from the Java service
-with the caller's credential, streamed to the client, and stored here. A presence check asks the
-Java service too. A publish never goes there. With the setting empty, this service runs alone.
+While the upstream is on, a read that misses locally is fetched from the Java service, streamed
+to the client, and stored here. A presence check asks the Java service too. A publish, the GC and
+the purge never go there.
+
+- Every request carries this service's own `qits:system` bearer, never the caller's. A read under
+  `/artifacts/api/` is sent only for a caller with `qits:admin`, `qits:agent`, `qits:system` or
+  `qits:ci-run`, as the Java service would demand.
+- The upstream is on by default, at the Java service's wire alias
+  `http://<QITS_ENVIRONMENT>-qits-artifacts:8080`. Plain http is allowed only for such an alias
+  (a host with no dot) and for loopback; any other origin must be https on `qits.<domain>`.
+- While it is on, nothing is deleted here: the GC sweep answers "aborted" and the purge answers
+  `503`. A deleted copy would come back from the Java service with the next read.
+
+## Ending the migration
+
+The Java service is switched off only after a check that everything the platform still needs is
+here. "Needs" is what the GC would keep: every pinned artifact with its dependencies, the newest
+two releases of each group, npm dist-tags, `latest` and the newest image tag, SBOMs of what is
+kept, and every CI blob. The backfill copies all of it, not only the pins: after the switch
+nothing can be fetched from the Java service any more.
+
+Both APIs need `qits:admin` or `qits:system`. A POST body may carry the pins as the GC takes them
+(`{"pins":{...}}`); without it the service reads the five pin sources itself.
+
+1. Start the backfill: `POST /artifacts/api/migration/backfill`. It answers `202` at once; the
+   work runs in the service, one process at a time, and survives a restart or a deploy (the next
+   process continues it). It refuses with `409` while the upstream is off.
+2. Watch it: `GET /artifacts/api/migration/backfill`. `run.state` is `running`, `stopped` or
+   `done`. `copied`, `present`, `pending` and `failed` count items and bytes; `types` splits them
+   per type. `failedItems` names each failure with its reason; `run.note` says what stopped the
+   run (pins that did not answer, a list of the Java service that could not be read, failed items).
+   After fixing the cause, POST again: a stopped run continues and its failed items are tried again.
+3. Check: `GET` or `POST /artifacts/api/migration/check`. It reads this store alone: the rows, the
+   files on the volume, their size, and the digest of every file up to 4 MiB. `missing` lists each
+   item that does not resolve, with the reason (`only in the old store`, `not on the volume`, ...).
+   `unmatchedPins` lists pins that name nothing in either store; they do not fail the check, but
+   read them (a typo in a pin shows there).
+4. **Switch the upstream off (`QITS_ARTIFACTS_JAVA_ORIGIN=off`) only when the check says
+   `"passed": true` and lists nothing under `missing`.** Run the check once more after the switch.
+
+What the backfill cannot see: the Java service has no list of Go modules and no list of SBOM
+packages. Go modules are found by name from this store, the Go pins and the `go.mod` files here;
+SBOMs from the names of every artifact. A Go module that nothing here names is not copied.
 
 ## Settings
 
@@ -48,7 +86,8 @@ authentication.
 | `QITS_DOMAIN` | required | The platform domain. |
 | `QITS_RESOURCE_IDP_URL` | from the domain | The idp. |
 | `QITS_ARTIFACTS_DATA_DIR` | `/data` | The volume. |
-| `QITS_ARTIFACTS_JAVA_ORIGIN` | empty | `scheme://host[:port]` of the Java service. Empty: off. |
+| `QITS_ARTIFACTS_JAVA_ORIGIN` | the alias | The Java service: an origin, or `off`. Not set: `http://<QITS_ENVIRONMENT>-qits-artifacts:8080`. |
+| `QITS_ENVIRONMENT` | none | The environment name the deployer sets. Without it and without `QITS_ARTIFACTS_JAVA_ORIGIN` the start fails. |
 | `QITS_HTTP_ADDR`, `QITS_HTTPS_ADDR` | `:8080`, `:443` | Listen addresses. |
 | `QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE` | none | The deployer's certificate. Without it: 8080 only. |
 | `QITS_SERVED_HOSTS` | none | Names served on TLS. Another name gets `421`. |

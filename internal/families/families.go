@@ -4,6 +4,7 @@ package families
 
 import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/backfill"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/daemons"
@@ -37,5 +38,6 @@ func All() []app.Family {
 		releaseorigin.Family(),
 		gc.Family(),
 		purge.Family(),
+		backfill.Family(),
 	}
 }

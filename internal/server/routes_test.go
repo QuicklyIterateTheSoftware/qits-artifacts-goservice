@@ -82,8 +82,9 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 			}
 		}
 	}
-	if operations != 50 {
-		t.Errorf("the document has %d operations; the Java service's has 50", operations)
+	// The Java service's 50, and the four migration APIs (internal/backfill).
+	if operations != 54 {
+		t.Errorf("the document has %d operations; want the Java service's 50 and the 4 of the migration", operations)
 	}
 	sort.Strings(rec.patterns)
 	for _, pattern := range rec.patterns {

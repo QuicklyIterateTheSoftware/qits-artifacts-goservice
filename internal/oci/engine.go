@@ -36,6 +36,16 @@ const Root = "oci"
 // storeRoot is where distribution keeps everything, below Root.
 const storeRoot = "/docker/registry/v2"
 
+// BlobFile is the volume path of a blob's bytes, for a reader that checks
+// the store (the pin check of internal/backfill). hex is the sha256 without
+// "sha256:". Only this package writes there.
+func BlobFile(hex string) (string, error) {
+	if len(hex) < 2 || strings.Contains(hex, "/") {
+		return "", blobfs.ErrBadPath
+	}
+	return blobfs.JoinPath(Root, strings.TrimPrefix(storeRoot, "/"), "blobs", "sha256", hex[:2], hex, "data")
+}
+
 // secretFile holds the key that signs the upload state in a Location URL.
 // Both processes of a deploy and every later process must use the same key,
 // or a chunked upload could not go on in another process.

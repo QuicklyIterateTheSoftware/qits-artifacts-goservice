@@ -880,6 +880,110 @@ paths:
       security:
       - SecurityScheme:
         - qits:system
+  /artifacts/api/migration/backfill:
+    get:
+      operationId: getBackfill
+      description: "The progress of the last backfill run, by data: items and bytes copied, still only in the old store, and failed with reasons. Temporary: only while the old Java service is migrated."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackfillReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Backfill progress
+      tags:
+      - Migration
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+    post:
+      operationId: startBackfill
+      description: "Starts a backfill run, or continues the running or stopped one. The run copies from the old Java service everything the GC would keep. It runs in the service; the answer comes at once. The body may carry the pins as the GC takes them."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "202":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackfillReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+        "409":
+          description: The upstream is off
+      summary: Start backfill
+      tags:
+      - Migration
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+  /artifacts/api/migration/check:
+    get:
+      operationId: checkMigration
+      description: "Checks that everything the GC would keep resolves in this store alone: rows here, files on the volume, digests of small files. Switch the upstream off only when it passes. Reads the five pin sources."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationCheckReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Pin check
+      tags:
+      - Migration
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
+    post:
+      operationId: checkMigrationWithPins
+      description: "The pin check with the pins in the body, as the GC takes them."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MigrationCheckReport"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Pin check with pins
+      tags:
+      - Migration
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
   /artifacts/api/release-origins:
     get:
       operationId: listReleaseOrigins
@@ -1711,6 +1815,93 @@ components:
           type: object
           additionalProperties:
             type: string
+    BackfillFigure:
+      type: object
+      properties:
+        items:
+          type: integer
+          format: int64
+        bytes:
+          type: integer
+          format: int64
+    BackfillItem:
+      type: object
+      properties:
+        type:
+          type: string
+        repository:
+          type: string
+        identity:
+          type: string
+        rule:
+          type: string
+        error:
+          type: string
+        attempts:
+          type: integer
+    BackfillReport:
+      type: object
+      properties:
+        run:
+          $ref: "#/components/schemas/BackfillRun"
+        upstream:
+          type: string
+          enum: ["on", "off"]
+        copied:
+          $ref: "#/components/schemas/BackfillFigure"
+        present:
+          $ref: "#/components/schemas/BackfillFigure"
+        pending:
+          $ref: "#/components/schemas/BackfillFigure"
+        failed:
+          $ref: "#/components/schemas/BackfillFigure"
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackfillTypeFigures"
+        failedItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackfillItem"
+        pendingItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackfillItem"
+    BackfillRun:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [running, stopped, done]
+        pinsSupplied:
+          type: boolean
+        startedAt:
+          $ref: "#/components/schemas/Instant"
+        updatedAt:
+          $ref: "#/components/schemas/Instant"
+        finishedAt:
+          $ref: "#/components/schemas/Instant"
+        passes:
+          type: integer
+        note:
+          type: string
+    BackfillTypeFigures:
+      type: object
+      properties:
+        type:
+          type: string
+        copied:
+          $ref: "#/components/schemas/BackfillFigure"
+        present:
+          $ref: "#/components/schemas/BackfillFigure"
+        pending:
+          $ref: "#/components/schemas/BackfillFigure"
+        failed:
+          $ref: "#/components/schemas/BackfillFigure"
     DaemonSummary:
       type: object
       properties:
@@ -2263,6 +2454,61 @@ components:
           format: int64
         publishedAt:
           $ref: "#/components/schemas/Instant"
+    MigrationCheckMissing:
+      type: object
+      properties:
+        type:
+          type: string
+        repository:
+          type: string
+        identity:
+          type: string
+        rule:
+          type: string
+        reason:
+          type: string
+    MigrationCheckReport:
+      type: object
+      properties:
+        checkedAt:
+          $ref: "#/components/schemas/Instant"
+        upstream:
+          type: string
+          enum: ["on", "off"]
+        passed:
+          type: boolean
+        pinFailures:
+          type: array
+          items:
+            type: string
+        required:
+          type: integer
+        resolved:
+          type: integer
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/MigrationCheckMissing"
+        unmatchedPins:
+          type: array
+          items:
+            type: string
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/MigrationCheckType"
+    MigrationCheckType:
+      type: object
+      properties:
+        type:
+          type: string
+        required:
+          type: integer
+        missing:
+          type: integer
+        error:
+          type: string
+          nullable: true
     PackageSummary:
       type: object
       properties:

@@ -3,6 +3,60 @@
   "application": "qits-artifacts-goservice",
   "entities": [
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.BackfillItem",
+      "table": "backfill_item",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getBackfill",
+          "method": "GET",
+          "path": "/artifacts/api/migration/backfill",
+          "dto": "BackfillReport",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "startBackfill",
+          "method": "POST",
+          "path": "/artifacts/api/migration/backfill",
+          "dto": "BackfillReport",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.BackfillRun",
+      "table": "backfill_run",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "getBackfill",
+          "method": "GET",
+          "path": "/artifacts/api/migration/backfill",
+          "dto": "BackfillReport",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "startBackfill",
+          "method": "POST",
+          "path": "/artifacts/api/migration/backfill",
+          "dto": "BackfillReport",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.BlobsRecord",
       "table": "blobs_record",
       "marking": "domain",

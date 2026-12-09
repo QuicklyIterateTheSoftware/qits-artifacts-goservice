@@ -35,10 +35,11 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/daemons` | `/artifacts/daemons/` | built |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
-| `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | stub, in work |
+| `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | built |
 | `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | built |
-| `internal/gc` | `/artifacts/api/gc/...` | stub, in work |
-| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | stub, in work |
+| `internal/gc` | `/artifacts/api/gc/...` | built; deletes nothing while the upstream is on (`migration.go`) |
+| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | built; `503` while the upstream is on |
+| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check` | built; the end of the migration, goes with `internal/upstream` |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
 A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below
@@ -133,7 +134,8 @@ Use this instead of `blobfs` alone whenever the file has a `stored_file` row (ev
 
 ### The Java service on a miss (`internal/upstream`)
 
-    func upstream.CallerOf(r *http.Request) Caller
+    func upstream.CallerOf(r *http.Request) Caller   // the checked caller's roles, for the role rule
+    func upstream.Service() Caller                    // the service's own work (backfill, Copy outside a request)
     func (c *Client) Exists(ctx, who Caller, path string) (bool, http.Header, error)   // presence checks
     func (c *Client) Fetch(ctx, who, path, o blobfs.WriteOptions) (*Fetched, error)    // stage, then you serve
     func (c *Client) Relay(w, r, path, o, extra []string, commit func(*Fetched) error) error   // stream + stage
@@ -145,6 +147,12 @@ it matters). All methods work on a nil client and then report "off": `Exists` sa
 and `Relay` return `ErrOff`. After `Relay` returns `ErrServed` the client has its bytes: write
 nothing. A failed or partial read leaves nothing on the volume. Two identical misses at once are
 safe: both stream, `files.Publish` keeps the first.
+
+Every request carries the service's OWN `qits:system` bearer (`Options.Tokens`), never the
+caller's. So the client applies the Java role rule itself: a read under `/artifacts/api/` is sent
+only for a caller with a read role (or `Service()`), else `*StatusError{403}` without sending. GC
+and purge paths are never sent (`ErrNeverForwarded`). No token source: nothing is sent
+(`ErrNoCredential`).
 
 Rules: a read that misses locally asks upstream. A presence check (HEAD, publish-if-changed, an
 immutability rule) asks `Exists` on a local miss, and treats an error as "cannot tell" (fail
@@ -174,7 +182,7 @@ All return `(copied bool, bytes int64, err error)` and are idempotent:
 - `bytes` counts the artifact bytes fetched in this call, not the JSON around them.
 - `copied` may be true beside an error when a part was stored before the failure (an image's
   blobs, a pom whose content hash could not be read). Call again.
-- `who` must be a caller the Java service lets read, for example the service's own bearer.
+- `who` is `upstream.Service()` outside a request, or `upstream.CallerOf(r)` inside one.
 
 ### HTTP helpers (`internal/httpkit`)
 
@@ -294,6 +302,7 @@ history table, so the order in which families add files does not matter.
 | releaseorigin | V1100-V1199 | `schema_migrations_releaseorigin` | `queries/releaseorigin.sql` |
 | gc | V1200-V1299 | `schema_migrations_gc` | `queries/gc.sql` |
 | purge | V1300-V1399 | `schema_migrations_purge` | `queries/purge.sql` |
+| backfill | V1400-V1499 | `schema_migrations_backfill` | `queries/backfill.sql` |
 
 - Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
 - Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a

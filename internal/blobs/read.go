@@ -80,7 +80,10 @@ func (h *handlers) copyFromJava(w http.ResponseWriter, r *http.Request, repo sto
 	// and not served to its end.
 	opts := blobfs.WriteOptions{MaxBytes: p.maxBytes, SHA256: id}
 	err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), opts, nil, func(got *upstream.Fetched) error {
-		return keepJavaBlob(r.Context(), d, repo.Name, path, got)
+		// The client has its bytes; keep the copy even if it hangs up now.
+		ctx, cancel := upstream.Keeping(r)
+		defer cancel()
+		return keepJavaBlob(ctx, d, repo.Name, path, got)
 	})
 	switch {
 	case err == nil, errors.Is(err, upstream.ErrServed):

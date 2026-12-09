@@ -180,7 +180,10 @@ func (h *handler) relay(w http.ResponseWriter, r *http.Request, name, version st
 	d := h.d
 	err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: d.Config.Limits.Daemon}, nil,
 		func(got *upstream.Fetched) error {
-			_, err := keep(r.Context(), d, upstream.CallerOf(r), name, version, got)
+			// The client has its bytes; keep the copy even if it hangs up now.
+			ctx, cancel := upstream.Keeping(r)
+			defer cancel()
+			_, err := keep(ctx, d, upstream.CallerOf(r), name, version, got)
 			return err
 		})
 	switch {

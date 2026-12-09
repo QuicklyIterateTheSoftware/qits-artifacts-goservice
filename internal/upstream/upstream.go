@@ -631,6 +631,16 @@ func MarkLocalOnly(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 }
 
+// KeepTimeout bounds the store of a copy after its client has its bytes.
+const KeepTimeout = 2 * time.Minute
+
+// Keeping is the context to store a relayed copy in (the commit of Relay):
+// it outlives the client, who may hang up once it has its bytes, and ends
+// after KeepTimeout.
+func Keeping(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), KeepTimeout)
+}
+
 // Resume ends a pause at once: the next listing call is sent.
 func (c *Client) Resume() {
 	if c != nil {

@@ -53,7 +53,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -144,17 +143,11 @@ func VolumePath(repository, relPath string) (string, error) {
 	return repositories.Path(repositories.MavenPackages, repository, strings.Split(relPath, "/")...)
 }
 
-// causeLimit is how much of an unexpected failure a client is told.
-const causeLimit = 400
-
-// fail logs err and answers the Java service's 500: the fixed prefix and
-// the cause on one line, clipped. A Maven client prints this line into the
-// failing build's output.
+// fail logs err and answers 500 with the Java service's prefix and a
+// fixed sentence. A Maven client prints this line into the failing
+// build's output; the cause (a database error, a volume path) stays in
+// the log.
 func (h *handler) fail(w http.ResponseWriter, what string, err error) {
 	h.d.Log.Error("maven: "+what+" failed", "error", err)
-	line := []rune(strings.Join(strings.FieldsFunc(err.Error(), unicode.IsSpace), " "))
-	if len(line) > causeLimit {
-		line = append(line[:causeLimit], '…')
-	}
-	httpkit.Text(w, http.StatusInternalServerError, "internal maven repository error: "+string(line))
+	httpkit.Text(w, http.StatusInternalServerError, "internal maven repository error: the "+what+" failed; the cause is in the service log")
 }

@@ -406,7 +406,7 @@ func TestUpstream(t *testing.T) {
 	}
 
 	// Import the Java records, for the day the Java service goes away.
-	who := upstream.Caller{Authorization: "Bearer " + agent}
+	who := upstream.Service()
 	if n, err := ImportRecords(context.Background(), env.Deps, who, "ci-baselines"); err != nil || n != 2 {
 		t.Fatalf("ImportRecords: %d %v", n, err)
 	}
@@ -442,7 +442,7 @@ func TestImportedRecordsWithoutUpstream(t *testing.T) {
 	java := &javaStore{records: []recordJSON{{ID: strings.Repeat("a", 64), Repository: "ci-baselines", MediaType: "image/png", Size: 5,
 		CreatedAt: "2026-11-01T10:00:00Z", Metadata: map[string]string{"qits.path": "old.png"}}}}
 	env := start(t, java, nil)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.Agent(t)}
+	who := upstream.Service()
 	if n, err := ImportRecords(context.Background(), env.Deps, who, "ci-baselines"); err != nil || n != 1 {
 		t.Fatalf("ImportRecords: %d %v", n, err)
 	}

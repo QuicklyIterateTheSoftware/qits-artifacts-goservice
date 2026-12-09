@@ -155,8 +155,9 @@ func TestCopyOnRead(t *testing.T) {
 	if res.StatusCode != 200 || body != want {
 		t.Fatalf("the version document of a Java-only version: %d %s", res.StatusCode, body)
 	}
-	if old.lastCredential() != "Bearer "+agent {
-		t.Errorf("the Java service did not get the caller's credential: %q", old.lastCredential())
+	// The service's own bearer goes there, never the caller's.
+	if got := old.lastCredential(); got != "Bearer "+env.Idp.Own(t) || got == "Bearer "+agent {
+		t.Errorf("the Java service did not get the service's own bearer: %q", got)
 	}
 	v := mustVersions(t, env)["@qits/ui@1.0"]
 	if v.Source != files.SourceUpstream || !v.PublishedAt.Equal(javaTime) || v.StoredFiles != 0 || v.FileCount != 3 || v.Meta["git.branch.name"] != "main" {
@@ -252,7 +253,7 @@ func TestCopyOnRead(t *testing.T) {
 	}
 
 	// CopyVersion brings the rest of a version, for the day the Java service stops.
-	copied, err := docs.CopyVersion(context.Background(), env.Deps, upstream.Caller{Authorization: "Bearer " + agent}, "docs", "@qits/ui", "1.0")
+	copied, err := docs.CopyVersion(context.Background(), env.Deps, upstream.Service(), "docs", "@qits/ui", "1.0")
 	if err != nil || copied != 2 {
 		t.Errorf("CopyVersion: %d %v", copied, err)
 	}
@@ -375,26 +376,21 @@ func TestTwoReadersCopyOneFile(t *testing.T) {
 }
 
 // A browser session has no bearer: the Java service is asked with the
-// service's own token.
+// service's own bearer, as for every caller.
 func TestASessionReadsThroughToTheJavaService(t *testing.T) {
 	old := newJava(t)
 	old.publish(t, "site", "1.0", map[string]string{"logo.png": "png bytes"}, nil, javaTime)
 	env := start(t, old, nil)
-	env.Deps.Tokens = ownToken("the-service-token")
 	req, _ := http.NewRequest("GET", env.URL+"/artifacts/docs/docs/site/-/1.0/logo.png", nil)
 	req.AddCookie(&http.Cookie{Name: "qits-session", Value: testkit.LiveSession})
 	res, body := env.Do(t, req)
 	if res.StatusCode != 200 || body != "png bytes" || res.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("a session read of a file in the Java store: %d %q", res.StatusCode, body)
 	}
-	if got := old.lastCredential(); got != "Bearer the-service-token" {
+	if got := old.lastCredential(); got != "Bearer "+env.Idp.Own(t) {
 		t.Errorf("the Java service got the credential %q", got)
 	}
 	eventually(t, "the copy", func() bool { return storedFiles(t, env, "site", "1.0") == 1 })
 }
-
-type ownToken string
-
-func (o ownToken) Token(context.Context) (string, error) { return string(o), nil }
 
 var _ = fmt.Sprint

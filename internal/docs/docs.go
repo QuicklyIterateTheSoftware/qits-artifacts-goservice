@@ -191,18 +191,9 @@ func (h *handler) upstreamFailure(w http.ResponseWriter, what string, err error)
 	httpkit.Text(w, http.StatusBadGateway, "the Java artifact service could not answer this request")
 }
 
-// caller is whose credential goes to the Java service. A browser session
-// (a file read with the qits-session cookie) has no bearer; the gate has
-// checked it, and the service asks with its own token.
-func (h *handler) caller(r *http.Request) upstream.Caller {
-	who := upstream.CallerOf(r)
-	if who.Authorization == "" && h.d.Tokens != nil {
-		if token, err := h.d.Tokens.Token(r.Context()); err == nil {
-			who.Authorization = "Bearer " + token
-		}
-	}
-	return who
-}
+// caller is who asks the Java service. The request itself always carries
+// the service's own bearer (internal/upstream), also for a browser session.
+func (h *handler) caller(r *http.Request) upstream.Caller { return upstream.CallerOf(r) }
 
 // writeJSON answers as the Java wire routes do: compact, no escaping of
 // < > &, "application/json; charset=utf-8" and an explicit length.

@@ -20,8 +20,8 @@ import (
 )
 
 // Copy on read: while the Java service is the upstream, a manifest or a
-// blob that is not in the store is fetched from it with the caller's own
-// credential, served, and stored through distribution's storage API, so the
+// blob that is not in the store is fetched from it with this service's own
+// bearer, served, and stored through distribution's storage API, so the
 // next read is local. Every call to the upstream of this family is in this
 // file and in listTags (http.go).
 //

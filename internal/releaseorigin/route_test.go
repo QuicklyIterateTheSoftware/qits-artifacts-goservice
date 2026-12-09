@@ -215,12 +215,12 @@ func TestMissWithVersionAsksJavaOnce(t *testing.T) {
 	if java.calls.Load() != 1 {
 		t.Fatalf("the Java service was asked %d times, want 1", java.calls.Load())
 	}
-	// The Java service got the normalised question and the caller's credential.
+	// The Java service got the normalised question and the service's own bearer.
 	asked := java.asked[0]
 	if asked.Get("packageType") != "docker" || asked.Get("packageName") != "qits/app" || asked.Get("version") != "2" {
 		t.Errorf("the Java service was asked %v", asked)
 	}
-	if len(java.auth[0]) < 20 || java.auth[0][:7] != "Bearer " {
+	if java.auth[0] != "Bearer "+env.Idp.Own(t) {
 		t.Errorf("Authorization upstream = %q", java.auth[0])
 	}
 	// The row is local now: the second read does not ask.

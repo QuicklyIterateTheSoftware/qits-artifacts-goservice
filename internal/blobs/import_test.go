@@ -62,7 +62,7 @@ func TestImport(t *testing.T) {
 	java.records[1].AccessedAt = &accessed
 	env := start(t, java, nil)
 	ctx := context.Background()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 
 	copied, n, err := Import(ctx, env.Deps, who, "ci-baselines", twiceID)
 	if err != nil || !copied || n != int64(len(twice)) {
@@ -165,7 +165,7 @@ func TestImportBrokenBody(t *testing.T) {
 		},
 	}
 	env := start(t, java, nil)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	// Other bytes than the id names, and a body that ends early.
 	for name, id := range map[string]string{"other bytes": lyingID, "a short body": shortID} {
 		copied, _, err := Import(context.Background(), env.Deps, who, "ci-baselines", id)

@@ -43,7 +43,7 @@ type javaList struct {
 // list (a list cannot tell which rows it lacks). With the upstream off it
 // does nothing.
 //
-// The Java service gets the same question with the caller's own credential.
+// The Java service gets the same question with this service's own bearer.
 // A stored row keeps Java's recordedAt; see the query ReleaseOriginCopy.
 //
 // It returns nothing on purpose. This is a read for display: when the Java

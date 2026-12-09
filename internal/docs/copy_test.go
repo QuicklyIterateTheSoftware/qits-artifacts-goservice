@@ -20,7 +20,7 @@ func TestCopy(t *testing.T) {
 	now := time.Date(2026, 7, 1, 8, 0, 0, 0, time.UTC)
 	env.Deps.Now = func() time.Time { return now }
 	ctx := context.Background()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	const index = "/artifacts/docs/docs/site/-/1.0/index.html"
 
 	// The Java service does not have it.

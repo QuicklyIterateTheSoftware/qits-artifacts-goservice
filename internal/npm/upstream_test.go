@@ -171,8 +171,9 @@ func TestUpstreamUnionAndCopyOnRead(t *testing.T) {
 	if res.StatusCode != 200 || body != javaBody.Body.String() || res.Header.Get(upstream.Header) != "java" {
 		t.Errorf("a Java-only packument:\n got %s\nwant %s", body, javaBody.Body)
 	}
-	if java.lastCred != "Bearer "+c.any {
-		t.Errorf("the Java service did not get the caller's credential: %q", java.lastCred)
+	// The service's own bearer goes there, never the caller's.
+	if java.lastCred != "Bearer "+c.env.Idp.Own(t) || java.lastCred == "Bearer "+c.any {
+		t.Errorf("the Java service did not get the service's own bearer: %q", java.lastCred)
 	}
 	if _, body := c.get("/npm/-/package/java-only/dist-tags"); body != `{"latest":"0.1.0"}` {
 		t.Errorf("Java-only dist-tags: %s", body)

@@ -77,7 +77,7 @@ func (f *failAfter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestCopyImage(t *testing.T) {
 	env, g, j, javaHost := startWithJava(t)
 	host, agent := hostOf(env.URL), env.Idp.Agent(t)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	img := image(t, layer(t, 64<<10), layer(t, 4096))
 	mustPush(t, img, javaHost+"/qits/old:1")
 	dgst := digestOf(t, img).String()
@@ -88,9 +88,12 @@ func TestCopyImage(t *testing.T) {
 		t.Fatalf("copy: %v, %d bytes (want %d), %v", copied, n, sizeOf(t, img), err)
 	}
 	j.mu.Lock()
+	if len(j.auth) == 0 {
+		t.Error("the Java service was not asked")
+	}
 	for _, a := range j.auth {
-		if a != who.Authorization {
-			t.Errorf("the Java service was asked with %q, not with the given credential", a)
+		if a != "Bearer "+env.Idp.Own(t) {
+			t.Errorf("the Java service was asked with %q, not with the service's own bearer", a)
 		}
 	}
 	j.mu.Unlock()
@@ -149,7 +152,7 @@ func TestCopyImage(t *testing.T) {
 func TestCopyImageIndex(t *testing.T) {
 	env, g, j, javaHost := startWithJava(t)
 	host, agent := hostOf(env.URL), env.Idp.Agent(t)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	shared := layer(t, 2048)
 	amd, arm := image(t, shared, layer(t, 1024)), image(t, shared, layer(t, 1024))
 	idx := indexOf(t, amd, arm)
@@ -197,7 +200,7 @@ func TestCopyImageIndex(t *testing.T) {
 func TestCopyImageCompletesAHalfCopy(t *testing.T) {
 	env, g, j, javaHost := startWithJava(t)
 	host, agent := hostOf(env.URL), env.Idp.Agent(t)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	img := image(t, layer(t, 64<<10), layer(t, 4096))
 	mustPush(t, img, javaHost+"/qits/old:1")
 	raw, _ := img.RawManifest()
@@ -252,7 +255,7 @@ func TestCopyImageCompletesAHalfCopy(t *testing.T) {
 // The answers when there is nothing to copy from.
 func TestCopyImageErrors(t *testing.T) {
 	env, g, j, javaHost := startWithJava(t)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	mustPush(t, image(t, layer(t, 1024)), javaHost+"/qits/old:1")
 
 	// The Java service does not have it.
@@ -292,7 +295,7 @@ func TestCopyImageErrors(t *testing.T) {
 // next call, with a whole body, copies the image.
 func TestCopyImageWithABrokenLayer(t *testing.T) {
 	env, _, j, javaHost := startWithJava(t)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	img := image(t, layer(t, 64<<10))
 	mustPush(t, img, javaHost+"/qits/old:1")
 

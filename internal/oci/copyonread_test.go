@@ -89,7 +89,7 @@ func startWithJava(t testing.TB) (*testkit.Env, *Registry, *java, string) {
 }
 
 // An image only the Java service holds is pulled through this registry,
-// with the caller's own credential, and is local afterwards.
+// with the service's own bearer, and is local afterwards.
 func TestCopyOnRead(t *testing.T) {
 	env, g, j, javaHost := startWithJava(t)
 	host, agent := hostOf(env.URL), env.Idp.Agent(t)
@@ -106,8 +106,8 @@ func TestCopyOnRead(t *testing.T) {
 	}
 	j.mu.Lock()
 	for _, a := range j.auth {
-		if a != "Bearer "+agent {
-			t.Errorf("the Java service was asked with %q, not with the caller's credential", a)
+		if a != "Bearer "+env.Idp.Own(t) {
+			t.Errorf("the Java service was asked with %q, not with the service's own bearer", a)
 		}
 	}
 	j.mu.Unlock()

@@ -108,7 +108,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 	sweepTemp(volume, cfg.TempMaxAge, log)
 	go every(ctx, tempSweepInterval, func() { sweepTemp(volume, cfg.TempMaxAge, log) })
 
-	java, err := upstream.New(cfg.JavaOrigin, volume, log)
+	java, err := upstream.New(upstream.Options{Origin: cfg.JavaOrigin, Domain: cfg.Domain, Tokens: tokens, Store: volume, Log: log})
 	if err != nil {
 		return err
 	}

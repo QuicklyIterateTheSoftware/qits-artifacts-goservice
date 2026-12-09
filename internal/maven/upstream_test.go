@@ -168,8 +168,9 @@ func TestCopyOnRead(t *testing.T) {
 		res.Header.Get("Etag") != `"`+digest("sha256", body)+`"` {
 		t.Fatalf("the first read: %d %q %v", res.StatusCode, body, res.Header)
 	}
-	if !java.credentials["Bearer "+s.agent] {
-		t.Error("the Java service did not get the caller's credential")
+	// The service's own bearer goes there, never the caller's.
+	if !java.credentials["Bearer "+s.Idp.Own(t)] || java.credentials["Bearer "+s.agent] {
+		t.Error("the Java service did not get the service's own bearer, or got the caller's")
 	}
 	s.waitForRow(path)
 
@@ -314,8 +315,8 @@ func TestAJavaOnlyFileIsPresentForAPublish(t *testing.T) {
 	res, body = s.put("eu/wohlben/qits/held/1.1.0/held-1.1.0.jar", "new")
 	expect(t, "a new version", res, body, 201, "stored\n")
 	for credential := range java.credentials {
-		if credential != "Bearer "+s.ci && credential != "Bearer "+s.agent {
-			t.Errorf("a credential that is not the caller's went upstream: %.20s", credential)
+		if credential != "Bearer "+s.Idp.Own(t) {
+			t.Errorf("a credential that is not the service's own went upstream: %.20s", credential)
 		}
 	}
 	s.tempIsEmpty()

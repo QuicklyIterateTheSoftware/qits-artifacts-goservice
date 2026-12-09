@@ -15,7 +15,7 @@ func TestCopy(t *testing.T) {
 	old := &java{}
 	env := start(t, old, nil)
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	stored := func() int {
 		all, _ := List(ctx, env.Pool, Repository)
 		return len(all)

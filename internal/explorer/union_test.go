@@ -222,8 +222,8 @@ func TestUnion(t *testing.T) {
 	}
 
 	// Every read went there as a GET of the same path, without the query,
-	// with the caller's own credential. This read uses the token the check
-	// below names: get mints a new one for each call.
+	// with the service's own bearer. This read uses the caller's token the
+	// check below names: get mints a new one for each call.
 	env.Request(t, "GET", api+"qits/images/team/app/tags", agent, "")
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -235,8 +235,9 @@ func TestUnion(t *testing.T) {
 			t.Errorf("the Java service saw %q: want no query and a bearer", line)
 		}
 	}
-	if !contains(j.seen, api+"qits/images/team/app/tags? Bearer "+agent) {
-		t.Errorf("the caller's own bearer did not go to the Java service: %q", j.seen)
+	// The service's own bearer goes there, never the caller's.
+	if !contains(j.seen, api+"qits/images/team/app/tags? Bearer "+env.Idp.Own(t)) || contains(j.seen, api+"qits/images/team/app/tags? Bearer "+agent) {
+		t.Errorf("the service's own bearer did not go to the Java service, or the caller's did: %q", j.seen)
 	}
 }
 

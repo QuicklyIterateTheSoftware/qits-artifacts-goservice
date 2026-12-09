@@ -6,8 +6,8 @@ package explorer
 //
 // While the Java service is the upstream, a browse list must show what is
 // here together with what is still only there. Each route asks the Java
-// service for its own answer to the same path, with the caller's credential
-// (a GET; nothing is written there or here), and merges it with the local
+// service for its own answer to the same path, with this service's own
+// bearer (a GET; nothing is written there or here), and merges it with the local
 // rows. When the Java service cannot be asked the route answers 502 (or the
 // Java service's 401 or 403), never a part of the list.
 //

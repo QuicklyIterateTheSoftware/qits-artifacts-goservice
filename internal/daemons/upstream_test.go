@@ -18,7 +18,7 @@ func TestCopy(t *testing.T) {
 	old := &java{}
 	env := start(t, old, nil)
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	stored := func() bool {
 		ok, _ := Has(ctx, env.Pool, Repository, "old", "1.0")
 		return ok
@@ -149,7 +149,7 @@ func TestListingsWithUpstream(t *testing.T) {
 	})
 	env := start(t, old, nil)
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.Agent(t)}
+	who := upstream.Service()
 	// Here: "both" 3.0 (March) and 1.5 (mid January), and "here" 1.0.
 	for _, p := range []struct {
 		name, version string

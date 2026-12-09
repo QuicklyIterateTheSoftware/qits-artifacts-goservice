@@ -16,7 +16,7 @@ import (
 )
 
 func (s *service) caller() upstream.Caller {
-	return upstream.Caller{Authorization: "Bearer " + s.agent}
+	return upstream.Service()
 }
 
 // Copy brings one file over without a client read. A release pom brings
@@ -35,8 +35,8 @@ func TestCopy(t *testing.T) {
 	if !copied || size != int64(len("the pom")) || err != nil {
 		t.Fatalf("the first copy: %v %d %v", copied, size, err)
 	}
-	if !java.credentials["Bearer "+s.agent] {
-		t.Error("the Java service did not get the caller's credential")
+	if !java.credentials["Bearer "+s.Idp.Own(t)] || java.credentials["Bearer "+s.agent] {
+		t.Error("the Java service did not get the service's own bearer, or got the caller's")
 	}
 	if got, ok := s.onVolume(thePom); !ok || got != "the pom" {
 		t.Errorf("on the volume: %q %v", got, ok)

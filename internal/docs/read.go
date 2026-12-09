@@ -81,11 +81,6 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name,
 func (h *handler) copyFile(w http.ResponseWriter, r *http.Request, repository, name, version, path string, unstored func()) {
 	d := h.d
 	req := r
-	if who := h.caller(r); who.Authorization != r.Header.Get("Authorization") {
-		// A browser session: the Java service is asked with the service's own token.
-		req = r.Clone(r.Context())
-		req.Header.Set("Authorization", who.Authorization)
-	}
 	h.touch(r.Context(), repository, name, version)
 	// The copy must not stop when the client leaves after the last byte.
 	ctx := context.WithoutCancel(r.Context())

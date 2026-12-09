@@ -149,7 +149,7 @@ func Start(t testing.TB, opts Options) *Env {
 		t.Cleanup(srv.Close)
 		cfg.JavaOrigin = srv.URL
 		var err error
-		if java, err = upstream.New(srv.URL, volume, log); err != nil {
+		if java, err = upstream.New(upstream.Options{Origin: srv.URL, Domain: cfg.Domain, Tokens: ownBearer(idp.Own(t)), Store: volume, Log: log}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -198,6 +198,11 @@ func Start(t testing.TB, opts Options) *Env {
 		},
 	}
 }
+
+// ownBearer is a fixed token as the service's own bearer.
+type ownBearer string
+
+func (b ownBearer) Token(context.Context) (string, error) { return string(b), nil }
 
 // Request sends a request with a bearer (none when empty) and returns the
 // response with its body read. For other credentials or headers use Do.

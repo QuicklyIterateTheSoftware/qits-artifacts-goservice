@@ -152,8 +152,9 @@ func TestCopyOnRead(t *testing.T) {
 		res.Header.Get("ETag") != "" || res.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("the first read: %d %q %v", res.StatusCode, body, res.Header)
 	}
-	if java.bearer != "Bearer "+f.agent {
-		t.Errorf("the Java service did not get the caller's credential: %q", java.bearer)
+	// The service's own bearer goes there, never the caller's.
+	if java.bearer != "Bearer "+f.env.Idp.Own(t) || java.bearer == "Bearer "+f.agent {
+		t.Errorf("the Java service did not get the service's own bearer: %q", java.bearer)
 	}
 	asked := java.total()
 	// From now on everything is local: the Java service is not asked again.

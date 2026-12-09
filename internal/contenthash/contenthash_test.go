@@ -532,8 +532,9 @@ func TestUpstream(t *testing.T) {
 	old.set(javaBase+"/npm/@qits/old/-/newest", `{"ecosystem":"npm","name":"@qits/old","version":"1.0.0","contentHash":"`+hashC+`"}`)
 	res, body := get("/npm/@qits%2Fold/-/1.0.0")
 	wantJSON(t, "a version of the Java store", res, body, `{"ecosystem":"npm","name":"@qits/old","version":"1.0.0","contentHash":"`+hashC+`"}`)
-	if got := old.bearer.Load(); got != "Bearer "+agent {
-		t.Errorf("the Java service did not get the caller's credential: %v", got)
+	// The service's own bearer goes there, never the caller's.
+	if got := old.bearer.Load(); got != "Bearer "+env.Idp.Own(t) || got == "Bearer "+agent {
+		t.Errorf("the Java service did not get the service's own bearer: %v", got)
 	}
 	if v, found := local("npm", "@qits/old", "1.0.0"); !found || v != hashC {
 		t.Errorf("the Java hash was not copied: %q %v", v, found)
@@ -580,7 +581,7 @@ func TestUpstream(t *testing.T) {
 	// Record against a hash that lives only in the Java ledger: the conflict,
 	// and the Java value is the one that stays.
 	old.set(javaBase+"/npm/legacy/-/4.0.0", `{"ecosystem":"npm","name":"legacy","version":"4.0.0","contentHash":"`+hashC+`"}`)
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.CIRun(t)}
+	who := upstream.Service()
 	var conflict *contenthash.ConflictError
 	err := contenthash.Record(ctx, d, who, contenthash.Entry{Ecosystem: "npm", Name: "legacy", Version: "4.0.0", Value: hashD})
 	if !errors.As(err, &conflict) || conflict.Stored != hashC {

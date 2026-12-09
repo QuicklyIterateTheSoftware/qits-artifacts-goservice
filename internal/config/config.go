@@ -84,9 +84,13 @@ type Config struct {
 	Domain string
 	// DataDir is the volume (QITS_ARTIFACTS_DATA_DIR, default /data).
 	DataDir string
-	// JavaOrigin is the Java service to copy from on a local miss
-	// (QITS_ARTIFACTS_JAVA_ORIGIN, e.g. https://registry-java.qits.<domain>).
-	// Empty: no upstream; this service is the only artifacts service.
+	// JavaOrigin is the Java service to copy from on a local miss. Empty: no
+	// upstream; this service is the only artifacts service.
+	//
+	// QITS_ARTIFACTS_JAVA_ORIGIN sets it: an origin, or "off". Not set, it
+	// is the Java service's wire alias on the private overlay,
+	// http://<QITS_ENVIRONMENT>-qits-artifacts:8080: the migration is on
+	// until someone switches it off.
 	JavaOrigin string
 	// DBRetryDeadline is how long a statement waits for a database that is
 	// away (QITS_ARTIFACTS_DB_RETRY_DEADLINE, default 15s).
@@ -126,15 +130,17 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config: missing %s", strings.Join(missing, ", "))
 	}
 	c := Config{
-		Addr:       text("QITS_HTTP_ADDR", ":8080"),
-		TLSAddr:    text("QITS_HTTPS_ADDR", ":443"),
-		Domain:     strings.ToLower(strings.Trim(text("QITS_DOMAIN", ""), ".")),
-		DataDir:    text("QITS_ARTIFACTS_DATA_DIR", "/data"),
-		JavaOrigin: strings.TrimRight(text("QITS_ARTIFACTS_JAVA_ORIGIN", ""), "/"),
-		AccessLog:  text("QITS_ARTIFACTS_ACCESS_LOG_FILE", ""),
-		Limits:     DefaultLimits(),
+		Addr:      text("QITS_HTTP_ADDR", ":8080"),
+		TLSAddr:   text("QITS_HTTPS_ADDR", ":443"),
+		Domain:    strings.ToLower(strings.Trim(text("QITS_DOMAIN", ""), ".")),
+		DataDir:   text("QITS_ARTIFACTS_DATA_DIR", "/data"),
+		AccessLog: text("QITS_ARTIFACTS_ACCESS_LOG_FILE", ""),
+		Limits:    DefaultLimits(),
 	}
 	var err error
+	if c.JavaOrigin, err = JavaOrigin(text("QITS_ARTIFACTS_JAVA_ORIGIN", ""), text("QITS_ENVIRONMENT", "")); err != nil {
+		return Config{}, err
+	}
 	fail := func(name string, e error) {
 		if e != nil && err == nil {
 			err = fmt.Errorf("config: %s: %w", name, e)
@@ -181,10 +187,30 @@ func Load() (Config, error) {
 	if c.Limits.Body < 64*MiB {
 		return Config{}, fmt.Errorf("config: QITS_ARTIFACTS_MAX_BODY_SIZE must be at least 64M")
 	}
-	if c.JavaOrigin != "" && !strings.HasPrefix(c.JavaOrigin, "https://") && !strings.HasPrefix(c.JavaOrigin, "http://") {
-		return Config{}, fmt.Errorf("config: QITS_ARTIFACTS_JAVA_ORIGIN must be an http(s) origin")
-	}
 	return c, nil
+}
+
+// JavaOff is the value of QITS_ARTIFACTS_JAVA_ORIGIN that switches the copy
+// from the Java service off.
+const JavaOff = "off"
+
+// JavaOrigin resolves the Java origin from the setting and the environment
+// name. "off": none. Not set: the Java service's wire alias in this
+// environment. Not set and no environment name: an error, because the
+// service must not guess whether the migration is on.
+func JavaOrigin(setting, environment string) (string, error) {
+	setting = strings.TrimRight(strings.TrimSpace(setting), "/")
+	switch {
+	case strings.EqualFold(setting, JavaOff):
+		return "", nil
+	case setting == "" && environment == "":
+		return "", fmt.Errorf("config: set QITS_ARTIFACTS_JAVA_ORIGIN (an origin, or %q), or QITS_ENVIRONMENT for the default http://<environment>-qits-artifacts:8080", JavaOff)
+	case setting == "":
+		return "http://" + environment + "-qits-artifacts:8080", nil
+	case !strings.HasPrefix(setting, "https://") && !strings.HasPrefix(setting, "http://"):
+		return "", fmt.Errorf("config: QITS_ARTIFACTS_JAVA_ORIGIN must be an http(s) origin or %q", JavaOff)
+	}
+	return setting, nil
 }
 
 func text(name, def string) string {

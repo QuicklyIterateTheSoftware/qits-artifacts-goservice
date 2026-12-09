@@ -208,8 +208,9 @@ func TestExampleFamily(t *testing.T) {
 	if res.StatusCode != 200 || body != "from the java" || res.Header.Get(upstream.Header) != "java" {
 		t.Fatalf("copy on read: %d %q", res.StatusCode, body)
 	}
-	if got := old.credential.Load(); got != "Bearer "+agent {
-		t.Errorf("the Java service did not get the caller's credential: %v", got)
+	// The service's own bearer goes there, never the caller's.
+	if got := old.credential.Load(); got != "Bearer "+env.Idp.Own(t) || got == "Bearer "+agent {
+		t.Errorf("the Java service did not get the service's own bearer: %v", got)
 	}
 	// The second read is local. (The row is committed after the first
 	// answer's last byte: wait for it.)

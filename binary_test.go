@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 )
 
 // The built binary, as the image runs it: it refuses to start without its
@@ -32,6 +34,42 @@ func TestTheBinary(t *testing.T) {
 	if err == nil || bare.ProcessState.ExitCode() != 1 || !strings.Contains(string(out), "QITS_RESOURCE_DB_URL") ||
 		!strings.Contains(string(out), "QITS_RESOURCE_IDP_CLIENT_ID") || !strings.Contains(string(out), "QITS_DOMAIN") {
 		t.Fatalf("the binary without settings: %v\n%s", err, out)
+	}
+
+	// With every required setting, but nothing that says where the Java
+	// service is or that it is off: exit 1. The same for an origin that the
+	// service's own bearer must not go to.
+	for _, c := range []struct {
+		name string
+		set  []string
+		// says is what the output must name. Empty: the refusal comes after
+		// the log moved to the telemetry endpoint, so only the exit code tells.
+		says string
+	}{
+		{"neither the origin nor the environment name", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=", "QITS_ENVIRONMENT="}, "QITS_ARTIFACTS_JAVA_ORIGIN"},
+		{"no origin at all", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=registry.example.com"}, "QITS_ARTIFACTS_JAVA_ORIGIN"},
+		{"plain http to a public host", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=http://registry.example.com"}, ""},
+		{"https to a host outside the platform", []string{"QITS_ARTIFACTS_JAVA_ORIGIN=https://qits." + testkit.Domain + ".evil.com"}, ""},
+	} {
+		refused := exec.Command(bin)
+		refused.Env = append(os.Environ(), c.set...)
+		var out bytes.Buffer
+		refused.Stdout, refused.Stderr = &out, &out
+		if err := refused.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- refused.Wait() }()
+		select {
+		case err := <-done:
+			if err == nil || refused.ProcessState.ExitCode() != 1 || !strings.Contains(out.String(), c.says) {
+				t.Errorf("%s: %v\n%s", c.name, err, out.String())
+			}
+		case <-time.After(30 * time.Second):
+			_ = refused.Process.Kill()
+			<-done
+			t.Errorf("%s: the binary started", c.name)
+		}
 	}
 
 	// A free port: the log goes to the telemetry endpoint only, so the

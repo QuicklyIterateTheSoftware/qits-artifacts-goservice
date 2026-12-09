@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -68,6 +69,8 @@ type Idp struct {
 	// Grants, Introspections and Sessions count the calls to those APIs.
 	Grants, Introspections, Sessions atomic.Int32
 	srv                              *httptest.Server
+	ownOnce                          sync.Once
+	own                              string
 }
 
 // Close stops the fake idp before the test ends: idp out of reach.
@@ -178,6 +181,14 @@ func (i *Idp) CIRun(t testing.TB) string {
 // System is a platform service's bearer.
 func (i *Idp) System(t testing.TB) string {
 	return i.Mint(t, []string{RoleSystem}, map[string]any{"sub": "dev-qits-ci"})
+}
+
+// Own is the service's own bearer: what it sends to the Java service. The
+// token is the same for the whole test, so a fake Java service can compare.
+func (i *Idp) Own(t testing.TB) string {
+	t.Helper()
+	i.ownOnce.Do(func() { i.own = i.sign([]string{RoleSystem}, map[string]any{"sub": OwnClientID}) })
+	return i.own
 }
 
 // Admin is an administrator's bearer.

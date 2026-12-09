@@ -37,7 +37,7 @@ func TestCopyVersion(t *testing.T) {
 	java := newFakeJava()
 	f := start(t, testkit.Options{Java: java})
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + f.env.Idp.System(t)}
+	who := upstream.Service()
 	m := prefix + "/Backfill/lib"
 	old := oldVersion(m, "v0.20261128.112701")
 	old.hash = "v1:sha256:" + "0ddba11"
@@ -51,8 +51,8 @@ func TestCopyVersion(t *testing.T) {
 	if err != nil || !copied || n != want {
 		t.Fatalf("CopyVersion: %v %d %v, want true %d", copied, n, err, want)
 	}
-	if java.bearer != who.Authorization {
-		t.Errorf("the Java service got the credential %q", java.bearer)
+	if java.bearer != "Bearer "+f.env.Idp.Own(t) {
+		t.Errorf("the Java service got the credential %q, want the service's own bearer", java.bearer)
 	}
 	versions, err := ListVersions(ctx, f.env.Pool, "go")
 	if err != nil || len(versions) != 1 || len(versions[0].Files) != 2 || !versions[0].Published() {
@@ -137,7 +137,7 @@ func TestCopyVersionBrokenBody(t *testing.T) {
 	java := newFakeJava()
 	f := start(t, testkit.Options{Java: java})
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + f.env.Idp.System(t)}
+	who := upstream.Service()
 	m := prefix + "/broken"
 	old := oldVersion(m, "v1.0.0")
 	java.add(old)

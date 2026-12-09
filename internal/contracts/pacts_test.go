@@ -135,6 +135,12 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 	}
 }
 
+// ownToken is a fixed token as the service's own bearer: every request to
+// the Java service carries it.
+type ownToken string
+
+func (o ownToken) Token(context.Context) (string, error) { return string(o), nil }
+
 // upstreamClient is the call site of every request to the Java service, as
 // the call guard names it.
 const upstreamClient = "internal/upstream.Client.send"
@@ -159,9 +165,12 @@ func upstreamPact(t *testing.T) contracts.ConsumerPact {
 		if err != nil {
 			return nil, err
 		}
-		return upstream.New(base, volume, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		return upstream.New(upstream.Options{
+			Origin: base, Domain: "platform.test", Tokens: ownToken("the-service-token"),
+			Store: volume, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		})
 	}
-	who := upstream.Caller{Authorization: "Bearer a-caller"}
+	who := upstream.Service()
 	return java.Pact(t, decl.Repository, nil,
 		contracts.GoldenRow{
 			Trigger: contracts.OnOperation("headDaemon"), State: "a daemon with two versions", OperationID: "headDaemon",

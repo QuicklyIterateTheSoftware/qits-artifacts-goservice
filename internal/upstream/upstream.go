@@ -1,7 +1,24 @@
 // Package upstream reads from the Java artifact service that this Go
 // service replaces. It exists only for the migration (copy-on-read): when a
-// read misses locally, the family asks the Java service for the same path
-// with the caller's credential, serves the answer and stores it.
+// read misses locally, the family asks the Java service for the same path,
+// serves the answer and stores it.
+//
+// The credential rule (owner ruling: a call between services carries the
+// calling service's own bearer):
+//
+//   - Every request carries this service's own qits:system bearer. The
+//     caller's credential never goes upstream.
+//   - That bearer passes every role check of the Java service. So this
+//     package applies the Java rule itself, before it sends: a read under
+//     /artifacts/api/ needs a caller with qits:admin, qits:agent,
+//     qits:system or qits:ci-run (or the service's own work, Service()).
+//     Without one the answer is a 403 that never left this process.
+//   - The garbage collection and the purge are never asked upstream, also
+//     not as a read.
+//   - The bearer goes to the one configured origin only, and no redirect is
+//     followed. Plain http is allowed for a wire alias on the private
+//     overlay (a host name with no dot) and for loopback; any other origin
+//     must be https on a platform host (qits.<domain>).
 //
 // Writes never go upstream: the package sends only GET and HEAD, without a
 // body. To remove the migration, delete this package and its call sites.
@@ -23,6 +40,8 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
 )
 
 // Header marks an answer that came from the Java service:
@@ -58,6 +77,13 @@ var (
 	// stored; the next read of the path copies it again.
 	ErrServed = errors.New("upstream: the body was served but not stored")
 
+	// ErrNoCredential: the client has no bearer of its own, or the idp did
+	// not give one. Nothing was sent: no request goes upstream without it.
+	ErrNoCredential = errors.New("upstream: this service has no bearer of its own for the Java service")
+	// ErrNeverForwarded: the path is one this service never asks the Java
+	// service for (the garbage collection, the purge). Nothing was sent.
+	ErrNeverForwarded = errors.New("upstream: this path is never asked of the Java service")
+
 	errNoStore = errors.New("upstream: the client has no store to stage bodies in")
 )
 
@@ -91,12 +117,41 @@ type Client struct {
 	// long (default 1 minute). The same limit applies to each write to the
 	// client in Relay.
 	StallTimeout time.Duration
+	// Tokens gives this service's own bearer. Every request carries it.
+	// Without it nothing is sent (ErrNoCredential).
+	Tokens TokenSource
 }
 
-// New checks origin and returns a Client. The origin must be http or https
-// with a host, and must not have a path, a query, a fragment or user info.
-// An origin of "" returns (nil, nil): off.
-func New(origin string, store *blobfs.Store, log *slog.Logger) (*Client, error) {
+// TokenSource gives this service's own bearer (qits:system).
+type TokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
+// Options are what New needs.
+type Options struct {
+	// Origin is scheme://host[:port] of the Java service. "" is off.
+	Origin string
+	// Domain is the platform domain: an https origin must be a host of
+	// qits.<domain>.
+	Domain string
+	// Tokens gives this service's own bearer. Required with an origin.
+	Tokens TokenSource
+	// Store is where bodies are staged.
+	Store *blobfs.Store
+	Log   *slog.Logger
+}
+
+// New checks the origin and returns a Client. The origin must have a host
+// and no path, query, fragment or user info. An origin of "" returns
+// (nil, nil): off.
+//
+// Where the bearer may go: plain http only to a host name with no dot (a
+// wire alias on the private overlay, which no name outside resolves) or to
+// loopback; https only to a platform host (httpx.BearerAllowed). The bearer
+// is this service's qits:system credential, so any other origin is refused
+// here, at the start, and not at the first read.
+func New(o Options) (*Client, error) {
+	origin := o.Origin
 	if origin == "" {
 		return nil, nil
 	}
@@ -111,21 +166,78 @@ func New(origin string, store *blobfs.Store, log *slog.Logger) (*Client, error) 
 		return nil, fmt.Errorf("upstream: origin %q: no host", origin)
 	case u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil:
 		return nil, fmt.Errorf("upstream: origin %q: only scheme://host[:port] is allowed, with no trailing slash", origin)
+	case !bearerMayGoTo(u, o.Domain):
+		return nil, fmt.Errorf("upstream: origin %q: this service's bearer goes only to http://<alias with no dot>[:port], to loopback, or to https://<host>.qits.%s", origin, o.Domain)
+	case o.Tokens == nil:
+		return nil, fmt.Errorf("upstream: origin %q: no bearer of this service's own to send", origin)
 	}
-	return &Client{Origin: origin, Store: store, Log: log}, nil
+	return &Client{Origin: origin, Store: o.Store, Log: o.Log, Tokens: o.Tokens}, nil
+}
+
+// bearerMayGoTo is the rule of New.
+func bearerMayGoTo(u *url.URL, domain string) bool {
+	host := u.Hostname()
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	if u.Scheme == "http" {
+		return !strings.Contains(host, ".") || host == "localhost"
+	}
+	return domain != "" && httpx.BearerAllowed(u, domain, nil)
 }
 
 // Enabled reports whether a Java origin is configured. A nil Client is off.
 func (c *Client) Enabled() bool { return c != nil && c.Origin != "" }
 
-// Caller is whose credential goes upstream.
-type Caller struct{ Authorization string }
+// Caller is who asked for the read. Its credential never goes upstream; its
+// roles decide whether a role-guarded read may be asked at all.
+type Caller struct {
+	roles   []string
+	service bool
+}
 
-// CallerOf takes the credential of the request being served: its
-// Authorization header, which the service's gate has already turned into
-// "Bearer <JWT>".
+// Service is this service's own work (the backfill): no caller stands
+// behind the read.
+func Service() Caller { return Caller{service: true} }
+
+// CallerOf is the caller of the request being served, as the gate checked
+// it. A request with no checked claims (a browser session) has no roles.
 func CallerOf(r *http.Request) Caller {
-	return Caller{Authorization: r.Header.Get("Authorization")}
+	if claims := auth.ClaimsFrom(r.Context()); claims != nil {
+		return Caller{roles: claims.Groups}
+	}
+	return Caller{}
+}
+
+// apiPrefix is where the Java service checks a role on a read. Every other
+// read path needs only a valid credential.
+const apiPrefix = "/artifacts/api/"
+
+// readRoles are the roles the Java service admits to a read under apiPrefix.
+var readRoles = []string{"qits:admin", "qits:agent", auth.RoleSystem, "qits:ci-run"}
+
+// mayRead applies the Java service's role rule to path. This service sends
+// its own qits:system bearer, which would pass every check there.
+func (who Caller) mayRead(path string) bool {
+	if who.service || !strings.HasPrefix(path, apiPrefix) {
+		return true
+	}
+	for _, have := range who.roles {
+		for _, want := range readRoles {
+			if have == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// neverForwarded: the garbage collection and the purge of the Java service.
+// A sweep or a purge there would delete what this service still copies from.
+func neverForwarded(path string) bool {
+	path = logPath(path)
+	return strings.HasPrefix(path, apiPrefix+"gc/") || path == apiPrefix+"gc" ||
+		(strings.HasPrefix(path, apiPrefix+"applications/") && strings.HasSuffix(path, "/purge"))
 }
 
 // Exists asks the Java service whether path is there, with a HEAD. path is
@@ -170,8 +282,7 @@ type Fetched struct {
 
 // Fetch GETs path and stages the whole body before it returns: store first,
 // then serve from disk. Use it for small files, for checks that need the
-// bytes or the digest, and for a later backfill (a Caller with the
-// service's own bearer). The caller must Commit or Discard Fetched.Temp.
+// bytes or the digest, and for the backfill (Service()). The caller must Commit or Discard Fetched.Temp.
 //
 // o is passed to blobfs.Stage (MaxBytes, Hashes, SHA256, ...). When the
 // answer has a Content-Length, it must equal the bytes read, else the error
@@ -270,8 +381,8 @@ var relayHeaders = []string{
 }
 
 // Relay GETs path and streams the body to w while it stages it, so the
-// client gets the first bytes at once (a large image layer). The credential
-// and the Accept header come from r; no other header of r goes upstream, so
+// client gets the first bytes at once (a large image layer). The Accept
+// header comes from r; no other header of r goes upstream, so
 // a Range or a condition of the caller is ignored and the answer is the
 // whole file.
 //
@@ -431,15 +542,35 @@ func (c *Client) send(ctx context.Context, method string, who Caller, path strin
 	if !strings.HasPrefix(path, "/") {
 		return nil, fmt.Errorf("upstream: path %q does not start with \"/\"", path)
 	}
+	if neverForwarded(path) {
+		return nil, fmt.Errorf("%w: %s", ErrNeverForwarded, logPath(path))
+	}
+	if !who.mayRead(path) {
+		// What the Java service would have answered to the caller's own token.
+		return nil, &StatusError{Status: http.StatusForbidden, Header: http.Header{}}
+	}
+	if c.Tokens == nil {
+		return nil, ErrNoCredential
+	}
+	token, err := c.Tokens.Token(ctx)
+	if err != nil || token == "" {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("upstream: %w", ctx.Err())
+		}
+		return nil, fmt.Errorf("%w: %v", ErrNoCredential, err)
+	}
 	ctx2, cancel := context.WithCancel(ctx)
 	req, err := http.NewRequestWithContext(ctx2, method, c.Origin+path, nil)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("upstream: bad path %q: %w", logPath(path), err)
 	}
-	if who.Authorization != "" {
-		req.Header.Set("Authorization", who.Authorization)
+	// The bearer goes to the configured origin and nowhere else.
+	if origin, perr := url.Parse(c.Origin); perr != nil || req.URL.Scheme != origin.Scheme || req.URL.Host != origin.Host {
+		cancel()
+		return nil, fmt.Errorf("upstream: bad path %q: it leaves the Java origin", logPath(path))
 	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	// identity: the stored bytes must be the real bytes.
 	req.Header.Set("Accept-Encoding", "identity")
 	if len(accept) > 0 {
@@ -710,7 +841,7 @@ var defaultHTTP = sync.OnceValue(func() *http.Client {
 
 // httpClient is the client to send with. A client the caller set is copied
 // so that it too never follows a redirect: a redirect could carry the
-// credential to another host.
+// service's bearer to another host.
 func (c *Client) httpClient() *http.Client {
 	if c.HTTP == nil {
 		return defaultHTTP()

@@ -48,15 +48,15 @@ func TestCopyVersion(t *testing.T) {
 	java.tag(name, "main", "1.0.0")
 	env := start(t, java, nil)
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 	tarballGET := "GET " + Mount + "/npm/" + name + "/-/backfill-1.0.0.tgz"
 
 	copied, n, err := CopyVersion(ctx, env.Deps, who, "npm", name, "1.0.0")
 	if err != nil || !copied || n != int64(len(first.tarball)) {
 		t.Fatalf("CopyVersion: %v %d %v, want true %d", copied, n, err, len(first.tarball))
 	}
-	if java.lastCred != who.Authorization {
-		t.Errorf("the Java service got the credential %q", java.lastCred)
+	if java.lastCred != "Bearer "+env.Idp.Own(t) {
+		t.Errorf("the Java service got the credential %q, want the service's own bearer", java.lastCred)
 	}
 	versions, err := Versions(ctx, env.Pool, "npm", name)
 	if err != nil || len(versions) != 1 {
@@ -153,7 +153,7 @@ func TestCopyVersionBrokenBody(t *testing.T) {
 	java.publish(liar)
 	env := start(t, java, nil)
 	ctx := t.Context()
-	who := upstream.Caller{Authorization: "Bearer " + env.Idp.System(t)}
+	who := upstream.Service()
 
 	// The body ends before its declared length.
 	java.shortTarballs.Store(true)

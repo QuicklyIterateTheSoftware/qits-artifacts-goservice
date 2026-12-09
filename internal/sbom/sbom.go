@@ -417,7 +417,12 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, 
 			{"specVersion", row.SpecVersion}, {"digest", "sha256:" + row.Sha256},
 		}})
 	}
-	java, err := javaListing(ctx, d, upstream.CallerOf(r), wirePackagePath(packageType, name))
+	java, err := javaListing(upstream.Listing(ctx), d, upstream.CallerOf(r), wirePackagePath(packageType, name))
+	if err != nil && len(rows) > 0 && upstream.Outage(err) {
+		// The Java service failed: the versions held here alone.
+		d.Log.Warn("sbom: the Java service failed; the list names this store only", "type", packageType, "name", name, "error", err)
+		java, err = nil, nil
+	}
 	if err != nil {
 		h.upstreamFailure(w, err)
 		return

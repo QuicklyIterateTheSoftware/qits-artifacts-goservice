@@ -94,6 +94,8 @@ type StatusError struct {
 	Status int
 	Header http.Header
 	Body   []byte
+	// local: this process refused before sending (the caller lacks a role).
+	local bool
 }
 
 func (e *StatusError) Error() string {
@@ -120,6 +122,10 @@ type Client struct {
 	// Tokens gives this service's own bearer. Every request carries it.
 	// Without it nothing is sent (ErrNoCredential).
 	Tokens TokenSource
+
+	// skipUntil is when listing calls ask the Java service again, as Unix
+	// nanoseconds (see Listing).
+	skipUntil atomic.Int64
 }
 
 // TokenSource gives this service's own bearer (qits:system).
@@ -250,10 +256,11 @@ func neverForwarded(path string) bool {
 // is absent. Anything else is an error (*StatusError, ErrUnreachable or the
 // ctx error), so a caller can fail closed instead of treating an artifact
 // as absent.
-func (c *Client) Exists(ctx context.Context, who Caller, path string) (bool, http.Header, error) {
+func (c *Client) Exists(ctx context.Context, who Caller, path string) (_ bool, _ http.Header, err error) {
 	if !c.Enabled() {
 		return false, nil, nil
 	}
+	defer func() { c.note(ctx, err) }()
 	a, err := c.send(ctx, http.MethodHead, who, path, nil)
 	if err != nil {
 		return false, nil, err
@@ -290,13 +297,14 @@ type Fetched struct {
 // back wrapped, so errors.As and errors.Is work; a digest or size mismatch
 // is also ErrBroken. Only a 200 is success. Off: ErrOff. On any error
 // nothing is left on the volume.
-func (c *Client) Fetch(ctx context.Context, who Caller, path string, o blobfs.WriteOptions) (*Fetched, error) {
+func (c *Client) Fetch(ctx context.Context, who Caller, path string, o blobfs.WriteOptions) (_ *Fetched, err error) {
 	if !c.Enabled() {
 		return nil, ErrOff
 	}
 	if c.Store == nil {
 		return nil, errNoStore
 	}
+	defer func() { c.note(ctx, err) }()
 	a, err := c.send(ctx, http.MethodGet, who, path, nil)
 	if err != nil {
 		return nil, err
@@ -332,13 +340,14 @@ const defaultJSONBytes = 1 << 20
 // ErrNotFound, another status a *StatusError. A body that ends early, does
 // not match its Content-Length or is not the JSON that v takes is ErrBroken.
 // Off: ErrOff.
-func (c *Client) GetJSON(ctx context.Context, who Caller, path string, maxBytes int64, v any) error {
+func (c *Client) GetJSON(ctx context.Context, who Caller, path string, maxBytes int64, v any) (err error) {
 	if !c.Enabled() {
 		return ErrOff
 	}
 	if maxBytes <= 0 {
 		maxBytes = defaultJSONBytes
 	}
+	defer func() { c.note(ctx, err) }()
 	a, err := c.send(ctx, http.MethodGet, who, path, []string{"application/json"})
 	if err != nil {
 		return err
@@ -523,6 +532,94 @@ func WriteError(w http.ResponseWriter, err error) int {
 	return status
 }
 
+// --- short calls and the pause after a failure ---
+
+// ShortTimeout bounds a call made under Listing or Bounded: the whole call,
+// answer and body. A listing must not wait the transport's 30 s for a
+// Java service that hangs.
+const ShortTimeout = 4 * time.Second
+
+// Pause is how long listing calls skip the Java service after one failed.
+// So a Java service that is down or hangs costs one ShortTimeout per Pause,
+// not one per request.
+const Pause = 30 * time.Second
+
+// errSkipped: a listing call was not sent, because one failed less than
+// Pause ago. It comes wrapped in ErrUnreachable.
+var errSkipped = errors.New("not asked: a call failed less than " + Pause.String() + " ago")
+
+type modeKey struct{}
+
+type callMode int
+
+const (
+	_ callMode = iota
+	listing
+	bounded
+)
+
+// Listing marks ctx for a call whose answer is merged into what this store
+// holds (a version list, a tag list, maven-metadata.xml). Such a call ends
+// after ShortTimeout. After a failure (see Outage), listing calls are not
+// sent for Pause and fail at once with ErrUnreachable. The caller answers
+// from this store alone when it holds something, and logs a warning.
+func Listing(ctx context.Context) context.Context {
+	return context.WithValue(ctx, modeKey{}, listing)
+}
+
+// Bounded marks ctx for a call that ends after ShortTimeout but is always
+// sent: a presence check that a publish must not do without.
+func Bounded(ctx context.Context) context.Context {
+	return context.WithValue(ctx, modeKey{}, bounded)
+}
+
+// Outage reports whether err says that the Java service could not give an
+// answer: it did not answer in time, refused this service's bearer,
+// answered another error status or a broken body, or a listing call was
+// skipped (all wrapped in ErrUnreachable, ErrBroken or a *StatusError).
+// Not an outage: nil, ErrNotFound, ErrOff, a refusal of this process for
+// the caller's roles, a caller that went away, and any error that did not
+// come from this package.
+func Outage(err error) bool {
+	var se *StatusError
+	switch {
+	case err == nil, errors.Is(err, context.Canceled):
+		return false
+	case errors.As(err, &se):
+		return !se.local
+	}
+	return errors.Is(err, ErrUnreachable) || errors.Is(err, ErrBroken) || errors.Is(err, ErrNoCredential) ||
+		errors.Is(err, context.DeadlineExceeded)
+}
+
+// Resume ends a pause at once: the next listing call is sent.
+func (c *Client) Resume() {
+	if c != nil {
+		c.skipUntil.Store(0)
+	}
+}
+
+func (c *Client) skipping() bool {
+	return time.Now().UnixNano() < c.skipUntil.Load()
+}
+
+// note starts the pause after a failed listing call, and ends it after a
+// listing call that got an answer.
+func (c *Client) note(ctx context.Context, err error) {
+	if mode, _ := ctx.Value(modeKey{}).(callMode); mode != listing || errors.Is(err, errSkipped) {
+		return
+	}
+	switch {
+	case Outage(err):
+		if !c.skipping() {
+			c.log().Warn("upstream: the Java service failed a listing call; listings skip it for a while", "pause", Pause, "error", err)
+		}
+		c.skipUntil.Store(time.Now().Add(Pause).UnixNano())
+	case err == nil || errors.Is(err, ErrNotFound):
+		c.skipUntil.Store(0)
+	}
+}
+
 // --- one request to the Java service ---
 
 // answer is one open answer of the Java service.
@@ -547,7 +644,11 @@ func (c *Client) send(ctx context.Context, method string, who Caller, path strin
 	}
 	if !who.mayRead(path) {
 		// What the Java service would have answered to the caller's own token.
-		return nil, &StatusError{Status: http.StatusForbidden, Header: http.Header{}}
+		return nil, &StatusError{Status: http.StatusForbidden, Header: http.Header{}, local: true}
+	}
+	mode, _ := ctx.Value(modeKey{}).(callMode)
+	if mode == listing && c.skipping() {
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, errSkipped)
 	}
 	if c.Tokens == nil {
 		return nil, ErrNoCredential
@@ -559,7 +660,13 @@ func (c *Client) send(ctx context.Context, method string, who Caller, path strin
 		}
 		return nil, fmt.Errorf("%w: %v", ErrNoCredential, err)
 	}
-	ctx2, cancel := context.WithCancel(ctx)
+	var ctx2 context.Context
+	var cancel context.CancelFunc
+	if mode != 0 {
+		ctx2, cancel = context.WithTimeout(ctx, ShortTimeout)
+	} else {
+		ctx2, cancel = context.WithCancel(ctx)
+	}
 	req, err := http.NewRequestWithContext(ctx2, method, c.Origin+path, nil)
 	if err != nil {
 		cancel()

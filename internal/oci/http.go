@@ -204,6 +204,9 @@ func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
 		}
 	}
 	if g.up.Enabled() {
+		held := len(set)
+		theirs := map[string]struct{}{}
+		listing := upstream.Listing(ctx)
 		last := ""
 		for range 1000 { // a bound, not a rule: a million tags
 			var page tagPage
@@ -211,8 +214,14 @@ func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
 			if last != "" {
 				path += "&last=" + url.QueryEscape(last)
 			}
-			err := g.up.GetJSON(ctx, upstream.CallerOf(r), path, 4<<20, &page)
+			err := g.up.GetJSON(listing, upstream.CallerOf(r), path, 4<<20, &page)
 			if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
+				break
+			}
+			if err != nil && held > 0 && upstream.Outage(err) {
+				// The Java service failed: the tags held here alone.
+				g.log.Warn("oci: the Java service failed; the tag list names this store's tags only", "name", rt.name, "error", err)
+				clear(theirs)
 				break
 			}
 			if err != nil {
@@ -221,12 +230,15 @@ func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
 				return
 			}
 			for _, t := range page.Tags {
-				set[t] = struct{}{}
+				theirs[t] = struct{}{}
 			}
 			if len(page.Tags) < upstreamTagPage {
 				break
 			}
 			last = page.Tags[len(page.Tags)-1]
+		}
+		for t := range theirs {
+			set[t] = struct{}{}
 		}
 	}
 	tags := make([]string, 0, len(set))

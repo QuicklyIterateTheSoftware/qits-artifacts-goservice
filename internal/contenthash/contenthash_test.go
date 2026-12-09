@@ -601,14 +601,27 @@ func TestUpstream(t *testing.T) {
 		}
 	}
 
-	// The Java service is down: a 500, never a 404; and Record writes nothing.
+	// The Java service is down: a 502 for what this store cannot answer
+	// alone, never a 404; and Record writes nothing.
 	old.mu.Lock()
 	old.status = 503
 	old.mu.Unlock()
-	for _, path := range []string{"/npm/absent/-/1.0.0", "/npm/absent/-/newest", "/maven/eu.wohlben.qits:new/-/3.0", "/maven/eu.wohlben.qits:both/-/newest"} {
-		res, body := get(path)
-		wantText(t, "Java is down, "+path, res, body, 500, "internal content-hash store error")
+	for _, c := range []struct{ path, version string }{
+		{"/npm/absent/-/1.0.0", "npm absent@1.0.0"}, {"/npm/absent/-/newest", "npm absent@newest"},
+		{"/maven/eu.wohlben.qits:new/-/3.0", "maven eu.wohlben.qits:new@3.0"},
+	} {
+		d.Upstream.Resume()
+		res, body := get(c.path)
+		wantText(t, "Java is down, "+c.path, res, body, 502, "the Java artifact service did not answer, and this store cannot answer alone for "+c.version)
 	}
+	// What is held here answers: a HEAD of a local version, the newest here.
+	d.Upstream.Resume()
+	if res, _ := env.Request(t, "HEAD", javaBase+"/maven/eu.wohlben.qits:new/-/3.0", agent, ""); res.StatusCode != 200 {
+		t.Errorf("Java is down, HEAD of a local version: %d", res.StatusCode)
+	}
+	d.Upstream.Resume()
+	res, body = get("/maven/eu.wohlben.qits:both/-/newest")
+	wantJSON(t, "Java is down, newest", res, body, `{"ecosystem":"maven","name":"eu.wohlben.qits:both","version":"2.0","contentHash":"`+hashC+`"}`)
 	if err := contenthash.Record(ctx, d, who, contenthash.Entry{Ecosystem: "npm", Name: "legacy", Version: "7.0.0", Value: hashD}); err == nil {
 		t.Error("a record passed while the Java service could not be asked")
 	}

@@ -647,6 +647,7 @@ func TestUpstream(t *testing.T) {
 		t.Errorf("temp files left: %v", left)
 	}
 	old.mode.Store("")
+	env.Deps.Upstream.Resume() // the failures above paused the listings
 
 	// Miss, then copy: the document is stored first and answered from here.
 	res, out := send(t, env, "GET", one, agent, nil, false)

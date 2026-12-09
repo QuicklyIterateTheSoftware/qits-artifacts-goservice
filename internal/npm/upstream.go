@@ -60,12 +60,12 @@ func javaError(err error, what string) error {
 	return refuse(http.StatusBadGateway, "the Java artifact service could not answer, so "+what)
 }
 
-// javaPackument reads the package's packument from the Java service. It
-// returns nil when the upstream is off or the package is not there. Any
-// other failure is an error: the caller must not treat the package as
-// absent.
+// javaPackument reads the package's packument from the Java service, within
+// the short timeout. It returns nil when the upstream is off or the package
+// is not there. Any other failure is an error: the caller must not treat
+// the package as absent.
 func (h *registry) javaPackument(ctx context.Context, who upstream.Caller, repository string, pkg packageName, what string) (*javaPackage, error) {
-	j, err := h.readJavaPackument(ctx, who, repository, pkg)
+	j, err := h.readJavaPackument(upstream.Bounded(ctx), who, repository, pkg)
 	if err != nil {
 		return nil, javaError(err, what)
 	}

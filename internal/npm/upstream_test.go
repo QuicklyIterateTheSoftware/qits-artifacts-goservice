@@ -365,9 +365,15 @@ func TestUpstreamFailsClosed(t *testing.T) {
 	c.mustPublish(doc("frail", "2.0.0"))
 
 	java.status.Store(500)
-	for _, path := range []string{"/npm/frail", "/npm/-/package/frail/dist-tags", "/npm/frail/-/frail-1.0.0.tgz", "/npm/unknown"} {
+	for _, path := range []string{"/npm/frail/-/frail-1.0.0.tgz", "/npm/unknown"} {
 		res, body := c.get(path)
 		if res.StatusCode != 502 || !strings.HasPrefix(errorOf(t, res, body), "the Java artifact service could not answer, so ") {
+			t.Errorf("%s with the Java service down: %d %s", path, res.StatusCode, body)
+		}
+	}
+	// A package held here: this store's versions alone.
+	for _, path := range []string{"/npm/frail", "/npm/-/package/frail/dist-tags"} {
+		if res, body := c.get(path); res.StatusCode != 200 || strings.Contains(body, "1.0.0") {
 			t.Errorf("%s with the Java service down: %d %s", path, res.StatusCode, body)
 		}
 	}
@@ -381,9 +387,11 @@ func TestUpstreamFailsClosed(t *testing.T) {
 	if res, _ := c.putTag("frail", "x", `"2.0.0"`); res.StatusCode != 502 {
 		t.Errorf("a tag move with the Java service down: %d", res.StatusCode)
 	}
-	// A refusal of the Java service keeps its status.
+	// A refusal of the Java service keeps its status, where this store
+	// cannot answer alone.
 	java.status.Store(403)
-	if res, body := c.get("/npm/frail"); res.StatusCode != 403 || !strings.HasPrefix(errorOf(t, res, body), "the Java artifact service answered 403") {
+	c.env.Deps.Upstream.Resume()
+	if res, body := c.get("/npm/unknown"); res.StatusCode != 403 || !strings.HasPrefix(errorOf(t, res, body), "the Java artifact service answered 403") {
 		t.Errorf("a 403 of the Java service: %d %s", res.StatusCode, body)
 	}
 	java.status.Store(0)

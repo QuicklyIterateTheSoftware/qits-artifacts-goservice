@@ -290,7 +290,7 @@ func (g *Registry) readManifest(w http.ResponseWriter, r *http.Request, rt route
 			if check {
 				// The check before a push waits for the Java service only
 				// this long.
-				bounded, cancel := context.WithTimeout(ctx, probeTimeout)
+				bounded, cancel := context.WithTimeout(upstream.Listing(ctx), probeTimeout)
 				defer cancel()
 				from = r.WithContext(bounded)
 			}

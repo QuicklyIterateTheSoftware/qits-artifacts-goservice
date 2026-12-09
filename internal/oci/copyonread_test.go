@@ -208,11 +208,17 @@ func TestTagsAreTheUnion(t *testing.T) {
 	if res, body = do(t, "GET", env.URL+"/v2/qits/nobody/tags/list", ci, nil); res.StatusCode != 200 || strings.TrimSpace(body) != `{"name":"qits/nobody","tags":[]}` {
 		t.Fatalf("nobody: %d %s", res.StatusCode, body)
 	}
-	// Half a list is not a list.
+	// The Java service fails: a name held here lists its own tags alone; a
+	// name held only there is a 502, never an empty list.
 	for _, mode := range []string{"down", "500"} {
 		j.mode.Store(mode)
-		if res, body = do(t, "GET", env.URL+"/v2/qits/app/tags/list", ci, nil); res.StatusCode != 502 || !strings.Contains(body, `"code":"UNAVAILABLE"`) {
+		env.Deps.Upstream.Resume()
+		if res, body = do(t, "GET", env.URL+"/v2/qits/app/tags/list", ci, nil); res.StatusCode != 200 || strings.TrimSpace(body) != `{"name":"qits/app","tags":["both","new"]}` {
 			t.Fatalf("tags with the Java service %s: %d %s", mode, res.StatusCode, body)
+		}
+		env.Deps.Upstream.Resume()
+		if res, body = do(t, "GET", env.URL+"/v2/qits/elsewhere/tags/list", ci, nil); res.StatusCode != 502 || !strings.Contains(body, `"code":"UNAVAILABLE"`) {
+			t.Fatalf("tags of a name held only there with the Java service %s: %d %s", mode, res.StatusCode, body)
 		}
 	}
 }

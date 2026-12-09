@@ -174,14 +174,22 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	union := d.Upstream.Enabled() && profileOf(repo.Type).maxBytes > 0
 	var all []listed
+	var java []recordJSON
 	if union {
 		// The one upstream call of the list route: the Java service's
 		// records, plus what was uploaded here.
-		java, err := javaRecords(ctx, d, upstream.CallerOf(r), repo.Name, f.meta)
+		java, err = javaRecords(upstream.Listing(ctx), d, upstream.CallerOf(r), repo.Name, f.meta)
+		if upstream.Outage(err) {
+			// The Java service failed: every record held here, alone.
+			d.Log.Warn("blobs: the Java service failed; the list names this store only", "repository", repo.Name, "error", err)
+			union, err = false, nil
+		}
 		if err != nil {
 			upstream.WriteError(w, err)
 			return
 		}
+	}
+	if union {
 		readHere, err := d.Queries().BlobsFileAccess(ctx, repo.Name)
 		if err != nil {
 			h.fail(w, "reading the access times of "+repo.Name, err)

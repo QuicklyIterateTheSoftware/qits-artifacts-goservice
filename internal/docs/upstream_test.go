@@ -284,8 +284,16 @@ func TestTheJavaServiceFails(t *testing.T) {
 	const unreachable = "the Java artifact service could not answer this request"
 
 	old.down.Store(true)
-	for _, path := range []string{"/artifacts/docs/docs", "/artifacts/docs/docs/site", "/artifacts/docs/docs/local", "/artifacts/docs/docs/site/-/1.0", "/artifacts/docs/docs/site/-/1.0/index.html"} {
+	for _, path := range []string{"/artifacts/docs/docs/site", "/artifacts/docs/docs/site/-/1.0", "/artifacts/docs/docs/site/-/1.0/index.html"} {
+		env.Deps.Upstream.Resume()
 		if res, body := send(t, env, "GET", path, agent, nil, nil); res.StatusCode != 502 || body != unreachable || res.Header.Get("Content-Type") != textPlain {
+			t.Errorf("GET %s with the Java service down: %d %q", path, res.StatusCode, body)
+		}
+	}
+	// The catalog and a site held here list this store alone.
+	for _, path := range []string{"/artifacts/docs/docs", "/artifacts/docs/docs/local"} {
+		env.Deps.Upstream.Resume()
+		if res, body := send(t, env, "GET", path, agent, nil, nil); res.StatusCode != 200 || !strings.Contains(body, `"local"`) || strings.Contains(body, `"site"`) {
 			t.Errorf("GET %s with the Java service down: %d %q", path, res.StatusCode, body)
 		}
 	}

@@ -41,6 +41,18 @@ the purge never go there.
   (a host with no dot) and for loopback; any other origin must be https on `qits.<domain>`.
 - While it is on, nothing is deleted here: the GC sweep answers "aborted" and the purge answers
   `503`. A deleted copy would come back from the Java service with the next read.
+- When the Java service fails (down, `401`/`403`/`5xx`, a broken answer, or no answer within
+  4 s), a list that merges both stores answers from this store alone and logs a warning:
+  `maven-metadata.xml` and its checksums, the npm packument and dist-tags, Go `@v/list` and
+  `@latest`, OCI `tags/list`, content-hash reads of a version held here, and the explorer,
+  docs, SBOM and CI blob lists. After such a failure these lists skip the Java service for
+  30 s. A list of a name held only there still answers `502`, as does a read of a file held
+  only there.
+- A publish that must ask the Java service whether the version is there already (a Maven or
+  Go release, an npm publish or dist-tag move, a recorded content hash) fails closed: when
+  the Java service does not answer within 4 s, the publish answers `502` ("cannot tell
+  whether ... is already in the Java artifact service") and stores nothing. A version is
+  immutable, so it must not be published twice.
 
 ## Ending the migration
 

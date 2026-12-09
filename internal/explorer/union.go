@@ -8,8 +8,9 @@ package explorer
 // here together with what is still only there. Each route asks the Java
 // service for its own answer to the same path, with this service's own
 // bearer (a GET; nothing is written there or here), and merges it with the local
-// rows. When the Java service cannot be asked the route answers 502 (or the
-// Java service's 401 or 403), never a part of the list.
+// rows. When the Java service fails (down, refusing this service's bearer,
+// a broken answer, or no answer within upstream.ShortTimeout) the route
+// lists what is here alone, and logs a warning.
 //
 // The merge rests on two facts. A publish never goes to the Java service, so
 // what was published here (source "publish") is not there. A copy (source
@@ -46,11 +47,16 @@ const javaBytes = 32 << 20
 
 // java reads the Java service's answer to the same path into v. The query
 // is left out: a filter is applied here, after the merge. A 404 means the
-// Java service has no such repository: v stays empty. On any other failure
-// java writes the answer and returns errAnswered.
+// Java service has no such repository: v stays empty. So does a failure of
+// the Java service (upstream.Outage): the route lists this store alone. On
+// any other failure java writes the answer and returns errAnswered.
 func (h *handlers) java(w http.ResponseWriter, r *http.Request, v any) error {
-	err := h.d.Upstream.GetJSON(r.Context(), upstream.CallerOf(r), r.URL.EscapedPath(), javaBytes, v)
+	err := h.d.Upstream.GetJSON(upstream.Listing(r.Context()), upstream.CallerOf(r), r.URL.EscapedPath(), javaBytes, v)
 	if err == nil || errors.Is(err, upstream.ErrNotFound) {
+		return nil
+	}
+	if upstream.Outage(err) {
+		h.d.Log.Warn("explorer: the Java service failed; the list names this store only", "path", r.URL.Path, "error", err)
 		return nil
 	}
 	status := upstream.WriteError(w, err)

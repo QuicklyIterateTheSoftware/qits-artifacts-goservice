@@ -81,7 +81,11 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	}
 	if !visible(kindsOf(rows)) {
 		there, err := h.upstreamHas(ctx, upstream.CallerOf(r), c)
-		if err == nil && there {
+		if err != nil && !absent(err) {
+			h.publishCheckFailed(w, c, err)
+			return
+		}
+		if there {
 			_, err = h.copyVersion(ctx, upstream.CallerOf(r), c)
 		}
 		if err != nil && !absent(err) {

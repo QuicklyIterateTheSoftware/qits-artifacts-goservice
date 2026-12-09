@@ -62,8 +62,14 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, ecosystem, name,
 		httpkit.Text(w, http.StatusNotFound, "not a maven groupId:artifactId: "+name)
 		return
 	}
-	version, hash, found, err := h.resolve(r.Context(), upstream.CallerOf(r), ecosystem, name, requested)
+	// A HEAD asks only whether the version exists; a GET needs its hash too.
+	version, hash, found, err := h.resolve(r.Context(), upstream.CallerOf(r), ecosystem, name, requested, r.Method == http.MethodGet)
 	switch {
+	case upstream.Outage(err):
+		// Never a 404: a client reads 404 as "not published, publish now".
+		h.d.Log.Warn("content-hash read: the Java service did not answer", "ecosystem", ecosystem, "name", name, "version", requested, "error", err)
+		httpkit.Text(w, http.StatusBadGateway, "the Java artifact service did not answer, and this store cannot answer alone for "+ecosystem+" "+name+"@"+requested)
+		return
 	case err != nil:
 		// Never a 404: a client reads 404 as "not published, publish now".
 		h.d.Log.Error("content-hash read failed", "ecosystem", ecosystem, "name", name, "version", requested, "error", err)
@@ -107,8 +113,13 @@ var warned sync.Map // ecosystem -> logged once that it has no registry
 // resolve finds the version the request names (requested, or the newest)
 // and its hash. found is false when no such version is published, here or
 // in the Java service.
-func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, name, requested string) (version string, hash *string, found bool, err error) {
+//
+// When the Java service fails (upstream.Outage), a version held here is
+// still found: newest is the newest here. Only a hash that this ledger
+// lacks and the caller needs (needHash) stays an error.
+func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, name, requested string, needHash bool) (version string, hash *string, found bool, err error) {
 	d := h.d
+	listing := upstream.Listing(ctx)
 	reg := registryOf(ecosystem)
 	if reg == nil {
 		if _, logged := warned.LoadOrStore(ecosystem, true); !logged {
@@ -117,7 +128,7 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 		if !d.Upstream.Enabled() {
 			return "", nil, false, errNoRegistry(ecosystem)
 		}
-		got, err := askJava(ctx, d, who, ecosystem, name, requested)
+		got, err := askJava(listing, d, who, ecosystem, name, requested)
 		if err != nil || got == nil {
 			return "", nil, false, err
 		}
@@ -137,7 +148,11 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 				version, found = v, true
 			}
 		}
-		theirs, err := askJava(ctx, d, who, ecosystem, name, Newest)
+		theirs, err := askJava(listing, d, who, ecosystem, name, Newest)
+		if found && upstream.Outage(err) {
+			d.Log.Warn("content hashes: the Java service failed; newest is the newest of this store", "ecosystem", ecosystem, "name", name, "error", err)
+			theirs, err = nil, nil
+		}
 		if err != nil {
 			return "", nil, false, err
 		}
@@ -156,7 +171,7 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 		}
 		if !has {
 			// Not stored here: the version may live only in the Java store.
-			java, err = askJava(ctx, d, who, ecosystem, name, requested)
+			java, err = askJava(listing, d, who, ecosystem, name, requested)
 			if err != nil || java == nil {
 				return "", nil, false, err
 			}
@@ -174,7 +189,11 @@ func (h *handler) resolve(ctx context.Context, who upstream.Caller, ecosystem, n
 	// No row here. A version copied from the Java service has its hash only
 	// in the Java ledger: ask for it, once.
 	if java == nil {
-		if java, err = askJava(ctx, d, who, ecosystem, name, version); err != nil {
+		java, err = askJava(listing, d, who, ecosystem, name, version)
+		if !needHash && upstream.Outage(err) {
+			return version, nil, true, nil
+		}
+		if err != nil {
 			return "", nil, false, err
 		}
 	}

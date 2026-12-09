@@ -90,7 +90,7 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 			switch {
 			case err == errAbsent:
 			case err != nil: // cannot tell: never treat it as absent
-				h.upstreamFailure(w, path, err)
+				h.publishCheckFailure(w, path, err)
 				return
 			case digest != temp.SHA256():
 				httpkit.Text(w, http.StatusForbidden, refused)

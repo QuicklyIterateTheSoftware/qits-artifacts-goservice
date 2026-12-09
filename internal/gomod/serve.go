@@ -86,6 +86,11 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, modul
 	versions := published(rows)
 	// The Java store's versions belong to the list until they are all copied.
 	there, answered, err := h.upstreamList(r, repository, req.module)
+	if err != nil && len(versions) > 0 && upstream.Outage(err) {
+		// The Java service failed: list this store alone.
+		h.d.Log.Warn("go: the Java artifact service failed; @v/list lists this store only", "module", module, "error", err)
+		there, err = nil, nil
+	}
 	if err != nil {
 		h.upstreamFailed(w, err)
 		return
@@ -128,6 +133,11 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 	// The Java store's own choice competes with ours: the best of both
 	// stores is the best of the two bests.
 	theirs, body, answered, err := h.upstreamLatest(r, repository, req.module)
+	if err != nil && found && upstream.Outage(err) {
+		// The Java service failed: the best of this store.
+		h.d.Log.Warn("go: the Java artifact service failed; @latest is the latest of this store", "module", module, "error", err)
+		answered, err = false, nil
+	}
 	if err != nil {
 		h.upstreamFailed(w, err)
 		return

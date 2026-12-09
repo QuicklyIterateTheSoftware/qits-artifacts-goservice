@@ -263,16 +263,23 @@ func TestListAndLatestAreTheUnion(t *testing.T) {
 		t.Errorf("latest with a higher local pre-release: %q", body)
 	}
 
-	// The Java service fails: the union cannot be known, so no list is given.
+	// The Java service fails: list and latest answer from this store alone;
+	// a module with nothing here is a 502, never a 404.
 	java.mu.Lock()
 	java.down = 500
 	java.mu.Unlock()
-	if status, body := list(); status != 502 || !strings.HasPrefix(body, "the Java artifact service could not answer this request") {
+	if status, body := list(); status != 200 || strings.Contains(body, b.version) || !strings.Contains(body, "v0.20261208.1\n") {
 		t.Errorf("list while the Java service fails: %d %q", status, body)
 	}
-	if res, _ := latest(); res.StatusCode != 502 {
-		t.Errorf("latest while the Java service fails: %d", res.StatusCode)
+	f.env.Deps.Upstream.Resume()
+	if res, body := latest(); res.StatusCode != 200 || !strings.HasPrefix(body, `{"Version":"v0.20261208.1"`) {
+		t.Errorf("latest while the Java service fails: %d %q", res.StatusCode, body)
 	}
+	f.env.Deps.Upstream.Resume()
+	if res, body := f.get("/go/" + prefix + "/elsewhere/@v/list"); res.StatusCode != 502 || body != "the Java artifact service could not answer this request" {
+		t.Errorf("list of a module not held here while the Java service fails: %d %q", res.StatusCode, body)
+	}
+	f.env.Deps.Upstream.Resume()
 	// A version that is here is still served; one that is not is a 502, not a 404.
 	if res, _ := f.get(at(m, "v0.20261208.1") + ".zip"); res.StatusCode != 200 {
 		t.Errorf("a local version while the Java service fails: %d", res.StatusCode)

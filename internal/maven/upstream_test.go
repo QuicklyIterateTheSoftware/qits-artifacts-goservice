@@ -215,7 +215,7 @@ func TestAFailingJavaServiceIsNotAnAbsence(t *testing.T) {
 	res, body = s.get(path + ".sha1")
 	expect(t, "checksum", res, body, 502, "the Java artifact service could not answer for "+path)
 	res, body = s.put(path, "new bytes")
-	expect(t, "PUT", res, body, 502, "the Java artifact service could not answer for "+path)
+	expect(t, "PUT", res, body, 502, "cannot tell whether "+path+" is already in the Java artifact service: it did not answer. Nothing was stored; try again later.")
 	// A literal -SNAPSHOT file may be overwritten whatever is there: no question to ask.
 	res, body = s.put("eu/wohlben/qits/down/1.0-SNAPSHOT/down-1.0-SNAPSHOT.jar", "moving")
 	expect(t, "PUT of a literal snapshot", res, body, 201, "stored\n")
@@ -397,10 +397,12 @@ func TestMetadataListsBothStores(t *testing.T) {
 	res, body = s.get("eu/wohlben/qits/none/maven-metadata.xml")
 	expect(t, "in neither store", res, body, 404, "no metadata here: nothing is deployed under eu/wohlben/qits/none")
 
-	// A Java answer that is no metadata document is not merged: 502.
+	// A Java answer that is no metadata document is not merged: the local
+	// versions alone.
 	java.set(func() { java.metadata[ga+"/maven-metadata.xml"] = "<html>an error page</html>" })
-	res, body = s.get(ga + "/maven-metadata.xml")
-	expect(t, "a broken java document", res, body, 502, "the Java artifact service could not answer for "+ga+"/maven-metadata.xml")
+	if res, body = s.get(ga + "/maven-metadata.xml"); res.StatusCode != 200 || strings.Contains(body, "html") {
+		t.Errorf("a broken java document: %d\n%s", res.StatusCode, body)
+	}
 }
 
 // The version-level document of a snapshot lists the timestamped files of

@@ -224,7 +224,9 @@ func (g *Registry) readBlob(w http.ResponseWriter, r *http.Request, rt route) {
 	// upload and names the blob in its manifest.
 	head := r.Method == http.MethodHead
 	if head {
-		probe, cancel := context.WithTimeout(ctx, probeTimeout)
+		// Skipped for a while after a failure, like a listing: the answer
+		// on a failure is "absent" anyway.
+		probe, cancel := context.WithTimeout(upstream.Listing(ctx), probeTimeout)
 		there, _, err := g.up.Exists(probe, who, path)
 		cancel()
 		if err != nil {

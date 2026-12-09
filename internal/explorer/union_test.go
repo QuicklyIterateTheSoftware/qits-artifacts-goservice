@@ -278,12 +278,12 @@ func plusOne(t *testing.T, body string) string {
 	return b.String()
 }
 
-// When the Java service cannot be asked, no route answers a part of the
-// list: 502, or the Java service's own 401 or 403.
-func TestUnionFailsClosed(t *testing.T) {
+// When the Java service fails (an error status, a refusal of this
+// service's bearer, a cut body), every route lists this store alone: the
+// same answer as when the Java service has nothing (review S1).
+func TestUnionAnswersLocallyWhenJavaFails(t *testing.T) {
 	j := &java{answers: map[string]string{}}
 	env := start(t, j)
-	// Something local on every list, so a partial answer would show.
 	stock(t, env)
 	routes := []string{
 		api + "qits/images", api + "qits/images/team/app/tags", api + "qits/images/team/app/manifests",
@@ -293,33 +293,34 @@ func TestUnionFailsClosed(t *testing.T) {
 		api + "docs/docs", api + "docs/docs/@routes/app/versions",
 		"/artifacts/api/store/summary",
 	}
-	check := func(what string, status int, body string) {
+	// The Java service has no such repository (404): the local rows alone.
+	alone := map[string]string{}
+	for _, path := range routes {
+		status, body := get(t, env, path)
+		if status != 200 {
+			t.Errorf("404 there: GET %s: %d %s", path, status, body)
+		}
+		alone[path] = body
+	}
+	if !strings.Contains(alone[api+"daemons/daemons"], `"qits-ci-daemon"`) {
+		t.Errorf("404 there: %s", alone[api+"daemons/daemons"])
+	}
+	check := func(what string) {
 		t.Helper()
 		for _, path := range routes {
-			got, out := get(t, env, path)
-			if got != status || body != "" && out != body {
-				t.Errorf("%s: GET %s: %d %s, want %d %s", what, path, got, out, status, body)
+			env.Deps.Upstream.Resume()
+			if got, out := get(t, env, path); got != 200 || out != alone[path] {
+				t.Errorf("%s: GET %s: %d %s, want 200 %s", what, path, got, out, alone[path])
 			}
 		}
 	}
-
-	// The Java service has no such repository (404): the local rows alone.
-	check("404 there", 200, "")
-	if status, body := get(t, env, api+"daemons/daemons"); status != 200 || !strings.Contains(body, `"qits-ci-daemon"`) {
-		t.Errorf("404 there: %d %s", status, body)
+	for _, status := range []int{500, 503, 403, 401} {
+		j.status = status
+		check(fmt.Sprint(status, " there"))
 	}
-
-	j.status = 500
-	check("500 there", 502, `{"message":"The Java artifact service answered 500."}`)
-	j.status = 503
-	check("503 there", 502, `{"message":"The Java artifact service answered 503."}`)
-	j.status = 403
-	check("403 there", 403, `{"message":"Forbidden."}`)
-	j.status = 401
-	check("401 there", 401, `{"message":"Unauthorized."}`)
 	j.status = 0
 	j.broken = true
-	check("a cut body", 502, `{"message":"The Java artifact service sent a broken body."}`)
+	check("a cut body")
 	j.broken = false
 
 	// A refusal of this service comes before the Java service is asked.
@@ -339,7 +340,7 @@ func TestUnionFailsClosed(t *testing.T) {
 	}
 }
 
-// The Java service is gone (nothing listens): 502.
+// The Java service is gone (nothing listens): the local rows alone.
 func TestUnionJavaDown(t *testing.T) {
 	gone := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/artifacts/api/") {
@@ -354,8 +355,9 @@ func TestUnionJavaDown(t *testing.T) {
 	env := start(t, gone)
 	publishDaemon(t, env, "qits-ci-daemon", "1.0", "x")
 	for _, path := range []string{api + "daemons/daemons", api + "daemons/daemons/qits-ci-daemon/versions", api + "qits/images", "/artifacts/api/store/summary"} {
-		if status, body := get(t, env, path); status != 502 || body != `{"message":"The Java artifact service did not answer."}` {
-			t.Errorf("GET %s: %d %s, want 502", path, status, body)
+		env.Deps.Upstream.Resume()
+		if status, body := get(t, env, path); status != 200 {
+			t.Errorf("GET %s: %d %s, want 200", path, status, body)
 		}
 	}
 }

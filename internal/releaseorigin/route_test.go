@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -299,9 +300,8 @@ func TestJavaDownAnswersLocalRows(t *testing.T) {
 func TestJavaUnreachableAnswersLocalRows(t *testing.T) {
 	env := start(t, http.NotFoundHandler())
 	seed(t, env, "docker", "qits/app", "1", "app-rr-1", "", "2026-06-01T00:00:00Z")
-	gone := *env.Deps.Upstream
-	gone.Origin = "http://127.0.0.1:1"
-	env.Deps.Upstream = &gone
+	was := env.Deps.Upstream
+	env.Deps.Upstream = &upstream.Client{Origin: "http://127.0.0.1:1", Store: was.Store, Log: was.Log, Tokens: was.Tokens}
 	get(t, env, query("packageType", "docker", "packageName", "qits/app"), 200,
 		`{"origins":[{"packageType":"docker","packageName":"qits/app","version":"1","releaseRequestQualifiedId":"app-rr-1","repositoryName":null,"recordedAt":"2026-06-01T00:00:00Z"}]}`)
 }

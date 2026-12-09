@@ -164,7 +164,12 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, repository, n
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
 		}
-		java, javaKnown, err := h.javaVersions(ctx, h.caller(r), path, repository)
+		java, javaKnown, err := h.javaVersions(upstream.Listing(ctx), h.caller(r), path, repository)
+		if err != nil && known && upstream.Outage(err) {
+			// The Java service failed: the versions held here alone.
+			h.d.Log.Warn("docs: the Java service failed; the list names this store only", "name", name, "error", err)
+			java, err = nil, nil
+		}
 		if err != nil {
 			h.upstreamFailure(w, "listing versions", err)
 			return
@@ -197,7 +202,20 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 		h.fail(w, "listing sites", err)
 		return
 	}
+	var theirs []Site
 	java := h.d.Upstream.Enabled()
+	if java { // upstream: the union with the Java service's catalog
+		theirs, err = h.javaCatalog(upstream.Listing(ctx), h.caller(r), r.URL.EscapedPath())
+		if upstream.Outage(err) {
+			// The Java service failed: every site held here, alone.
+			h.d.Log.Warn("docs: the Java service failed; the catalog names this store only", "error", err)
+			java, err = false, nil
+		}
+		if err != nil {
+			h.upstreamFailure(w, "listing sites", err)
+			return
+		}
+	}
 	versions := make([]Version, 0, len(all))
 	for _, row := range all {
 		if java && row.Source == files.SourceUpstream {
@@ -206,12 +224,7 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 		versions = append(versions, versionOf(row))
 	}
 	catalog := Catalog(versions)
-	if java { // upstream: the union with the Java service's catalog
-		theirs, err := h.javaCatalog(ctx, h.caller(r), r.URL.EscapedPath())
-		if err != nil {
-			h.upstreamFailure(w, "listing sites", err)
-			return
-		}
+	if java {
 		catalog = mergeCatalog(catalog, theirs)
 	}
 	type line struct {

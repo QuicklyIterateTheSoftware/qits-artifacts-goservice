@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"hash"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // checksumHashes are computed while a file is staged, so a checksum GET
@@ -152,12 +154,29 @@ func (h *handler) document(r *http.Request, repository, prefix string) ([]byte, 
 	}
 	java, err := h.upstreamMetadataDocument(r, repository, prefix)
 	if err != nil && err != errAbsent {
-		return nil, nil, upstreamError{err}
+		if len(rows) == 0 || !upstream.Outage(err) {
+			return nil, nil, upstreamError{err}
+		}
+		// The Java service failed: answer from this store alone.
+		h.d.Log.Warn("maven: the Java service failed; metadata lists this store only", "path", prefix, "error", err)
+		java = nil
 	}
+	var document []byte
+	var refusal *answer
 	if snapshot {
-		return h.snapshotMetadata(prefix, rows, java)
+		document, refusal, err = h.snapshotMetadata(prefix, rows, java)
+	} else {
+		document, refusal, err = h.artifactMetadata(prefix, rows, java)
 	}
-	return h.artifactMetadata(prefix, rows, java)
+	if errors.Is(err, errNotMetadata) && len(rows) > 0 {
+		// The Java service sent something that is no metadata (a login page).
+		h.d.Log.Warn("maven: the Java service sent no metadata; metadata lists this store only", "path", prefix, "error", err)
+		if snapshot {
+			return h.snapshotMetadata(prefix, rows, nil)
+		}
+		return h.artifactMetadata(prefix, rows, nil)
+	}
+	return document, refusal, err
 }
 
 func (h *handler) artifactMetadata(prefix string, rows []store.MavenListUnderRow, java []byte) ([]byte, *answer, error) {
@@ -182,7 +201,7 @@ func (h *handler) artifactMetadata(prefix string, rows []store.MavenListUnderRow
 	sort.Strings(local.Versions)
 	if len(local.Versions) == 0 {
 		if java != nil {
-			return java, nil, nil
+			return passOn(java)
 		}
 		return nil, &answer{http.StatusNotFound, "no metadata here: nothing is deployed under " + prefix}, nil
 	}
@@ -215,7 +234,7 @@ func (h *handler) snapshotMetadata(prefix string, rows []store.MavenListUnderRow
 	}
 	if len(local.Files) == 0 {
 		if java != nil {
-			return java, nil, nil
+			return passOn(java)
 		}
 		// Deliberate: the 404 makes a resolver fall back to the literal name.
 		return nil, &answer{http.StatusNotFound, "no timestamped snapshots under " + prefix + " — resolve the literal -SNAPSHOT filename instead"}, nil
@@ -227,6 +246,16 @@ func (h *handler) snapshotMetadata(prefix string, rows []store.MavenListUnderRow
 		}
 	}
 	return []byte(snapshotDocument(groupID, artifactID, version, local)), nil, nil
+}
+
+// passOn answers the Java service's document as it is, when it is one: an
+// XML document whose root is <metadata>, not a login page.
+func passOn(java []byte) ([]byte, *answer, error) {
+	var root struct{ XMLName xml.Name }
+	if err := xml.Unmarshal(java, &root); err != nil || root.XMLName.Local != "metadata" {
+		return nil, nil, errNotMetadata
+	}
+	return java, nil, nil
 }
 
 // upstreamError marks a failure of the Java service, to answer it as one.

@@ -421,10 +421,11 @@ func TestUpstream(t *testing.T) {
 		t.Errorf("the local records after the import: %+v", local)
 	}
 
-	// The Java service is down: a list and a miss answer 502, a local blob still reads.
+	// The Java service is down: the list names every record held here, a
+	// miss answers 502, a local blob still reads.
 	java.down.Store(true)
-	if res, out := env.Request(t, "GET", base+"ci-baselines/blobs", agent, ""); res.StatusCode != 502 || !strings.Contains(out, `"message"`) {
-		t.Errorf("the list with the Java service down: %d %s", res.StatusCode, out)
+	if got := listOf(t, env, "ci-baselines", ""); len(got) != 4 {
+		t.Errorf("the list with the Java service down: %d records, want the 4 held here", len(got))
 	}
 	if res, out := blob("GET", strings.Repeat("e", 64)); res.StatusCode != 502 || !strings.Contains(out, `"message"`) {
 		t.Errorf("a miss with the Java service down: %d %s", res.StatusCode, out)

@@ -136,7 +136,7 @@ func Record(ctx context.Context, d *app.Deps, who upstream.Caller, e Entry) erro
 		return err
 	} else if !found && e.Repository == RepositoryOf(e.Ecosystem) {
 		// The Java route reads only the three fixed repositories.
-		got, err := askJava(ctx, d, who, e.Ecosystem, e.Name, e.Version)
+		got, err := askJava(upstream.Bounded(ctx), d, who, e.Ecosystem, e.Name, e.Version)
 		if err != nil {
 			return fmt.Errorf("contenthash: asking the Java service for %s@%s: %w", e.Name, e.Version, err)
 		}

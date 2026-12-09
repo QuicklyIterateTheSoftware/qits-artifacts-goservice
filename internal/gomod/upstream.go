@@ -18,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
@@ -50,7 +51,17 @@ func (h *handler) upstreamFailed(w http.ResponseWriter, err error) {
 		fail(w, http.StatusInternalServerError, differs.Error())
 		return
 	}
-	fail(w, http.StatusBadGateway, "the Java artifact service could not answer this request: "+err.Error())
+	fail(w, http.StatusBadGateway, "the Java artifact service could not answer this request")
+}
+
+// publishCheckFailed answers a publish that had to ask the Java service
+// whether the version is there, and could not. It fails closed: a version
+// is immutable, so the publish must not go ahead without the answer.
+func (h *handler) publishCheckFailed(w http.ResponseWriter, c coordinate, err error) {
+	h.d.Log.Warn("go: a publish could not ask the Java artifact service", "module", c.module, "version", c.version, "error", err)
+	httpkit.Close(w)
+	fail(w, http.StatusBadGateway, "cannot tell whether "+c.module+"@"+c.version+
+		" is already in the Java artifact service: it did not answer. Nothing was stored; try again later.")
 }
 
 // small reads one small document from the Java service into memory.
@@ -78,7 +89,7 @@ func absent(err error) bool {
 // upstreamList reads the Java store's @v/list. answered is false when the
 // upstream is off or has no published version of the module.
 func (h *handler) upstreamList(r *http.Request, repository, escapedModule string) (versions []Version, answered bool, err error) {
-	raw, _, err := h.small(r.Context(), upstream.CallerOf(r), Mount+"/"+repository+"/"+escapedModule+"/@v/list", maxListBytes)
+	raw, _, err := h.small(upstream.Listing(r.Context()), upstream.CallerOf(r), Mount+"/"+repository+"/"+escapedModule+"/@v/list", maxListBytes)
 	if absent(err) {
 		return nil, false, nil
 	}
@@ -95,7 +106,7 @@ func (h *handler) upstreamList(r *http.Request, repository, escapedModule string
 
 // upstreamLatest reads the Java store's @latest: its choice and the body.
 func (h *handler) upstreamLatest(r *http.Request, repository, escapedModule string) (v Version, body []byte, answered bool, err error) {
-	body, _, err = h.small(r.Context(), upstream.CallerOf(r), Mount+"/"+repository+"/"+escapedModule+"/@latest", MaxInfoBytes)
+	body, _, err = h.small(upstream.Listing(r.Context()), upstream.CallerOf(r), Mount+"/"+repository+"/"+escapedModule+"/@latest", MaxInfoBytes)
 	if absent(err) {
 		return Version{}, nil, false, nil
 	}
@@ -111,11 +122,12 @@ func (h *handler) upstreamLatest(r *http.Request, repository, escapedModule stri
 	return Version{}, nil, false, fmt.Errorf("%w: its @latest names no version", upstream.ErrBroken)
 }
 
-// upstreamHas says whether the Java store has the version published.
-// An error means "cannot tell": the caller must not read it as "absent".
+// upstreamHas says whether the Java store has the version published, within
+// the short timeout. An error means "cannot tell": the caller must not read
+// it as "absent".
 func (h *handler) upstreamHas(ctx context.Context, who upstream.Caller, c coordinate) (bool, error) {
 	// A .mod answers 200 there only when the version is visible.
-	there, _, err := h.d.Upstream.Exists(ctx, who, c.base()+".mod")
+	there, _, err := h.d.Upstream.Exists(upstream.Bounded(ctx), who, c.base()+".mod")
 	return there, err
 }
 

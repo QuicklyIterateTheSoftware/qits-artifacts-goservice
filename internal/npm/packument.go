@@ -228,13 +228,25 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository,
 }
 
 // view is the package for a read: with the upstream on, merged with the
-// Java packument. When the Java service does not answer, the read fails: a
-// packument that misses versions would make a client pick a wrong one.
+// Java packument. When the Java service fails (upstream.Outage), the view
+// is this store alone, if it holds a version; else the read fails, since
+// "could not ask" must not read as "not published".
 func (h *registry) view(r *http.Request, repository string, pkg packageName) (*view, error) {
-	java, err := h.javaPackument(r.Context(), upstream.CallerOf(r), repository, pkg,
-		"the versions of "+pkg.full+" that it holds are not known")
-	if err != nil {
-		return nil, err
+	java, err := h.readJavaPackument(upstream.Listing(r.Context()), upstream.CallerOf(r), repository, pkg)
+	if err == nil {
+		return h.load(r.Context(), repository, pkg, java)
 	}
-	return h.load(r.Context(), repository, pkg, java)
+	failed := javaError(err, "the versions of "+pkg.full+" that it holds are not known")
+	if !upstream.Outage(err) {
+		return nil, failed
+	}
+	v, lerr := h.load(r.Context(), repository, pkg, nil)
+	if lerr != nil {
+		return nil, lerr
+	}
+	if len(v.versions) == 0 {
+		return nil, failed
+	}
+	h.d.Log.Warn("npm: the Java artifact service failed; the packument lists this store only", "package", pkg.full, "error", err)
+	return v, nil
 }

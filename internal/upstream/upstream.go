@@ -26,9 +26,12 @@ package upstream
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"log/slog"
 	"net"
@@ -404,6 +407,10 @@ var relayHeaders = []string{
 // For a HEAD request r it sends the headers only, stores nothing, does not
 // call commit and returns nil.
 //
+// When the volume cannot take the copy (full, read-only), the client still
+// gets the whole body, under the same checks; nothing is stored, the error
+// is logged, and Relay returns ErrServed.
+//
 // When the body is staged complete and all of it went to the client, Relay
 // calls commit. commit moves the temp file into the family's layout and
 // writes its metadata. An error from commit is logged and returned as
@@ -465,10 +472,27 @@ func (c *Client) Relay(w http.ResponseWriter, r *http.Request, path string, o bl
 	out := &clientWriter{w: w, rc: http.NewResponseController(w), limit: c.stall()}
 	defer out.clearDeadline()
 
-	temp, err := c.Store.Stage(a.ctx, &tee{src: a.body, out: out}, o)
+	// When the digest is known, hash what the client gets too: if the
+	// volume fails, the rest still goes to the client and must be checked.
+	src := &digester{src: a.body}
+	if o.SHA256 != "" {
+		src.hash = sha256.New()
+	}
+	temp, err := c.Store.Stage(a.ctx, &tee{src: src, out: out}, o)
 	switch {
 	case err != nil && out.err != nil:
 		err = fmt.Errorf("upstream: the client went away: %w", out.err)
+	case err != nil && a.volumeFailed(ctx, err):
+		// The volume cannot take the copy (full, read-only): the client
+		// still gets every byte; only the store is lost.
+		c.log().Error("upstream: the copy could not be stored; the client gets the body anyway", "path", logPath(path), "error", err)
+		if rest := a.sendRest(src, out, o); rest != nil {
+			c.abort(path, rest)
+		}
+		if ferr := out.finish(); ferr != nil {
+			c.abort(path, fmt.Errorf("upstream: the client went away: %w", ferr))
+		}
+		return fmt.Errorf("%w: %w", ErrServed, err)
 	case err != nil:
 		err = a.stageError(ctx, err)
 	default:
@@ -795,6 +819,64 @@ func (a *answer) stageError(parent context.Context, err error) error {
 	}
 	// Not the Java service: the volume failed.
 	return fmt.Errorf("upstream: %w", err)
+}
+
+// volumeFailed reports whether a failed Stage failed on the volume, not
+// on the Java body, the caller, the cap or a digest. parent is the
+// caller's ctx.
+func (a *answer) volumeFailed(parent context.Context, err error) bool {
+	var tooLarge *blobfs.TooLargeError
+	return parent.Err() == nil && a.ctx.Err() == nil && !errors.As(err, &tooLarge) &&
+		!errors.Is(err, blobfs.ErrDigestMismatch) && !errors.Is(err, blobfs.ErrSizeMismatch) &&
+		!a.watch.fired.Load() && a.body.err == nil
+}
+
+// sendRest sends the rest of the body to the client after the store
+// failed, with the checks Stage would have made: the cap, the
+// Content-Length and the digest. The last byte stays held back.
+func (a *answer) sendRest(src *digester, out *clientWriter, o blobfs.WriteOptions) error {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			if o.MaxBytes > 0 && a.body.n > o.MaxBytes {
+				return fmt.Errorf("upstream: %w", &blobfs.TooLargeError{Limit: o.MaxBytes})
+			}
+			if werr := out.write(buf[:n]); werr != nil {
+				return fmt.Errorf("upstream: the client went away: %w", werr)
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			if a.watch.fired.Load() {
+				return fmt.Errorf("%w: nothing arrived for %s", ErrBroken, a.watch.limit)
+			}
+			return fmt.Errorf("%w: %v", ErrBroken, err)
+		}
+	}
+	if err := a.checkLength(); err != nil {
+		return err
+	}
+	if src.hash != nil && hex.EncodeToString(src.hash.Sum(nil)) != o.SHA256 {
+		return fmt.Errorf("%w: the body does not match its digest", ErrBroken)
+	}
+	return nil
+}
+
+// digester passes the body on and hashes it when hash is set.
+type digester struct {
+	src  io.Reader
+	hash hash.Hash
+}
+
+func (d *digester) Read(p []byte) (int, error) {
+	n, err := d.src.Read(p)
+	if d.hash != nil && n > 0 {
+		d.hash.Write(p[:n])
+	}
+	return n, err
 }
 
 // stallWatch cancels the request when one wait takes longer than limit.

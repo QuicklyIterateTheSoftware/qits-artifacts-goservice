@@ -2,11 +2,19 @@ package upstream
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 )
 
 // A listing call to a Java service that hangs ends after ShortTimeout, and
@@ -130,5 +138,47 @@ func TestOnlyAWholeOutageStartsThePause(t *testing.T) {
 	status.Store(0)
 	if err := c.GetJSON(ctx, Service(), "/x", 0, &v); !errors.Is(err, errSkipped) {
 		t.Errorf("after a 503, the next listing call: %v, want it skipped", err)
+	}
+}
+
+// When the volume cannot take the copy, Relay still sends the whole body,
+// checks its digest, and returns ErrServed without calling commit (review
+// S6). A body that fails its digest still aborts the response.
+func TestRelayServesWhenTheVolumeCannotStore(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	const body = "every byte of it"
+	sum := sha256.Sum256([]byte(body))
+	srv := java(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) })
+	dir := t.TempDir()
+	v, err := blobfs.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, ".tmp"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(filepath.Join(dir, ".tmp"), 0o750) })
+	c := newClient(t, srv.URL, v)
+	for _, c2 := range []struct {
+		digest string
+		ok     bool
+	}{{hex.EncodeToString(sum[:]), true}, {strings.Repeat("0", 64), false}} {
+		rec := httptest.NewRecorder()
+		committed := false
+		var err error
+		aborted := func() (aborted bool) {
+			defer func() { aborted = recover() == http.ErrAbortHandler }()
+			err = c.Relay(rec, httptest.NewRequest(http.MethodGet, "/x", nil), "/x", blobfs.WriteOptions{SHA256: c2.digest}, nil,
+				func(*Fetched) error { committed = true; return nil })
+			return false
+		}()
+		switch {
+		case c2.ok && (aborted || !errors.Is(err, ErrServed) || rec.Body.String() != body || committed):
+			t.Errorf("a good body: aborted %v, err %v, body %q, committed %v", aborted, err, rec.Body.String(), committed)
+		case !c2.ok && (!aborted || rec.Body.String() == body):
+			t.Errorf("a body that fails its digest: aborted %v, body %q", aborted, rec.Body.String())
+		}
 	}
 }

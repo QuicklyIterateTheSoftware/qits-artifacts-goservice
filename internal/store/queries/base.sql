@@ -57,3 +57,9 @@ WHERE path = $1 AND (accessed_at IS NULL OR accessed_at <= now() - INTERVAL '1 h
 -- Files and bytes per repository, for the repository list.
 SELECT repository, count(*)::bigint AS files, coalesce(sum(size_bytes), 0)::bigint AS bytes
 FROM stored_file GROUP BY repository;
+
+-- name: LockPath :exec
+-- One writer per path at a time, in both processes, to the end of the
+-- transaction: a publish, and the unlink after a delete. Class 3
+-- (app.LockClassPath): the path is a client's string.
+SELECT pg_advisory_xact_lock(3, hashtext(sqlc.arg(path)::text));

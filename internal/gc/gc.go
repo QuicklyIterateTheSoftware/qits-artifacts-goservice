@@ -182,7 +182,9 @@ func (g *GC) serveSweep(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := g.newRun().sweep(r.Context(), supplied)
+	// The sweep runs to its end when the caller hangs up: a sweep cut in
+	// the middle of a delete is what leaves work half done.
+	report, err := g.newRun().sweep(context.WithoutCancel(r.Context()), supplied)
 	if err != nil {
 		g.d.Fail(w, "gc sweep", err)
 		return

@@ -227,7 +227,8 @@ func (g *GC) orphanFile(ctx context.Context, repository string, info blobfs.Info
 		return nil
 	}
 	if remove {
-		if err := d.Volume.Delete(info.Rel); err != nil {
+		// Under the path lock, and only while no row names it.
+		if err := d.Files.RemoveOrphan(ctx, info.Rel); err != nil {
 			return err
 		}
 		d.Log.Info("gc: removed a file that no row names", "path", info.Rel, "bytes", now.Size)

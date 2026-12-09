@@ -43,4 +43,5 @@ func Lock(ctx context.Context, pool Acquirer, name string) (release func(), ok b
 const (
 	LockClassOCITag     = 1
 	LockClassNPMPackage = 2
+	LockClassPath       = 3 // files: one stored_file path
 )

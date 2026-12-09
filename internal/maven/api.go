@@ -205,12 +205,18 @@ func DeleteFiles(ctx context.Context, d *app.Deps, repository string, relPaths [
 			return err
 		}
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	// The rows are gone; the files follow. A file left behind (a failed
+	// unlink) has no row: not served, taken by a later publish or delete.
+	var failed error
 	for _, p := range volumePaths {
-		if err := d.Volume.Delete(p); err != nil {
-			return err
+		if err := d.Files.RemoveOrphan(ctx, p); err != nil && failed == nil {
+			failed = err
 		}
 	}
-	return tx.Commit(ctx)
+	return failed
 }
 
 // DeleteVersion deletes every file of one version directory
@@ -261,14 +267,26 @@ func ContentHashKeys(ctx context.Context, db store.DBTX, repository string) ([]H
 // versions whose pom is stored. It reads the local store only.
 type hashRegistry struct{}
 
+// Has also needs the pom's file on the volume: a version whose file is
+// gone is not published, so a CI run publishes it again and the publish
+// puts the file back.
 func (hashRegistry) Has(ctx context.Context, d *app.Deps, name, version string) (bool, error) {
 	versions, err := hashRegistry{}.Versions(ctx, d, name)
+	if err != nil {
+		return false, err
+	}
 	for _, v := range versions {
 		if v == version {
-			return true, err
+			groupID, artifactID, _ := strings.Cut(name, ":")
+			path, err := VolumePath(contenthash.RepositoryOf(contenthash.Maven),
+				strings.ReplaceAll(groupID, ".", "/")+"/"+artifactID+"/"+version+"/"+artifactID+"-"+version+".pom")
+			if err != nil {
+				return false, err
+			}
+			return d.Volume.Exists(path)
 		}
 	}
-	return false, err
+	return false, nil
 }
 
 // Versions: name is groupId:artifactId. Another shape has no version.

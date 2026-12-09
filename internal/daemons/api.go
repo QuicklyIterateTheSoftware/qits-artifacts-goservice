@@ -151,12 +151,12 @@ func DeleteIf(ctx context.Context, d *app.Deps, repository, name, version string
 	if _, err := q.DeleteStoredFile(ctx, row.Path); err != nil { // the daemons_binary row goes with it
 		return false, err
 	}
-	// The file goes before the commit. A publish of the same path waits on
-	// the deleted row until then, so it cannot lose its new file to this delete.
-	if err := d.Volume.Delete(row.Path); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	// The row is gone; the file follows, unless a publish took the path
+	// again (files.RemoveOrphan). A file left behind has no row.
+	return true, d.Files.RemoveOrphan(ctx, row.Path)
 }
 
 func entryOf(r store.DaemonsBinary) Entry {

@@ -242,9 +242,10 @@ func Delete(ctx context.Context, d *app.Deps, repository, pkg, version string) e
 	if err != nil {
 		return err
 	}
-	// The row is gone, so the file is not served any more. A file left by a
-	// failure here has no row: the next publish of the path replaces it.
-	return d.Volume.Delete(path)
+	// The row is gone, so the file is not served any more. The file follows
+	// unless a publish took the path again (files.RemoveOrphan); a file left
+	// by a failure here has no row: the next publish of the path replaces it.
+	return d.Files.RemoveOrphan(ctx, path)
 }
 
 // hashRegistry tells the content-hash reads which versions of the hosted
@@ -259,7 +260,20 @@ func (hashRegistry) Has(ctx context.Context, d *app.Deps, name, version string) 
 	if isNoRows(err) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	// A version whose tarball is gone from the volume is not published: a
+	// CI run publishes it again and the publish puts the file back.
+	pkg, err := parsePackage(name)
+	if err != nil {
+		return false, nil
+	}
+	path, err := tarballPath(contenthash.RepositoryOf(contenthash.NPM), pkg, version)
+	if err != nil {
+		return false, nil
+	}
+	return d.Volume.Exists(path)
 }
 
 func (hashRegistry) Versions(ctx context.Context, d *app.Deps, name string) ([]string, error) {

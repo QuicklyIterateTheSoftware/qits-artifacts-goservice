@@ -279,14 +279,18 @@ func DeleteVersionIf(ctx context.Context, d *app.Deps, repository, module, versi
 	if _, err := contenthash.Delete(ctx, tx, repository, contenthash.Go, module, version); err != nil {
 		return err
 	}
-	// Files go before the commit. A publish of the same path waits on the
-	// deleted row until then, so it cannot lose its new file to this delete.
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	// The rows are gone; the files follow, unless a publish took a path
+	// again (files.RemoveOrphan). A file left behind has no row.
+	var failed error
 	for _, row := range rows {
-		if err := d.Volume.Delete(row.Path); err != nil {
-			return err
+		if err := d.Files.RemoveOrphan(ctx, row.Path); err != nil && failed == nil {
+			failed = err
 		}
 	}
-	return tx.Commit(ctx)
+	return failed
 }
 
 // registry tells internal/contenthash which versions of a module are
@@ -298,7 +302,13 @@ func (registry) Has(ctx context.Context, d *app.Deps, name, version string) (boo
 		return false, nil
 	}
 	rows, err := d.Queries().GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: contenthash.RepositoryOf(contenthash.Go), ModulePath: name, Version: version})
-	return visible(kindsOf(rows)), err
+	byKind := kindsOf(rows)
+	if err != nil || !visible(byKind) {
+		return false, err
+	}
+	// A version whose zip is gone from the volume is not published: a CI
+	// run publishes it again and the publish puts the file back.
+	return d.Volume.Exists(byKind[KindZip].Path)
 }
 
 func (registry) Versions(ctx context.Context, d *app.Deps, name string) ([]string, error) {

@@ -10,7 +10,14 @@
 //     staged file into place, commits. A crash at any point leaves either
 //     nothing visible, or a file with no row, which the next publish of that
 //     path replaces and the GC removes.
-//   - A delete removes the row first, then the file.
+//   - A delete removes the row first and commits, then removes the file
+//     only when no row came back for the path meanwhile (RemoveOrphan). A
+//     publish and that removal take the same path lock, so a removal never
+//     takes the file of a publish. A file left without a row is harmless
+//     (not served, the next publish replaces it); a row without a file is
+//     the state to avoid.
+//   - A publish of the same bytes over a row whose file is gone puts the
+//     file back.
 package files
 
 import (
@@ -118,6 +125,9 @@ func (s *Files) put(ctx context.Context, t *blobfs.Temp, f New, within func(q *s
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	q := store.New(tx)
+	if err := q.LockPath(ctx, path); err != nil {
+		return 0, store.StoredFile{}, err
+	}
 	params := store.InsertStoredFileParams{
 		Path: path, Repository: f.Repository, SizeBytes: t.Size(), Sha256: t.SHA256(),
 		Sha1: optional(t.Sum(blobfs.SHA1)), Md5: optional(t.Sum(blobfs.MD5)), Sha512: optional(t.Sum(blobfs.SHA512)),
@@ -128,7 +138,16 @@ func (s *Files) put(ctx context.Context, t *blobfs.Temp, f New, within func(q *s
 	if taken {
 		// The path is taken, and its row is locked now. Compare.
 		if existing.Sha256 == t.SHA256() {
-			return Same, existing, nil
+			// A row whose file is gone (a lost disk write, an old delete):
+			// these are its bytes, so put them back.
+			there, err := s.Volume.Exists(path)
+			if err != nil || there {
+				return Same, existing, err
+			}
+			if err := t.Commit(path, blobfs.CreateOnly); err != nil && !errors.Is(err, blobfs.ErrExists) {
+				return 0, store.StoredFile{}, err
+			}
+			return Same, existing, tx.Commit(ctx)
 		}
 		if !replace {
 			return Different, existing, nil
@@ -204,17 +223,52 @@ func (s *Files) Open(ctx context.Context, path string) (*os.File, store.StoredFi
 }
 
 // Delete removes the row of path, then the file and the directories it
-// leaves empty. It reports whether there was a row.
+// leaves empty (RemoveOrphan). It reports whether there was a row; without
+// one it removes nothing: the file may be a publish's that has not
+// committed yet.
 func (s *Files) Delete(ctx context.Context, path string) (bool, error) {
 	path, err := blobfs.Clean(path)
 	if err != nil {
 		return false, err
 	}
 	n, err := store.New(s.DB).DeleteStoredFile(ctx, path)
-	if err != nil {
+	if err != nil || n == 0 {
 		return false, err
 	}
-	return n > 0, s.Volume.Delete(path)
+	return true, s.RemoveOrphan(ctx, path)
+}
+
+// RemoveOrphan removes the file at path and the directories it leaves
+// empty, unless the path has a row. Call it after the transaction that
+// deleted the row committed. It takes the path lock that a publish holds
+// until its commit, so it never removes a file a publish has stored: a
+// publish that came first has its row by then, one that comes later waits
+// and stores its file after the removal. It runs to its end when ctx ends.
+func (s *Files) RemoveOrphan(ctx context.Context, path string) error {
+	path, err := blobfs.Clean(path)
+	if err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := store.New(tx)
+	if err := q.LockPath(ctx, path); err != nil {
+		return err
+	}
+	switch _, err := q.GetStoredFile(ctx, path); {
+	case err == nil:
+		return nil // published again: the file is that publish's
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	if err := s.Volume.Delete(path); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Touch moves the file's accessed_at, at most once an hour. The GC reads it.

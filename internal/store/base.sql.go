@@ -207,6 +207,18 @@ func (q *Queries) ListStoredFilesUnder(ctx context.Context, arg ListStoredFilesU
 	return items, nil
 }
 
+const lockPath = `-- name: LockPath :exec
+SELECT pg_advisory_xact_lock(3, hashtext($1::text))
+`
+
+// One writer per path at a time, in both processes, to the end of the
+// transaction: a publish, and the unlink after a delete. Class 3
+// (app.LockClassPath): the path is a client's string.
+func (q *Queries) LockPath(ctx context.Context, path string) error {
+	_, err := q.db.Exec(ctx, lockPath, path)
+	return err
+}
+
 const lockStoredFile = `-- name: LockStoredFile :one
 SELECT path, repository, size_bytes, sha256, sha1, md5, sha512, content_type, stored_at, accessed_at, published_by, source, meta FROM stored_file WHERE path = $1 FOR UPDATE
 `

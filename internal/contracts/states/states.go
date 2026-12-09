@@ -382,6 +382,8 @@ func FamilyOf(method, path string) string {
 		return "backfill"
 	case has("/artifacts/api/release-origins"):
 		return "releaseorigin"
+	case has("/artifacts/api/inventory/"):
+		return "inventory"
 	case has("/artifacts/q/"):
 		return "apidocs"
 	case has("/artifacts/api/store/"):

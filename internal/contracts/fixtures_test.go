@@ -988,9 +988,10 @@ func TestFixturesStatesAndParams(t *testing.T) {
 			t.Errorf("%s: the set-up returns %v, the index records %v", state.Name, got, want)
 		}
 	}
-	// The Java service's 54, and the two backfill states of this service.
-	if len(index.States) != 56 {
-		t.Errorf("the index has %d states, want 56", len(index.States))
+	// The Java service's 54, the two backfill states and the three
+	// inventory states of this service.
+	if len(index.States) != 59 {
+		t.Errorf("the index has %d states, want 59", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

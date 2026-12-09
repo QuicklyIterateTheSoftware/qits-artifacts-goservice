@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/explorer"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/inventory"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
@@ -39,5 +40,6 @@ func All() []app.Family {
 		gc.Family(),
 		purge.Family(),
 		backfill.Family(),
+		inventory.Family(),
 	}
 }

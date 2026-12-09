@@ -13,9 +13,6 @@ import (
 	"testing"
 )
 
-// scratch is where the big test file goes: a real disk, never /tmp.
-const scratch = "/home/wohlben/code/qits-worktrees/qits-3560/scratch/oci"
-
 // A listener that notes when the server hands a file to the connection:
 // net.TCPConn.ReadFrom with a file is where the kernel's sendfile starts.
 type observingListener struct {
@@ -87,20 +84,13 @@ func TestABlobGETReachesSendfile(t *testing.T) {
 	}
 }
 
-// A 5 GiB blob (a sparse file on the scratch disk) is served with a heap
-// that does not grow with it.
+// A 5 GiB blob (a sparse file: it takes no space, also on a tmpfs) is
+// served with a heap that does not grow with it.
 func TestALargeBlobIsServedInBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("reads 5 GiB over loopback")
 	}
-	if err := os.MkdirAll(scratch, 0o750); err != nil {
-		t.Skipf("no scratch directory: %v", err)
-	}
-	dir, err := os.MkdirTemp(scratch, "sparse-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := t.TempDir()
 	env, _ := start(t, nil, nil)
 	handler, _ := instance(t, env, dir)
 	url, files := serveObserved(t, handler)
@@ -163,7 +153,9 @@ func TestALargeBlobIsServedInBoundedMemory(t *testing.T) {
 	allocated := after.TotalAlloc - before.TotalAlloc
 	t.Logf("%d bytes read, %d left as a file; heap before %d MiB, peak %d MiB; %d MiB allocated in all (client included)",
 		got, files.Load(), before.HeapAlloc>>20, peak>>20, allocated>>20)
-	if got != size || files.Load() < size-512 {
+	// Nearly all of it as a file: a write deadline or a short first write
+	// can send a few MiB the plain way.
+	if got != size || files.Load() < size-16<<20 {
 		t.Fatalf("%d bytes read, %d left as a file, want %d", got, files.Load(), int64(size))
 	}
 	if peak > before.HeapAlloc+64<<20 || allocated > 256<<20 {

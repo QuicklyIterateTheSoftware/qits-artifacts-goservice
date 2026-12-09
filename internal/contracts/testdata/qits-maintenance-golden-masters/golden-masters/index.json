@@ -1,0 +1,1697 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-maintenance",
+  "states": [
+    {
+      "name": "a bump that changed nothing",
+      "slug": "a-bump-that-changed-nothing",
+      "params": {
+        "bumpId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBump",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/{bumpId}",
+          "status": 200,
+          "file": "a-bump-that-changed-nothing/getBump.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.releaseRequestId"
+            ],
+            "instants": [
+              "$.startedAt",
+              "$.finishedAt"
+            ],
+            "strings": [
+              "$.branch",
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a bump that recorded its dependency changes",
+      "slug": "a-bump-that-recorded-its-dependency-changes",
+      "params": {
+        "sha": "d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencyChanges",
+          "method": "GET",
+          "path": "/maintenance/api/dependency-changes",
+          "query": {
+            "sha": "{sha}"
+          },
+          "status": 200,
+          "file": "a-bump-that-recorded-its-dependency-changes/listDependencyChanges.json",
+          "frozen": {
+            "ids": [
+              "$.commits[*].bumpId"
+            ],
+            "instants": [],
+            "strings": [
+              "$.commits[*].branch"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a catalogue-wide scan",
+      "slug": "a-catalogue-wide-scan",
+      "params": {
+        "scanId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getScan",
+          "method": "GET",
+          "path": "/maintenance/api/scans/{scanId}",
+          "status": 200,
+          "file": "a-catalogue-wide-scan/getScan.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.startedAt",
+              "$.finishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestScan",
+          "method": "POST",
+          "path": "/maintenance/api/scans",
+          "body": {
+            "scope": "INTERNAL"
+          },
+          "status": 202,
+          "file": "a-catalogue-wide-scan/requestScan.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a consumer whose ui interaction reaches two providers and an event",
+      "slug": "a-consumer-whose-ui-interaction-reaches-two-providers-and-an-event",
+      "params": {
+        "consumer": "qits-landing-app",
+        "interaction": "transition-work-status"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listUserflowTraces",
+          "method": "GET",
+          "path": "/maintenance/api/userflows/traces",
+          "query": {
+            "consumer": "{consumer}"
+          },
+          "status": 200,
+          "file": "a-consumer-whose-ui-interaction-reaches-two-providers-and-an-event/listUserflowTraces.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a failed bump",
+      "slug": "a-failed-bump",
+      "params": {
+        "bumpId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBump",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/{bumpId}",
+          "status": 200,
+          "file": "a-failed-bump/getBump.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.releaseRequestId"
+            ],
+            "instants": [
+              "$.startedAt",
+              "$.finishedAt"
+            ],
+            "strings": [
+              "$.branch"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a finished scan",
+      "slug": "a-finished-scan",
+      "params": {
+        "repoName": "contract-service",
+        "scanId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getScan",
+          "method": "GET",
+          "path": "/maintenance/api/scans/{scanId}",
+          "status": 200,
+          "file": "a-finished-scan/getScan.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [
+              "$.startedAt",
+              "$.finishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "requestScan",
+          "method": "POST",
+          "path": "/maintenance/api/scans",
+          "body": {
+            "scope": "INTERNAL",
+            "repository": "{repoName}"
+          },
+          "status": 202,
+          "file": "a-finished-scan/requestScan.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a provider whose deployed consumers call it",
+      "slug": "a-provider-whose-deployed-consumers-call-it",
+      "params": {
+        "provider": "contract-provider-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDeployedPactInteractions",
+          "method": "GET",
+          "path": "/maintenance/api/deployed-pacts/interactions",
+          "query": {
+            "provider": "{provider}"
+          },
+          "status": 200,
+          "file": "a-provider-whose-deployed-consumers-call-it/listDeployedPactInteractions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a provider whose deployed consumers publish pacts",
+      "slug": "a-provider-whose-deployed-consumers-publish-pacts",
+      "params": {
+        "provider": "contract-provider-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDeployedPacts",
+          "method": "GET",
+          "path": "/maintenance/api/deployed-pacts",
+          "query": {
+            "provider": "{provider}"
+          },
+          "status": 200,
+          "file": "a-provider-whose-deployed-consumers-publish-pacts/listDeployedPacts.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release nobody consumes",
+      "slug": "a-release-nobody-consumes",
+      "params": {
+        "repoName": "contract-ui-jslib",
+        "version": "2026.905.1"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getAdoptionByRelease",
+          "method": "GET",
+          "path": "/maintenance/api/adoption/by-release",
+          "query": {
+            "repository": "{repoName}",
+            "version": "{version}"
+          },
+          "status": 200,
+          "file": "a-release-nobody-consumes/getAdoptionByRelease.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request this service opened",
+      "slug": "a-release-request-this-service-opened",
+      "params": {
+        "repoName": "contract-service",
+        "requestId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getReleaseRequestMemory",
+          "method": "GET",
+          "path": "/maintenance/api/release-requests/{requestId}",
+          "status": 200,
+          "file": "a-release-request-this-service-opened/getReleaseRequestMemory.json",
+          "frozen": {
+            "ids": [
+              "$.requestId"
+            ],
+            "instants": [
+              "$.openedAt",
+              "$.updatedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request with a failed automation",
+      "slug": "a-release-request-with-a-failed-automation",
+      "params": {
+        "backingBranch": "release/contract-service-rr-1",
+        "branch": "feature/export",
+        "foldSha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "kind": "screenshot-baselines",
+        "qualifiedId": "contract-service-rr-1",
+        "repoName": "contract-service",
+        "repositoryId": "00000000-0000-4000-8000-000000000001",
+        "requestId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "runReleaseRequestAutomation",
+          "method": "POST",
+          "path": "/maintenance/api/release-requests/{requestId}/automations/{kind}/runs",
+          "body": {
+            "workItem": null,
+            "repository": "{repoName}"
+          },
+          "status": 202,
+          "file": "a-release-request-with-a-failed-automation/runReleaseRequestAutomation.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request with an automation to re-run",
+      "slug": "a-release-request-with-an-automation-to-re-run",
+      "params": {
+        "backingBranch": "release/contract-service-rr-1",
+        "branch": "feature/export",
+        "foldSha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "kind": "screenshot-baselines",
+        "qualifiedId": "contract-service-rr-1",
+        "repoName": "contract-service",
+        "repositoryId": "00000000-0000-4000-8000-000000000001",
+        "requestId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "runReleaseRequestAutomation",
+          "method": "POST",
+          "path": "/maintenance/api/release-requests/{requestId}/automations/{kind}/runs",
+          "body": {},
+          "status": 202,
+          "file": "a-release-request-with-an-automation-to-re-run/runReleaseRequestAutomation.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request with an automation to re-run for a work item",
+      "slug": "a-release-request-with-an-automation-to-re-run-for-a-work-item",
+      "params": {
+        "backingBranch": "release/contract-service-rr-1",
+        "branch": "feature/export",
+        "foldSha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "kind": "screenshot-baselines",
+        "qualifiedId": "contract-service-rr-1",
+        "repoName": "contract-service",
+        "repositoryId": "00000000-0000-4000-8000-000000000001",
+        "requestId": "00000000-0000-4000-8000-000000000002",
+        "workItem": "qits-112"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "runReleaseRequestAutomation",
+          "method": "POST",
+          "path": "/maintenance/api/release-requests/{requestId}/automations/{kind}/runs",
+          "body": {
+            "workItem": "{workItem}"
+          },
+          "status": 202,
+          "file": "a-release-request-with-an-automation-to-re-run-for-a-work-item/runReleaseRequestAutomation.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request with automations",
+      "slug": "a-release-request-with-automations",
+      "params": {
+        "backingBranch": "release/contract-service-rr-1",
+        "branch": "feature/export",
+        "foldSha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "kind": "screenshot-baselines",
+        "qualifiedId": "contract-service-rr-1",
+        "repoName": "contract-service",
+        "repositoryId": "00000000-0000-4000-8000-000000000001",
+        "requestId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listReleaseRequestAutomations",
+          "method": "GET",
+          "path": "/maintenance/api/release-requests/{requestId}/automations",
+          "query": {
+            "foldSha": "{foldSha}"
+          },
+          "status": 200,
+          "file": "a-release-request-with-automations/listReleaseRequestAutomations.json",
+          "frozen": {
+            "ids": [
+              "$.requestId",
+              "$.automations[*].bumpId"
+            ],
+            "instants": [
+              "$.automations[*].updatedAt"
+            ],
+            "strings": [
+              "$.automations[*].branch"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "triggerReleaseRequestAutomations",
+          "method": "POST",
+          "path": "/maintenance/api/release-requests/{requestId}/automations",
+          "body": {
+            "repository": "{repoName}",
+            "foldSha": "{foldSha}",
+            "previousFoldSha": null,
+            "changedSincePrevious": null,
+            "sourceBranches": [
+              "{branch}"
+            ],
+            "workItem": null,
+            "backingBranch": "{backingBranch}",
+            "qualifiedId": "{qualifiedId}"
+          },
+          "status": 200,
+          "file": "a-release-request-with-automations/triggerReleaseRequestAutomations.json",
+          "frozen": {
+            "ids": [
+              "$.requestId",
+              "$.automations[*].bumpId"
+            ],
+            "instants": [
+              "$.automations[*].updatedAt"
+            ],
+            "strings": [
+              "$.automations[*].branch"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release request with automations at its newest fold",
+      "slug": "a-release-request-with-automations-at-its-newest-fold",
+      "params": {
+        "backingBranch": "release/contract-service-rr-1",
+        "branch": "feature/export",
+        "foldSha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "kind": "screenshot-baselines",
+        "qualifiedId": "contract-service-rr-1",
+        "repoName": "contract-service",
+        "repositoryId": "00000000-0000-4000-8000-000000000001",
+        "requestId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listReleaseRequestAutomations",
+          "method": "GET",
+          "path": "/maintenance/api/release-requests/{requestId}/automations",
+          "status": 200,
+          "file": "a-release-request-with-automations-at-its-newest-fold/listReleaseRequestAutomations.json",
+          "frozen": {
+            "ids": [
+              "$.requestId",
+              "$.automations[*].bumpId"
+            ],
+            "instants": [
+              "$.automations[*].updatedAt"
+            ],
+            "strings": [
+              "$.automations[*].branch"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a release some consumers adopted",
+      "slug": "a-release-some-consumers-adopted",
+      "params": {
+        "repoName": "contract-ui-jslib",
+        "version": "2026.905.1"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getAdoptionByRelease",
+          "method": "GET",
+          "path": "/maintenance/api/adoption/by-release",
+          "query": {
+            "repository": "{repoName}",
+            "version": "{version}"
+          },
+          "status": 200,
+          "file": "a-release-some-consumers-adopted/getAdoptionByRelease.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId",
+              "$.adopters[*].catalogId"
+            ],
+            "instants": [
+              "$.adopters[*].adoptedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository whose manifests pin golden masters",
+      "slug": "a-repository-whose-manifests-pin-golden-masters",
+      "params": {
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRepository",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}",
+          "status": 200,
+          "file": "a-repository-whose-manifests-pin-golden-masters/getRepository.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with downstream components",
+      "slug": "a-repository-with-downstream-components",
+      "params": {
+        "repoName": "contract-ui-jslib",
+        "repositoryId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getAdoptionByRelease",
+          "method": "GET",
+          "path": "/maintenance/api/adoption/by-release",
+          "query": {
+            "repository": "{repoName}",
+            "version": "2026.905.1"
+          },
+          "status": 200,
+          "file": "a-repository-with-downstream-components/getAdoptionByRelease.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId",
+              "$.adopters[*].catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRepositoryDownstream",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repositoryId}/downstream",
+          "status": 200,
+          "file": "a-repository-with-downstream-components/getRepositoryDownstream.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId",
+              "$.downstream[*].catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "a-repository-with-downstream-components/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositoryDependents",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/dependents",
+          "status": 200,
+          "file": "a-repository-with-downstream-components/listRepositoryDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with nothing pinned",
+      "slug": "a-repository-with-nothing-pinned",
+      "params": {
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRepository",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}",
+          "status": 200,
+          "file": "a-repository-with-nothing-pinned/getRepository.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRepositoryDownstream",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/downstream",
+          "status": 200,
+          "file": "a-repository-with-nothing-pinned/getRepositoryDownstream.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps",
+          "query": {
+            "limit": "20",
+            "repository": "{repoName}"
+          },
+          "status": 200,
+          "file": "a-repository-with-nothing-pinned/listBumps.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositoryDependents",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/dependents",
+          "status": 200,
+          "file": "a-repository-with-nothing-pinned/listRepositoryDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a repository with pins and bumps",
+      "slug": "a-repository-with-pins-and-bumps",
+      "params": {
+        "repoName": "contract-javalib"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRepository",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}",
+          "status": 200,
+          "file": "a-repository-with-pins-and-bumps/getRepository.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRepositoryDownstream",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/downstream",
+          "status": 200,
+          "file": "a-repository-with-pins-and-bumps/getRepositoryDownstream.json",
+          "frozen": {
+            "ids": [
+              "$.catalogId",
+              "$.downstream[*].catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps",
+          "query": {
+            "limit": "20",
+            "repository": "{repoName}"
+          },
+          "status": 200,
+          "file": "a-repository-with-pins-and-bumps/listBumps.json",
+          "frozen": {
+            "ids": [
+              "$[*].id",
+              "$[*].releaseRequestId"
+            ],
+            "instants": [
+              "$[*].startedAt",
+              "$[*].finishedAt"
+            ],
+            "strings": [
+              "$[*].branch",
+              "$[*].message"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositoryDependents",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/dependents",
+          "status": 200,
+          "file": "a-repository-with-pins-and-bumps/listRepositoryDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.artifacts[*].dependents[*].occurredAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a stored SBOM check report",
+      "slug": "a-stored-sbom-check-report",
+      "params": {
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getSbomCheckReport",
+          "method": "GET",
+          "path": "/maintenance/api/sbom-check",
+          "status": 200,
+          "file": "a-stored-sbom-check-report/getSbomCheckReport.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.ranAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "runSbomCheck",
+          "method": "POST",
+          "path": "/maintenance/api/sbom-check/runs",
+          "status": 202,
+          "file": "a-stored-sbom-check-report/runSbomCheck.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.ranAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an artifact released in several versions",
+      "slug": "an-artifact-released-in-several-versions",
+      "params": {
+        "ecosystem": "maven",
+        "name": "eu.wohlben.qits:contract-core"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listArtifactVersions",
+          "method": "GET",
+          "path": "/maintenance/api/artifacts/versions",
+          "query": {
+            "ecosystem": "{ecosystem}",
+            "name": "{name}"
+          },
+          "status": 200,
+          "file": "an-artifact-released-in-several-versions/listArtifactVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].occurredAt",
+              "$[*].ingestedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an external package our releases embed",
+      "slug": "an-external-package-our-releases-embed",
+      "params": {
+        "name": "left-pad",
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "EXTERNAL",
+            "name": "left-pad"
+          },
+          "status": 200,
+          "file": "an-external-package-our-releases-embed/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].checkedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencyDependents",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies/dependents",
+          "query": {
+            "ecosystem": "npm",
+            "name": "left-pad"
+          },
+          "status": 200,
+          "file": "an-external-package-our-releases-embed/listDependencyDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.dependents[*].occurredAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "bumps owed to a repository",
+      "slug": "bumps-owed-to-a-repository",
+      "params": {
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBumpStanding",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/standing",
+          "status": 200,
+          "file": "bumps-owed-to-a-repository/getBumpStanding.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.standing[*].owedSince"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "dependencies matching a glob, some behind",
+      "slug": "dependencies-matching-a-glob-some-behind",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "INTERNAL",
+            "name": "*p*"
+          },
+          "status": 200,
+          "file": "dependencies-matching-a-glob-some-behind/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].checkedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "dependencies-matching-a-glob-some-behind/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "dependencies of a project, some behind",
+      "slug": "dependencies-of-a-project-some-behind",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "INTERNAL"
+          },
+          "status": 200,
+          "file": "dependencies-of-a-project-some-behind/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].checkedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "dependencies-of-a-project-some-behind/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "external dependencies matching a glob, some behind",
+      "slug": "external-dependencies-matching-a-glob-some-behind",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "EXTERNAL",
+            "name": "*p*"
+          },
+          "status": 200,
+          "file": "external-dependencies-matching-a-glob-some-behind/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].checkedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "external dependencies of a project, some behind",
+      "slug": "external-dependencies-of-a-project-some-behind",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "EXTERNAL"
+          },
+          "status": 200,
+          "file": "external-dependencies-of-a-project-some-behind/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].checkedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "manifests that pin artifacts",
+      "slug": "manifests-that-pin-artifacts",
+      "params": {
+        "repoName": "contract-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "ingestArtifactSbom",
+          "method": "POST",
+          "path": "/maintenance/api/artifacts/ingest",
+          "body": {
+            "ecosystem": "maven",
+            "name": "eu.wohlben.qits:qits-eventstream",
+            "version": "2026.811.1"
+          },
+          "status": 202,
+          "file": "manifests-that-pin-artifacts/ingestArtifactSbom.json",
+          "frozen": {
+            "ids": [
+              "$.id"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listArtifacts",
+          "method": "GET",
+          "path": "/maintenance/api/artifacts",
+          "status": 200,
+          "file": "manifests-that-pin-artifacts/listArtifacts.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].occurredAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "status": 200,
+          "file": "manifests-that-pin-artifacts/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencyDependents",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies/dependents",
+          "query": {
+            "ecosystem": "maven",
+            "name": "eu.wohlben.qits:qits-eventstream"
+          },
+          "status": 200,
+          "file": "manifests-that-pin-artifacts/listDependencyDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencyPins",
+          "method": "GET",
+          "path": "/maintenance/api/pins",
+          "status": 200,
+          "file": "manifests-that-pin-artifacts/listDependencyPins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt",
+              "$.repositories[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listImagePins",
+          "method": "GET",
+          "path": "/maintenance/api/pins/images",
+          "status": 200,
+          "file": "manifests-that-pin-artifacts/listImagePins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no dependencies",
+      "slug": "no-dependencies",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "INTERNAL"
+          },
+          "status": 200,
+          "file": "no-dependencies/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "no-dependencies/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no dependencies matching a glob",
+      "slug": "no-dependencies-matching-a-glob",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "INTERNAL",
+            "name": "nothing-matches-*"
+          },
+          "status": 200,
+          "file": "no-dependencies-matching-a-glob/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "no-dependencies-matching-a-glob/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no external dependencies",
+      "slug": "no-external-dependencies",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "EXTERNAL"
+          },
+          "status": 200,
+          "file": "no-external-dependencies/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no external dependencies matching a glob",
+      "slug": "no-external-dependencies-matching-a-glob",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listDependencies",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies",
+          "query": {
+            "kind": "EXTERNAL",
+            "name": "nothing-matches-*"
+          },
+          "status": 200,
+          "file": "no-external-dependencies-matching-a-glob/listDependencies.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no pending bumps",
+      "slug": "no-pending-bumps",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listPendingBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/pending",
+          "query": {
+            "limit": "20"
+          },
+          "status": 200,
+          "file": "no-pending-bumps/listPendingBumps.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": "$.bumps"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no released artifacts",
+      "slug": "no-released-artifacts",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listArtifactVersions",
+          "method": "GET",
+          "path": "/maintenance/api/artifacts/versions",
+          "query": {
+            "ecosystem": "maven",
+            "name": "eu.wohlben.qits:contract-core"
+          },
+          "status": 200,
+          "file": "no-released-artifacts/listArtifactVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listArtifacts",
+          "method": "GET",
+          "path": "/maintenance/api/artifacts",
+          "status": 200,
+          "file": "no-released-artifacts/listArtifacts.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencyDependents",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies/dependents",
+          "query": {
+            "ecosystem": "maven",
+            "name": "eu.wohlben.qits:contract-core"
+          },
+          "status": 200,
+          "file": "no-released-artifacts/listDependencyDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "no-released-artifacts/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no such bump",
+      "slug": "no-such-bump",
+      "params": {
+        "bumpId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBump",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/{bumpId}",
+          "status": 404,
+          "file": "no-such-bump/getBump.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [
+              "$.message"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no such repository",
+      "slug": "no-such-repository",
+      "params": {
+        "repoName": "contract-unknown-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRepository",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}",
+          "status": 404,
+          "file": "no-such-repository/getRepository.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRepositoryDownstream",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/downstream",
+          "status": 200,
+          "file": "no-such-repository/getRepositoryDownstream.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps",
+          "query": {
+            "limit": "20",
+            "repository": "{repoName}"
+          },
+          "status": 200,
+          "file": "no-such-repository/listBumps.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositoryDependents",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/dependents",
+          "status": 200,
+          "file": "no-such-repository/listRepositoryDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "pending bumps",
+      "slug": "pending-bumps",
+      "params": {
+        "awaitingReleaseBumpId": "00000000-0000-4000-8000-000000000001",
+        "convergedBumpId": "00000000-0000-4000-8000-000000000002",
+        "failedBumpId": "00000000-0000-4000-8000-000000000003",
+        "releaseOwedBumpId": "00000000-0000-4000-8000-000000000004",
+        "releasedBumpId": "00000000-0000-4000-8000-000000000005",
+        "requestedBumpId": "00000000-0000-4000-8000-000000000006",
+        "runningBumpId": "00000000-0000-4000-8000-000000000007"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBump",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/{releasedBumpId}",
+          "status": 200,
+          "file": "pending-bumps/getBump.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.releaseRequestId"
+            ],
+            "instants": [
+              "$.startedAt",
+              "$.finishedAt",
+              "$.releaseStateAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps",
+          "query": {
+            "limit": "20",
+            "repository": "contract-service"
+          },
+          "status": 200,
+          "file": "pending-bumps/listBumps.json",
+          "frozen": {
+            "ids": [
+              "$[*].id"
+            ],
+            "instants": [
+              "$[*].startedAt",
+              "$[*].finishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$"
+          }
+        },
+        {
+          "operationId": "listPendingBumps",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/pending",
+          "query": {
+            "limit": "20"
+          },
+          "status": 200,
+          "file": "pending-bumps/listPendingBumps.json",
+          "frozen": {
+            "ids": [
+              "$.bumps[*].id",
+              "$.bumps[*].releaseRequestId"
+            ],
+            "instants": [
+              "$.bumps[*].startedAt",
+              "$.bumps[*].finishedAt",
+              "$.bumps[*].releaseStateAt"
+            ],
+            "strings": [],
+            "listFilteredTo": "$.bumps"
+          }
+        }
+      ]
+    },
+    {
+      "name": "released artifacts, some behind",
+      "slug": "released-artifacts-some-behind",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listArtifacts",
+          "method": "GET",
+          "path": "/maintenance/api/artifacts",
+          "status": 200,
+          "file": "released-artifacts-some-behind/listArtifacts.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].occurredAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDependencyDependents",
+          "method": "GET",
+          "path": "/maintenance/api/dependencies/dependents",
+          "query": {
+            "ecosystem": "maven",
+            "name": "eu.wohlben.qits:contract-core"
+          },
+          "status": 200,
+          "file": "released-artifacts-some-behind/listDependencyDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.dependents[*].occurredAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listRepositories",
+          "method": "GET",
+          "path": "/maintenance/api/repositories",
+          "status": 200,
+          "file": "released-artifacts-some-behind/listRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$[*].lastScanAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the automation kinds catalogue",
+      "slug": "the-automation-kinds-catalogue",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listAutomationKinds",
+          "method": "GET",
+          "path": "/maintenance/api/automations/kinds",
+          "status": 200,
+          "file": "the-automation-kinds-catalogue/listAutomationKinds.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

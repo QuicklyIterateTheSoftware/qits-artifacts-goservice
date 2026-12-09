@@ -1,0 +1,307 @@
+package gogc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
+)
+
+// Strategy is the Java class name. The reports print it.
+const Strategy = "GoModulesGcStrategy"
+
+// Note is the Java strategy's note. The reports print it.
+const Note = "go-modules collects a published version only when nothing kept still needs it (qits-3108)." +
+	" Kept, in order: a version a go.mod on some repository's main requires; anything the" +
+	" go.mod requirements of the kept set reach; and the newest 2 releases per module. If" +
+	" the closure cannot be completed, nothing Go is collected that run."
+
+// at separates the module path from the version. Neither can contain it.
+const at = "@"
+
+// FailClosed is the rule of every Go identity on a run whose closure could
+// not be completed.
+func FailClosed(identity, reason string) string {
+	return "go collects nothing this run: the keep closure could not be completed at " + identity +
+		" — " + reason + ". A partial closure is never a deletion, so every go identity is kept"
+}
+
+// Adapter is the facts of the type "go-modules". Make one per run.
+type Adapter struct {
+	d *app.Deps
+	s settings.Settings
+}
+
+// New makes the adapter of one run.
+func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
+
+var _ engine.Adapter = (*Adapter)(nil)
+
+// Type is the repository type.
+func (a *Adapter) Type() repositories.Type { return repositories.GoModules }
+
+// repositoryNames are the repositories of this type.
+func (a *Adapter) repositoryNames(ctx context.Context) ([]string, error) {
+	rows, err := a.d.Queries().ListRepositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, row := range rows {
+		if row.Type == repositories.GoModules.Key {
+			names = append(names, row.Name)
+		}
+	}
+	return names, nil
+}
+
+func identityOf(v gomod.StoredVersion) string { return v.Module + at + v.Version }
+
+func blobsOf(v gomod.StoredVersion) []engine.Blob {
+	blobs := make([]engine.Blob, 0, len(v.Files))
+	for _, f := range v.Files {
+		blobs = append(blobs, engine.FileBlob(f.Path, f.SHA256, f.SizeBytes, f.StoredAt))
+	}
+	return blobs
+}
+
+// Released: a canonical version that is no pre-release and no
+// pseudo-version. The platform publishes v0.YYYYMMDD.HMMSS.
+func Released(version string) bool {
+	v, ok := gomod.ParseVersion(version)
+	return ok && !v.IsPrerelease() && !v.IsPseudo()
+}
+
+func candidateOf(v gomod.StoredVersion) engine.Candidate {
+	return engine.Candidate{
+		Repository: v.Repository,
+		Identity:   identityOf(v),
+		// The group is the module, so two modules never spend each other's
+		// "newest two" slots.
+		Group:        v.Repository + "/" + v.Module,
+		Released:     Released(v.Version),
+		LastAccessAt: v.LastAccessAt(),
+		Blobs:        blobsOf(v),
+		StampedAt:    v.StampedAt(),
+	}
+}
+
+// Enumerate lists every version that has a stored file, also one that is not
+// visible yet (a .mod without its .zip).
+func (a *Adapter) Enumerate(ctx context.Context) ([]engine.Candidate, error) {
+	names, err := a.repositoryNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	candidates := []engine.Candidate{}
+	for _, name := range names {
+		versions, err := gomod.ListVersions(ctx, a.d.DB, name)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range versions {
+			candidates = append(candidates, candidateOf(v))
+		}
+	}
+	return candidates, nil
+}
+
+// PinnedBy returns the keeps of this type: a maintenance pin first, then the
+// go.mod closure of the kept set. The seeds of the closure are the engine's
+// newest two releases of every module and the pinned identities.
+func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
+	var hosted, seeds, repositoryNames []string
+	seenRepository := map[string]bool{}
+	for _, c := range candidates {
+		hosted = append(hosted, c.Identity)
+		if !seenRepository[c.Repository] {
+			seenRepository[c.Repository] = true
+			repositoryNames = append(repositoryNames, c.Repository)
+		}
+	}
+	belt := engine.LastReleases(candidates, a.Less)
+	for i, c := range candidates {
+		if _, in := belt[i]; in {
+			seeds = append(seeds, c.Identity)
+		}
+	}
+	for _, identity := range hosted {
+		if p.PinsGoCoordinate(identity) != "" {
+			seeds = append(seeds, identity)
+		}
+	}
+
+	// Where the go.mod of each identity is. As in the Java service, the
+	// first repository that holds an identity answers for it.
+	mods := map[string]gomod.File{}
+	known := map[string]bool{}
+	for _, name := range repositoryNames {
+		versions, err := gomod.ListVersions(ctx, a.d.DB, name)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range versions {
+			identity := identityOf(v)
+			if known[identity] {
+				continue
+			}
+			known[identity] = true
+			for _, f := range v.Files {
+				if f.Kind == gomod.KindMod {
+					mods[identity] = f
+				}
+			}
+		}
+	}
+	reached, gap := From(seeds, hosted, DocumentsFunc(func(identity string) ([]byte, bool, error) {
+		f, ok := mods[identity]
+		if !ok {
+			return nil, false, nil
+		}
+		mod, err := a.read(f)
+		return mod, true, err
+	}))
+
+	if gap != nil {
+		everything := FailClosed(gap.Identity, gap.Reason)
+		if a.d.Log != nil {
+			a.d.Log.WarnContext(ctx, "gc: "+everything)
+		}
+		return func(c engine.Candidate) string {
+			if rule := p.PinsGoCoordinate(c.Identity); rule != "" {
+				return rule
+			}
+			return everything
+		}, nil
+	}
+	return func(c engine.Candidate) string {
+		if rule := p.PinsGoCoordinate(c.Identity); rule != "" {
+			return rule
+		}
+		return reached[c.Identity]
+	}, nil
+}
+
+// read reads one go.mod from the volume, at most MaxGoModBytes.
+func (a *Adapter) read(f gomod.File) ([]byte, error) {
+	file, _, err := a.d.Volume.OpenFile(f.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	mod, err := io.ReadAll(io.LimitReader(file, MaxGoModBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(mod) > MaxGoModBytes {
+		return nil, fmt.Errorf("blob %s is larger than %d bytes", f.SHA256, MaxGoModBytes)
+	}
+	return mod, nil
+}
+
+// Less orders two candidates, oldest first: by semver precedence, a version
+// that does not parse below every version that does, ties by identity.
+func (a *Adapter) Less(x, y engine.Candidate) bool {
+	if c := compareVersions(versionOf(x.Identity), versionOf(y.Identity)); c != 0 {
+		return c < 0
+	}
+	return x.Identity < y.Identity
+}
+
+func compareVersions(left, right string) int {
+	l, okL := gomod.ParseVersion(left)
+	r, okR := gomod.ParseVersion(right)
+	switch {
+	case okL && okR:
+		return l.Compare(r)
+	case okL:
+		return 1
+	case okR:
+		return -1
+	}
+	return strings.Compare(left, right)
+}
+
+func versionOf(identity string) string {
+	return identity[strings.LastIndex(identity, at)+1:]
+}
+
+// errGone and errYoung are the answers of the last check under the
+// version's lock.
+var (
+	errGone  = errors.New("the version has no file any more")
+	errYoung = errors.New("the version is inside the grace window")
+)
+
+// Delete removes the dead versions, each whole and in its own transaction:
+// files, rows and the content hash together (gomod.DeleteVersionIf).
+func (a *Adapter) Delete(ctx context.Context, plan engine.Plan, grace engine.Grace) (engine.Applied, error) {
+	applied := engine.Applied{Deleted: []engine.Identity{}, Withheld: []engine.Identity{}, Errors: []string{}, Freed: []engine.Blob{}}
+	// What is stored now, read once per repository.
+	stored := map[string]map[string]bool{}
+	for _, dead := range plan.Dead {
+		if err := ctx.Err(); err != nil {
+			return applied, err
+		}
+		now, read := stored[dead.Repository]
+		if !read {
+			versions, err := gomod.ListVersions(ctx, a.d.DB, dead.Repository)
+			if err != nil {
+				return applied, err
+			}
+			now = map[string]bool{}
+			for _, v := range versions {
+				now[identityOf(v)] = true
+			}
+			stored[dead.Repository] = now
+		}
+		if !now[dead.Identity.Identity] {
+			applied.Errors = append(applied.Errors, dead.Identity.Identity+": no such go version — the store moved since planning")
+			applied.AlreadyGone++
+			continue
+		}
+		cut := strings.LastIndex(dead.Identity.Identity, at)
+		module, version := dead.Identity.Identity[:cut], dead.Identity.Identity[cut+1:]
+		// The grace check runs under the version's lock, on the stamps and
+		// files as they are now: a file published a moment ago withholds the
+		// version, and no file can arrive between the check and the delete.
+		var freed []engine.Blob
+		err := gomod.DeleteVersionIf(ctx, a.d, dead.Repository, module, version, func(v gomod.StoredVersion) error {
+			if len(v.Files) == 0 {
+				return errGone
+			}
+			freed = blobsOf(v)
+			if grace.Holds(v.StampedAt(), freed) {
+				return errYoung
+			}
+			return nil
+		})
+		switch {
+		case err == nil:
+			applied.Deleted = append(applied.Deleted, dead.Identity)
+			applied.Freed = append(applied.Freed, freed...)
+		case errors.Is(err, errYoung):
+			applied.Withheld = append(applied.Withheld, dead.Identity)
+		case errors.Is(err, errGone), errors.Is(err, gomod.ErrNoSuchVersion):
+			applied.Errors = append(applied.Errors, dead.Identity.Identity+": "+goneAtDelete(module, version))
+			applied.AlreadyGone++
+		default:
+			applied.Errors = append(applied.Errors, dead.Identity.Identity+": "+err.Error())
+		}
+	}
+	return applied, nil
+}
+
+// goneAtDelete is the Java service's sentence for a version that went
+// between the read and the delete.
+func goneAtDelete(module, version string) string {
+	return "no such go version " + module + at + version + " to collect — the store moved since the plan was computed"
+}

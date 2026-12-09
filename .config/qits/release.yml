@@ -22,8 +22,14 @@ contracts:
   golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
   entities: docs/entities.json
   database: docs/database/
-  # One line per pacts/<repository>_<provider>.json. The GC family adds its five pin sources.
+  # One line per pacts/<repository>_<provider>.json.
   pacts:
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
     qits-artifacts-service: { packages: [maven] }
+    # The five pin sources of the GC (internal/gc/pins).
+    qits-deployments-service: { packages: [maven] }
+    qits-ci-service: { packages: [maven] }
+    qits-maintenance-service: { packages: [maven] }
+    qits-workspaces-goservice: { packages: [maven] }
+    qits-projects-service: { packages: [maven] }

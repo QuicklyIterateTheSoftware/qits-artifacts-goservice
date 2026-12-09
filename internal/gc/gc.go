@@ -1,30 +1,191 @@
 // Package gc is the garbage collection: plan and sweep under
-// /artifacts/api/gc (java-surface.md, Parts 16 and 17). A sweep deletes
-// files and their rows together, and never by walking the database alone.
+// /artifacts/api/gc (java-surface.md, Parts 16 and 17).
 //
-// STUB: every route is registered with its roles and answers 501. The owner
-// of this family replaces the handlers; see AGENTS.md, "Building a family".
-// A sweep must hold app.Lock(ctx, pool, "gc:sweep"): two processes run during
-// a deploy.
+//	GET, POST /artifacts/api/gc/plan           what a sweep run now would do; changes nothing
+//	GET, POST /artifacts/api/gc/repositories   the same plan, one line per repository
+//	POST      /artifacts/api/gc/sweep          the sweep
+//
+// A POST may carry the pins of the platform ({"pins":{...}}, what
+// qits-orchestrator sends); without them the service reads its five pin
+// sources itself. A pin source that does not answer is never an HTTP error:
+// the plan says executable:false and the sweep says "aborted", both with 200.
+//
+// The parts:
+//
+//	settings    the configuration
+//	pins        the pins of a run: the five sources, supplied or read over HTTP
+//	engine      the one retention rule, and the seam of a repository type
+//	<type>gc    one adapter per collected type, with its keep closure
+//	this        the planner, the sweep, the orphan sweep, the reports, the routes
+//
+// A sweep deletes files and their rows together, through the families' Go
+// APIs, and never by walking the database alone. One sweep runs at a time
+// (app.Lock). While the old Java service is the upstream, nothing is
+// deleted (migration.go).
 package gc
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"sync"
+
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 )
 
-// Family is this package's entry in internal/families. The Java service
-// leaves GET /gc/repositories out of its API document.
-func Family() app.Family {
-	return app.Family{Name: "gc", Register: Register, Hidden: []string{"GET /artifacts/api/gc/repositories"}}
+// GC is the garbage collection of one service instance.
+type GC struct {
+	d *app.Deps
+
+	mu       sync.Mutex
+	settings settings.Settings
+	// invalid is why the settings could not be read; the start then fails.
+	invalid error
+
+	// build makes the strategies of one run. read reads the pins of one run.
+	// Both are fields so that a test can put its own in.
+	build func(d *app.Deps, s settings.Settings) []strategy
+	read  func(ctx context.Context, s settings.Settings, supplied *pins.Supplied) *pins.Pins
 }
 
-// Register registers the routes.
+// instances holds one GC per service instance (*app.Deps -> *GC).
+var instances sync.Map
+
+// For returns the GC of a service instance. The first call builds it with
+// the settings of the environment.
+func For(d *app.Deps) *GC {
+	if g, ok := instances.Load(d); ok {
+		return g.(*GC)
+	}
+	s, err := settings.FromEnv(d.Config.Domain)
+	g := &GC{d: d, settings: s, invalid: err, build: strategiesOf}
+	g.read = func(ctx context.Context, s settings.Settings, supplied *pins.Supplied) *pins.Pins {
+		return pins.NewReader(d, s).Read(ctx, supplied)
+	}
+	actual, _ := instances.LoadOrStore(d, g)
+	return actual.(*GC)
+}
+
+// Configure changes the settings of this instance. For tests and for the
+// set-up of a contract state.
+func (g *GC) Configure(change func(*settings.Settings)) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	change(&g.settings)
+	g.invalid = nil
+}
+
+func (g *GC) current() settings.Settings {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	s := g.settings
+	// A run must not see a later change of the map.
+	s.Types = make(map[string]settings.TypeEntry, len(g.settings.Types))
+	for wire, entry := range g.settings.Types {
+		s.Types[wire] = entry
+	}
+	return s
+}
+
+// Family is this package's entry in internal/families. The Java service
+// leaves GET /gc/repositories out of its API document. A setting that
+// cannot be read stops the start.
+func Family() app.Family {
+	return app.Family{
+		Name: "gc", Register: Register, Hidden: []string{"GET /artifacts/api/gc/repositories"},
+		Start: func(_ context.Context, d *app.Deps) error {
+			g := For(d)
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			return g.invalid
+		},
+	}
+}
+
+// FamilyWith is Family with the given settings in place of the environment's.
+func FamilyWith(s settings.Settings) app.Family {
+	f := Family()
+	set := func(d *app.Deps) { For(d).Configure(func(current *settings.Settings) { *current = s }) }
+	f.Start = func(_ context.Context, d *app.Deps) error { set(d); return nil }
+	f.Register = func(mux app.Mux, d *app.Deps) { set(d); Register(mux, d) }
+	return f
+}
+
+// Register registers the routes. Who may call (GcPlanController): a read of
+// the plan is open to every reader role; a plan with supplied pins needs
+// admin or system; the sweep needs system.
 func Register(mux app.Mux, d *app.Deps) {
-	stub := httpkit.NotImplemented("gc")
-	mux.Handle("GET /artifacts/api/gc/plan", d.Read(stub))
-	mux.Handle("POST /artifacts/api/gc/plan", d.Roles(app.RoleAdmin, app.RoleSystem)(stub))
-	mux.Handle("GET /artifacts/api/gc/repositories", d.Read(stub))
-	mux.Handle("POST /artifacts/api/gc/repositories", d.Roles(app.RoleAdmin, app.RoleSystem)(stub))
-	mux.Handle("POST /artifacts/api/gc/sweep", d.Roles(app.RoleSystem)(stub))
+	g := For(d)
+	mux.Handle("GET /artifacts/api/gc/plan", d.Read(http.HandlerFunc(g.servePlan)))
+	mux.Handle("POST /artifacts/api/gc/plan", d.Roles(app.RoleAdmin, app.RoleSystem)(http.HandlerFunc(g.servePlan)))
+	mux.Handle("GET /artifacts/api/gc/repositories", d.Read(http.HandlerFunc(g.serveRepositories)))
+	mux.Handle("POST /artifacts/api/gc/repositories", d.Roles(app.RoleAdmin, app.RoleSystem)(http.HandlerFunc(g.serveRepositories)))
+	mux.Handle("POST /artifacts/api/gc/sweep", d.Roles(app.RoleSystem)(http.HandlerFunc(g.serveSweep)))
+}
+
+// maxBody is the largest request body: the five pin documents are small.
+const maxBody = 32 << 20
+
+// supplied reads the optional pins of a POST. ok is false when it answered
+// 400: a caller that meant to supply pins and mistyped them must not get a
+// run that read other ones.
+func (g *GC) supplied(w http.ResponseWriter, r *http.Request) (*pins.Supplied, bool) {
+	if r.Method != http.MethodPost || r.Body == nil {
+		return nil, true
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err == nil {
+		var s *pins.Supplied
+		if s, err = pins.ParseSupplied(body); err == nil {
+			return s, true
+		}
+	}
+	httpkit.Message(w, http.StatusBadRequest,
+		`the gc request body must be {"pins":{"deployments":…,"ciDaemon":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…}} or absent: `+err.Error())
+	return nil, false
+}
+
+func (g *GC) servePlan(w http.ResponseWriter, r *http.Request) {
+	supplied, ok := g.supplied(w, r)
+	if !ok {
+		return
+	}
+	report, err := g.newRun().plan(r.Context(), supplied)
+	if err != nil {
+		g.d.Fail(w, "gc plan", err)
+		return
+	}
+	httpkit.JSON(w, http.StatusOK, report)
+}
+
+func (g *GC) serveRepositories(w http.ResponseWriter, r *http.Request) {
+	supplied, ok := g.supplied(w, r)
+	if !ok {
+		return
+	}
+	report, err := g.newRun().plan(r.Context(), supplied)
+	if err != nil {
+		g.d.Fail(w, "gc plan", err)
+		return
+	}
+	httpkit.JSON(w, http.StatusOK, repositoriesReport{
+		GeneratedAt: report.GeneratedAt, Executable: report.Executable, PinFailures: report.PinFailures,
+		GraceWindow: report.GraceWindow, Repositories: report.Repositories,
+	})
+}
+
+func (g *GC) serveSweep(w http.ResponseWriter, r *http.Request) {
+	supplied, ok := g.supplied(w, r)
+	if !ok {
+		return
+	}
+	report, err := g.newRun().sweep(r.Context(), supplied)
+	if err != nil {
+		g.d.Fail(w, "gc sweep", err)
+		return
+	}
+	httpkit.JSON(w, http.StatusOK, report)
 }

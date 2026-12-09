@@ -5,18 +5,28 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	gcpins "qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
+	cigoldenmasters "qits.wohlben.eu/qits-ci-golden-masters"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	projectsgoldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
+	workspacesgoldenmasters "qits.wohlben.eu/qits-workspaces-golden-masters"
 )
 
 // ownPacts are this service's calls to other services, each built from the
@@ -28,16 +38,11 @@ import (
 //     listener, which starts at the beginning of the log;
 //   - the Java qits-artifacts-service: the copy on a local miss
 //     (internal/upstream). Temporary: it goes with the upstream.
-//
-// SEAM FOR THE GC FAMILY: its five pin sources (qits-ci, qits-deployments,
-// qits-maintenance, qits-projects, qits-workspaces; java-surface.md Part 19
-// section 1) get one pact each here when internal/gc makes the calls: add
-// the provider's golden-masters module to go.mod, a function like
-// upstreamPact below, and the provider under contracts.pacts in
-// .config/qits/release.yml. TestEveryCallHasAPact fails until then, which
-// is the reminder.
+//   - the five pin sources of the GC (qits-deployments, qits-ci,
+//     qits-maintenance, qits-workspaces, qits-projects; java-surface.md
+//     Part 19 section 1): one pact each, see pinSourcePacts.
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
-	return []contracts.ConsumerPact{
+	return append([]contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
 			Discover: auth.PactDiscover, JWKS: auth.PactJWKS, Mint: auth.PactMint,
 			// The gate: a caller's client pair, a qits_tok_ value, and the
@@ -52,6 +57,81 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			},
 		}),
 		upstreamPact(t),
+	}, pinSourcePacts(t)...)
+}
+
+// pinClient is the call site of the GC's five pin reads, as the call guard
+// names it.
+const pinClient = "internal/gc/pins.Reader.get"
+
+// pinSourcePacts are the GC's reads of its five pin sources, one pact per
+// source. A plan or a sweep without supplied pins makes all five (the Java
+// pacts name getGcPlan as the trigger, and so do these).
+//
+// Each row runs the real reader against the mock: the source of the row at
+// the mock, the other four at an address nothing listens on, since a run
+// always asks all five. The row passes when its source answered with keeps.
+// A row binds only the members the reader reads.
+//
+// qits-ci, qits-workspaces and qits-projects publish their golden masters as
+// a Go module. qits-deployments and qits-maintenance publish maven and npm
+// packages only, so their recordings are copied from the maven jars
+// (eu.wohlben.qits:qits-deployments-golden-masters:2026.1208.124713,
+// qits-maintenance-golden-masters:2026.1207.134310, the versions the Java
+// service builds its pacts from) into testdata/: the index whole, and the one
+// answer the row reads. Replace each copy with the module when its provider
+// publishes one.
+func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
+	root := contracts.RepositoryRoot(".")
+	decl, err := contracts.ReadDeclaration(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := func(module string) fs.FS {
+		return os.DirFS(filepath.Join(root, "internal", "contracts", "testdata", module))
+	}
+	// read runs one GC pin read with source i at the mock and returns that
+	// source's entry in the report.
+	read := func(ctx context.Context, i int, base string) gcpins.Source {
+		const nowhere = "http://127.0.0.1:1"
+		at := [5]settings.PinSource{}
+		for j := range at {
+			at[j] = settings.PinSource{BaseURL: nowhere, Timeout: 5 * time.Second}
+		}
+		at[i].BaseURL = base
+		s := settings.Defaults("example.org")
+		s.Deployments, s.CI, s.Maintenance, s.Workspaces, s.Projects = at[0], at[1], at[2], at[3], at[4]
+		return gcpins.NewReader(&app.Deps{}, s).Read(ctx, nil).Sources[i]
+	}
+	pact := func(golden *contracts.GoldenMasters, i int, state, operationID, suffix string, consumes ...string) contracts.ConsumerPact {
+		return golden.Pact(t, decl.Repository, nil, contracts.GoldenRow{
+			Trigger: contracts.OnOperation("getGcPlan"), State: state, OperationID: operationID, Client: pinClient,
+			Consumes: consumes,
+			Call: func(ctx context.Context, base string, op contracts.Operation) error {
+				got := read(ctx, i, base+strings.TrimSuffix(op.Path, suffix))
+				if !got.Answered || len(got.Keeps) == 0 {
+					return fmt.Errorf("the pin source did not answer with keeps: %+v", got)
+				}
+				return nil
+			},
+		})
+	}
+	return []contracts.ConsumerPact{
+		pact(contracts.MustReadGoldenMasters(t, copied("qits-deployments-golden-masters"), "qits-deployments-service"), 0,
+			"an application deployed in an environment", "listPins", "/pins",
+			"pins[].applicationName", "pins[].shas[]"),
+		pact(contracts.MustReadGoldenMasters(t, cigoldenmasters.FS, "qits-ci-service"), 1,
+			"a pinned daemon", "getDaemonPin", "/daemon",
+			"daemonName", "daemonVersion", "previousDaemonVersion", "source"),
+		pact(contracts.MustReadGoldenMasters(t, copied("qits-maintenance-golden-masters"), "qits-maintenance-service"), 2,
+			"manifests that pin artifacts", "listDependencyPins", "/pins",
+			"pins[].ecosystem", "pins[].name", "pins[].version"),
+		pact(contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice"), 3,
+			"a configured workspace image", "listLaunchPins", "/pins",
+			"pins[].image", "pins[].version"),
+		pact(contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-service"), 4,
+			"an agent launch image in use", "listLaunchPins", "/pins",
+			"pins[].image", "pins[].version"),
 	}
 }
 

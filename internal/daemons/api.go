@@ -105,6 +105,60 @@ func Delete(ctx context.Context, d *app.Deps, repository, name, version string) 
 	return d.Files.Delete(ctx, e.Path)
 }
 
+// DeleteIf is Delete with a last check under the file row's lock, for the
+// GC. allow gets the version as it is stored now, with StoredAt. When allow
+// returns an error, nothing is deleted and that error is returned. The row
+// and the file go in one transaction, so the version is deleted whole or
+// not at all. A nil allow deletes always.
+func DeleteIf(ctx context.Context, d *app.Deps, repository, name, version string, allow func(Entry) error) (bool, error) {
+	tx, err := d.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	q := store.New(tx)
+	key := store.DaemonsGetBinaryParams{Repository: repository, Name: name, Version: version}
+	seen, err := q.DaemonsGetBinary(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	file, err := q.LockStoredFile(ctx, seen.Path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Read the row again under the lock: it may have gone and come back
+	// (a delete, then a new publish) while this waited.
+	row, err := q.DaemonsGetBinary(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if allow != nil {
+		e := entryOf(row)
+		e.StoredAt = file.StoredAt.Time
+		if err := allow(e); err != nil {
+			return false, err
+		}
+	}
+	if _, err := q.DeleteStoredFile(ctx, row.Path); err != nil { // the daemons_binary row goes with it
+		return false, err
+	}
+	// The file goes before the commit. A publish of the same path waits on
+	// the deleted row until then, so it cannot lose its new file to this delete.
+	if err := d.Volume.Delete(row.Path); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
 func entryOf(r store.DaemonsBinary) Entry {
 	return Entry{
 		Repository: r.Repository, Name: r.Name, Version: r.Version, Path: r.Path, SHA256: r.Sha256, SizeBytes: r.SizeBytes,

@@ -1,0 +1,67 @@
+package settings
+
+import (
+	"testing"
+	"time"
+)
+
+func TestISO(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "P0D", 6 * time.Hour: "PT6H", 24 * time.Hour: "P1D", 30 * 24 * time.Hour: "P30D",
+		36 * time.Hour: "PT36H", 90 * time.Minute: "PT1H30M", 10 * time.Second: "PT10S", 500 * time.Millisecond: "PT0.5S",
+	} {
+		if got := ISO(d); got != want {
+			t.Errorf("ISO(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestParseISO(t *testing.T) {
+	for text, want := range map[string]time.Duration{
+		"P0D": 0, "P30D": 30 * 24 * time.Hour, "PT6H": 6 * time.Hour, "PT10S": 10 * time.Second,
+		"P1DT12H": 36 * time.Hour, "PT0.5S": 500 * time.Millisecond, "pt6h": 6 * time.Hour, "6h": 6 * time.Hour,
+	} {
+		got, err := ParseISO(text)
+		if err != nil || got != want {
+			t.Errorf("ParseISO(%q) = %v, %v; want %v", text, got, err, want)
+		}
+	}
+	for _, text := range []string{"", "P", "PT", "6", "P6H", "PT6D", "-PT6H", "P1.5D", "cache"} {
+		if _, err := ParseISO(text); err == nil {
+			t.Errorf("ParseISO(%q): want an error", text)
+		}
+	}
+}
+
+func TestDefaultsAndEnv(t *testing.T) {
+	s := Defaults("example.test")
+	if s.Grace != 6*time.Hour || s.Deployments.BaseURL != "https://deployments.qits.example.test/deployments/api" || len(s.Types) != 10 {
+		t.Fatalf("defaults: %+v", s)
+	}
+	if w, err := s.RequireWindow("oci-images"); err != nil || w != 0 {
+		t.Fatalf("window: %v %v", w, err)
+	}
+	if _, err := s.RequireWindow("ci-videos"); err == nil || err.Error() != "no window configured for ci-videos; set qits.artifacts.gc.type.ci-videos.window to an ISO-8601 duration such as P30D" {
+		t.Fatalf("excluded window: %v", err)
+	}
+	if _, err := s.Of("cargo"); err == nil || err.Error() != "no garbage collection policy configured for cargo; set qits.artifacts.gc.type.cargo.strategy (own or excluded)" {
+		t.Fatalf("unknown type: %v", err)
+	}
+	t.Setenv("QITS_ARTIFACTS_GC_TYPE_OCI_IMAGES_WINDOW", "P30D")
+	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "excluded")
+	t.Setenv("QITS_ARTIFACTS_GC_BLOB_GRACE_PERIOD", "PT1H")
+	t.Setenv("QITS_ARTIFACTS_GC_PINS_CD_BASE_URL", "http://localhost:1/deployments/api/")
+	t.Setenv("QITS_ARTIFACTS_GC_PINS_CI_TIMEOUT", "PT2S")
+	s, err := FromEnv("example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *s.Types["oci-images"].Window != 30*24*time.Hour || s.Types["docs"].Strategy != Excluded || s.Grace != time.Hour ||
+		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.CI.Timeout != 2*time.Second {
+		t.Fatalf("env: %+v", s)
+	}
+	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "cache")
+	if _, err := FromEnv("example.test"); err == nil {
+		t.Fatal("strategy cache: want an error")
+	}
+}

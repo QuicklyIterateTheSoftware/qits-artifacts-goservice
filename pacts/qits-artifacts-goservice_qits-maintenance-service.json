@@ -1,0 +1,172 @@
+{
+  "consumer": {
+    "name": "qits-artifacts-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-maintenance-service",
+            "operationId": "listDependencyPins"
+          },
+          "qits-trigger": {
+            "app": "qits-artifacts-goservice",
+            "kind": "operation",
+            "operationId": "getGcPlan"
+          }
+        }
+      },
+      "description": "getGcPlan: listDependencyPins",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "manifests that pin artifacts",
+          "params": {
+            "repoName": "contract-service"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/maintenance/api/pins"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "pins": [
+              {
+                "ecosystem": "daemon",
+                "name": "qits-eventstream-daemon",
+                "version": "2026.811.1"
+              },
+              {
+                "ecosystem": "daemon",
+                "name": "qits-eventstream-daemon",
+                "version": "2026.811.1"
+              },
+              {
+                "ecosystem": "daemon",
+                "name": "qits-eventstream-daemon",
+                "version": "2026.811.1"
+              },
+              {
+                "ecosystem": "daemon",
+                "name": "qits-eventstream-daemon",
+                "version": "2026.811.1"
+              },
+              {
+                "ecosystem": "daemon",
+                "name": "qits-eventstream-daemon",
+                "version": "2026.811.1"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.pins": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "max": 5,
+                  "min": 5
+                }
+              ]
+            },
+            "$.pins[*].ecosystem": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.pins[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.pins[*].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-maintenance-service"
+  }
+}

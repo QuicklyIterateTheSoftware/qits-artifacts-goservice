@@ -11,6 +11,7 @@ import (
 	"github.com/distribution/distribution/v3"
 	"github.com/distribution/distribution/v3/registry/storage"
 	storagedriver "github.com/distribution/distribution/v3/registry/storage/driver"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
@@ -40,7 +41,26 @@ type Collection struct {
 	// left alone, whatever names it: a push in flight has uploaded layers
 	// that no manifest names yet.
 	Grace time.Duration
+	// TagDigests guards tags against a push between the caller's plan and
+	// this call. A tag with an entry here is removed only if it still names
+	// that digest (sha256:<hex>) and its row was not written within Grace.
+	// Else it is kept and reported in Collected.Kept (KeptTagMoved,
+	// KeptTagYoung). The check runs under the store lock, so no push can
+	// come between the check and the removal. A tag with no entry is
+	// removed whatever it names.
+	TagDigests map[TagRef]string
+	// KeepBlobs are digests (sha256:<hex>) the blob sweep never removes,
+	// named by a manifest or not: bytes a pin names by digest.
+	KeepBlobs []string
 }
+
+// The reasons of a tag that TagDigests kept.
+const (
+	// KeptTagMoved: the tag names another digest than the caller saw.
+	KeptTagMoved = "the tag names another digest than the plan saw"
+	// KeptTagYoung: the tag's row was written within the grace period.
+	KeptTagYoung = "the tag was pushed within the grace period"
+)
 
 // RemovedBlob is one blob file the sweep removed.
 type RemovedBlob struct {
@@ -98,6 +118,16 @@ func (g *Registry) Collect(ctx context.Context, c Collection) (Collected, error)
 	cutoff := time.Now().Add(-c.Grace)
 
 	for _, t := range c.Tags {
+		if want, guarded := c.TagDigests[t]; guarded {
+			reason, err := g.tagChanged(ctx, conn, t, want, cutoff)
+			if err != nil {
+				return out, fmt.Errorf("oci: collect %s/%s:%s: %w", t.Repository, t.Image, t.Tag, err)
+			}
+			if reason != "" {
+				out.Kept = append(out.Kept, Kept{Tag: &t, Reason: reason})
+				continue
+			}
+		}
 		if err := g.collectTag(ctx, conn, t, &out); err != nil {
 			return out, fmt.Errorf("oci: collect %s/%s:%s: %w", t.Repository, t.Image, t.Tag, err)
 		}
@@ -118,12 +148,50 @@ func (g *Registry) Collect(ctx context.Context, c Collection) (Collected, error)
 		}
 		pending = again
 	}
-	blobs, err := g.sweep(ctx, cutoff)
+	blobs, err := g.sweep(ctx, cutoff, c.KeepBlobs...)
 	out.Blobs = blobs
 	for _, b := range blobs {
 		out.BlobBytes += b.SizeBytes
 	}
 	return out, err
+}
+
+// tagChanged answers why a tag must stay although the caller condemned it:
+// it names another digest than want, or its row is younger than cutoff. It
+// answers "" when the tag may go, and also when the tag or the image is not
+// in the store (collectTag reports that). The caller holds the store lock,
+// so the answer stays true until the tag is removed.
+func (g *Registry) tagChanged(ctx context.Context, conn *pgxpool.Conn, t TagRef, want string, cutoff time.Time) (string, error) {
+	repo, err := g.repository(ctx, t.Repository+"/"+t.Image)
+	if err != nil {
+		return "", nil
+	}
+	// The store is asked first: it is what a pull is served from.
+	desc, err := repo.Tags(ctx).Get(ctx, t.Tag)
+	var unknown distribution.ErrTagUnknown
+	if errors.As(err, &unknown) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if desc.Digest.String() != want {
+		return KeptTagMoved, nil
+	}
+	row, err := store.New(conn).OciGetTag(ctx, store.OciGetTagParams{Repository: t.Repository, Image: t.Image, Tag: t.Tag})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil // no row: nothing says when it was pushed
+	}
+	if err != nil {
+		return "", err
+	}
+	if row.Digest != want {
+		return KeptTagMoved, nil
+	}
+	if row.UpdatedAt.Valid && row.UpdatedAt.Time.After(cutoff) {
+		return KeptTagYoung, nil
+	}
+	return "", nil
 }
 
 func (g *Registry) collectTag(ctx context.Context, conn *pgxpool.Conn, t TagRef, out *Collected) error {
@@ -258,7 +326,9 @@ func isPathNotFound(err error) bool {
 //
 // It fails closed: a manifest that cannot be read ends the sweep before
 // anything is removed, because its layers could not be marked.
-func (g *Registry) sweep(ctx context.Context, cutoff time.Time) ([]RemovedBlob, error) {
+//
+// pinned are digests (sha256:<hex>) that stay whatever names them.
+func (g *Registry) sweep(ctx context.Context, cutoff time.Time, pinned ...string) ([]RemovedBlob, error) {
 	if _, err := g.driver.Stat(ctx, storeRoot+"/blobs"); err != nil {
 		if isPathNotFound(err) {
 			return nil, nil // a store that never held a blob
@@ -266,6 +336,14 @@ func (g *Registry) sweep(ctx context.Context, cutoff time.Time) ([]RemovedBlob, 
 		return nil, err
 	}
 	keep := map[digest.Digest]struct{}{}
+	// Its own set, so it does not change how the manifests are marked.
+	never := map[digest.Digest]struct{}{}
+	for _, p := range pinned {
+		// A text that is no digest names no blob file.
+		if d, err := digest.Parse(p); err == nil {
+			never[d] = struct{}{}
+		}
+	}
 	type link struct {
 		name string
 		dgst digest.Digest
@@ -341,6 +419,9 @@ func (g *Registry) sweep(ctx context.Context, cutoff time.Time) ([]RemovedBlob, 
 	dead := map[digest.Digest]int64{}
 	err = g.ns.Blobs().Enumerate(ctx, func(d digest.Digest) error {
 		if _, ok := keep[d]; ok {
+			return nil
+		}
+		if _, ok := never[d]; ok {
 			return nil
 		}
 		if st, err := os.Stat(g.blobFile(d)); err == nil && !st.ModTime().After(cutoff) {

@@ -229,6 +229,15 @@ func ParseRequirements(goMod []byte) ([]Coordinate, error) {
 // moment waits and then answers 409 "removed during the publish".
 // ErrNoSuchVersion when there is nothing to delete.
 func DeleteVersion(ctx context.Context, d *app.Deps, repository, module, version string) error {
+	return DeleteVersionIf(ctx, d, repository, module, version, nil)
+}
+
+// DeleteVersionIf is DeleteVersion with a last check under the version's
+// lock, for the GC. allow gets the version as it is stored now (a version
+// with a lock row and no file has no Files). When allow returns an error,
+// nothing is deleted and that error is returned. No publish can add a file
+// between the check and the delete. A nil allow deletes always.
+func DeleteVersionIf(ctx context.Context, d *app.Deps, repository, module, version string, allow func(StoredVersion) error) error {
 	tx, err := d.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -244,6 +253,20 @@ func DeleteVersion(ctx context.Context, d *app.Deps, repository, module, version
 	rows, err := q.GomodFilesOfVersion(ctx, key)
 	if err != nil {
 		return err
+	}
+	if allow != nil {
+		now := StoredVersion{Repository: repository, Module: module, Version: version}
+		for _, row := range rows {
+			f := File{Kind: row.Kind, Path: row.Path, SHA256: row.Sha256, SizeBytes: row.SizeBytes,
+				CreatedAt: row.CreatedAt.Time, StoredAt: row.StoredAt.Time, Source: row.Source}
+			if row.AccessedAt.Valid {
+				f.AccessedAt = &row.AccessedAt.Time
+			}
+			now.Files = append(now.Files, f)
+		}
+		if err := allow(now); err != nil {
+			return err
+		}
 	}
 	for _, row := range rows {
 		if _, err := q.DeleteStoredFile(ctx, row.Path); err != nil { // the gomod_file row goes with it

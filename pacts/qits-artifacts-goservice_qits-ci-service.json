@@ -1,0 +1,108 @@
+{
+  "consumer": {
+    "name": "qits-artifacts-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-ci-service",
+            "operationId": "getDaemonPin"
+          },
+          "qits-trigger": {
+            "app": "qits-artifacts-goservice",
+            "kind": "operation",
+            "operationId": "getGcPlan"
+          }
+        }
+      },
+      "description": "getGcPlan: getDaemonPin",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a pinned daemon"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/ci/api/daemon"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "daemonName": "qits-ci-daemon",
+            "daemonVersion": "frozen-token-1",
+            "previousDaemonVersion": "",
+            "source": "pinned"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.daemonName": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.daemonVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.previousDaemonVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.source": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-ci-service"
+  }
+}

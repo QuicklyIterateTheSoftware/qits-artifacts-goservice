@@ -120,14 +120,10 @@ func TestEveryRouteOfTheJavaServiceIsRegistered(t *testing.T) {
 	// OCI (13.4) is built: its routes are in internal/oci's own tests.
 	// Docs, SBOMs, daemons, content hashes (Part 15) and the generic blobs
 	// (14.1) are built: their routes are in their own packages' tests.
-	// The explorer API (/artifacts/api; 14.1, 15.5, 15.6, Part 16, 17.5).
-	add(read, 501, "GET /artifacts/api/repositories/qits/images", "GET /artifacts/api/repositories/qits/images/app/tags", "GET /artifacts/api/repositories/qits/images/app/manifests",
-		"GET /artifacts/api/repositories/npm/packages", "GET /artifacts/api/repositories/npm/packages/left-pad/versions",
-		"GET /artifacts/api/repositories/maven/maven-packages", "GET /artifacts/api/repositories/maven/maven-packages/eu.wohlben.qits:lib/versions",
-		"GET /artifacts/api/repositories/daemons/daemons", "GET /artifacts/api/repositories/daemons/daemons/qits-ci-daemon/versions",
-		"GET /artifacts/api/repositories/docs/docs", "GET /artifacts/api/repositories/docs/docs/site/versions",
-		"GET /artifacts/api/store/summary", "GET /artifacts/api/gc/plan", "GET /artifacts/api/gc/repositories")
-	add(system, 501, "POST /artifacts/api/gc/plan", "POST /artifacts/api/gc/repositories", "POST /artifacts/api/gc/sweep", "POST /artifacts/api/applications/qits-ci/purge")
+	// The browse lists and the store summary (15.5, 14.4) are built: their
+	// routes are in internal/explorer's own tests.
+	// The garbage collection (Part 16) is built: its routes and their
+	// roles are in internal/gc's own tests.
 	// Built already.
 	add(read, 200, "GET /artifacts/api/repositories", "GET /artifacts/q/openapi", "GET /artifacts/q/openapi?format=json")
 	add("", 200, "GET /artifacts/q/health", "GET /artifacts/q/health/live", "GET /artifacts/q/health/ready", "GET /artifacts/q/health/started")
@@ -159,23 +155,17 @@ func TestEveryRouteOfTheJavaServiceIsRegistered(t *testing.T) {
 // means "admitted": the stub behind the role check answered.
 func TestRolesOfTheAPI(t *testing.T) {
 	env := start(t)
-	agent, admin, system := env.Idp.Agent(t), env.Idp.Admin(t), env.Idp.System(t)
+	agent, admin := env.Idp.Agent(t), env.Idp.Admin(t)
 	other := env.Idp.Mint(t, []string{"qits:git:external"}, nil)
 	for _, c := range []struct {
 		name, method, path, bearer string
 		want                       int
 	}{
 		{"another role reads no explorer route", "GET", "/artifacts/api/repositories/npm/packages", other, 403},
-		{"an agent reads the store summary", "GET", "/artifacts/api/store/summary", agent, 501},
-		{"an agent reads the plan", "GET", "/artifacts/api/gc/plan", agent, 501},
 		{"an agent may not plan with pins", "POST", "/artifacts/api/gc/plan", agent, 403},
 		{"an agent may not plan repositories", "POST", "/artifacts/api/gc/repositories", agent, 403},
 		{"an agent may not sweep", "POST", "/artifacts/api/gc/sweep", agent, 403},
-		{"an admin plans with pins", "POST", "/artifacts/api/gc/plan", admin, 501},
 		{"an admin may not sweep", "POST", "/artifacts/api/gc/sweep", admin, 403},
-		{"a service sweeps", "POST", "/artifacts/api/gc/sweep", system, 501},
-		{"an admin may not purge", "POST", "/artifacts/api/applications/x/purge", admin, 403},
-		{"a service purges", "POST", "/artifacts/api/applications/x/purge", system, 501},
 		{"a release-origin read without a token", "GET", "/artifacts/api/release-origins", "", 401},
 	} {
 		res, out := env.Request(t, c.method, c.path, c.bearer, "")

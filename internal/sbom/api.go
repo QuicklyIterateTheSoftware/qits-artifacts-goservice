@@ -3,6 +3,7 @@ package sbom
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,6 +93,15 @@ func Delete(ctx context.Context, d *app.Deps, packageType, packageName, version 
 		return false, err
 	}
 	return d.Files.Delete(ctx, e.Path)
+}
+
+// Open opens the stored document of an entry for reading (an Entry from
+// List, Versions or Find). It does not move accessed_at: the keep closures
+// of the GC read documents with it, and a GC read is not a use. The caller
+// closes the file.
+func Open(d *app.Deps, e Entry) (*os.File, error) {
+	f, _, err := d.Volume.OpenFile(e.Path)
+	return f, err
 }
 
 func entryOf(r store.SbomDocument) Entry {

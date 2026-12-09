@@ -18,7 +18,7 @@
           "qits-via": {
             "artifact": "qits-eventstream-golib",
             "repository": "qits-eventstream-golib",
-            "version": "v0.20261207.155929"
+            "version": "v0.20261209.153558"
           }
         }
       },
@@ -40,7 +40,7 @@
             "SoftwareRelease"
           ],
           "order": [
-            "asc"
+            "stored"
           ]
         }
       },
@@ -90,7 +90,7 @@
           "qits-via": {
             "artifact": "qits-eventstream-golib",
             "repository": "qits-eventstream-golib",
-            "version": "v0.20261207.155929"
+            "version": "v0.20261209.153558"
           }
         }
       },
@@ -165,7 +165,7 @@
           "qits-via": {
             "artifact": "qits-eventstream-golib",
             "repository": "qits-eventstream-golib",
-            "version": "v0.20261207.155929"
+            "version": "v0.20261209.153558"
           }
         }
       },

@@ -75,29 +75,29 @@ func (f *fakeEvents) list(w http.ResponseWriter, r *http.Request) {
 	for _, s := range strings.Split(q.Get("name"), ",") {
 		names[s] = true
 	}
-	var match []eventstream.Frame
-	for _, e := range f.log {
-		if q.Get("name") == "" || names[e.Name] {
-			match = append(match, e)
-		}
-	}
-	if q.Get("order") != "asc" {
+	if q.Get("order") != "stored" {
 		f.t.Errorf("a read that is not a catch-up page: %s", r.URL.RawQuery)
 	}
+	// The log is kept in storage order. A cursor is the id of the last row
+	// read; the page holds the rows stored after it.
+	from := 0
 	if c := q.Get("cursor"); c != "" {
-		stamp, id, _ := strings.Cut(c, ",")
-		ts, err := time.Parse(time.RFC3339Nano, stamp)
-		if err != nil {
+		from = -1
+		for i, e := range f.log {
+			if e.ID == c {
+				from = i + 1
+			}
+		}
+		if from < 0 {
 			http.Error(w, "bad cursor", http.StatusBadRequest)
 			return
 		}
-		var rest []eventstream.Frame
-		for _, e := range match {
-			if e.OccurredAt.After(ts) || e.OccurredAt.Equal(ts) && e.ID > id {
-				rest = append(rest, e)
-			}
+	}
+	var match []eventstream.Frame
+	for _, e := range f.log[from:] {
+		if q.Get("name") == "" || names[e.Name] {
+			match = append(match, e)
 		}
-		match = rest
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	out := struct {
@@ -106,8 +106,7 @@ func (f *fakeEvents) list(w http.ResponseWriter, r *http.Request) {
 	}{Events: match}
 	if limit > 0 && len(match) > limit {
 		out.Events = match[:limit]
-		last := out.Events[limit-1]
-		c := httpkit.Instant(last.OccurredAt) + "," + last.ID
+		c := out.Events[limit-1].ID
 		out.NextCursor = &c
 	}
 	if out.Events == nil {
@@ -289,7 +288,7 @@ func TestOneEventMakesOneRow(t *testing.T) {
 		t.Errorf("%d claims, watermark %q", w.claims(), w.watermark())
 	}
 	// The catch-up read is the one the Java service makes.
-	if got := w.events.reads[0]; got != "limit=200&name=SoftwareRelease&order=asc" {
+	if got := w.events.reads[0]; got != "limit=200&name=SoftwareRelease&order=stored" {
 		t.Errorf("first read: %s", got)
 	}
 

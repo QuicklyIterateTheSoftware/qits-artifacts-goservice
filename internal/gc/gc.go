@@ -20,8 +20,8 @@
 //
 // A sweep deletes files and their rows together, through the families' Go
 // APIs, and never by walking the database alone. One sweep runs at a time
-// (app.Lock). While the old Java service is the upstream, nothing is
-// deleted (migration.go).
+// (app.Lock). While the old Java service is the upstream, nothing it holds
+// is deleted (migration.go).
 package gc
 
 import (

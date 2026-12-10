@@ -20,9 +20,10 @@ const busy = "another sweep or an application purge is running now, in this proc
 
 // sweep runs the GC for real (GcSweepExecutor.sweep):
 //
-//	read the pins; any source unanswered, or the migration rule: abort, delete nothing
+//	read the pins; any source unanswered: abort, delete nothing
 //	take the sweep lock; held by another run: abort, delete nothing
 //	per type, in the fixed order: plan, then delete the dead identities
+//	  (while the upstream is on, not those the old store holds: migration.go)
 //	  (a broken item is listed under "warnings": a kept one keeps its
 //	  whole type, an unkept one is collected, an unreadable image
 //	  manifest keeps its image's blobs)
@@ -79,6 +80,10 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 			st := claim[0]
 			result.Strategy = text(st.name())
 			plan, err := st.plan(ctx, p)
+			if err == nil {
+				// While the upstream is on: keep what the old store holds.
+				plan, err = r.migrating(ctx, t, plan)
+			}
 			if err != nil {
 				// The type did not plan, so nothing of it is deleted. The
 				// other types still run.

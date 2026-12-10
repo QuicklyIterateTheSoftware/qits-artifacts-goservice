@@ -317,6 +317,11 @@ func OwnPlan(less func(a, b Candidate) bool, candidates []Candidate, window time
 	return plan
 }
 
+// SortIdentities sorts identities as a plan does: by repository, then identity.
+func SortIdentities(ids []Identity) {
+	sort.SliceStable(ids, func(i, j int) bool { return lessIdentity(ids[i], ids[j]) })
+}
+
 func lessIdentity(a, b Identity) bool {
 	if a.Repository != b.Repository {
 		return a.Repository < b.Repository

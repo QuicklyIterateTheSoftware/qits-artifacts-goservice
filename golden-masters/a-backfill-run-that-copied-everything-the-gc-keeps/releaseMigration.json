@@ -1,0 +1,36 @@
+{
+  "startedAt": "2026-01-01T00:00:00Z",
+  "finishedAt": "2026-01-01T00:00:00Z",
+  "dryRun": true,
+  "upstream": "on",
+  "census": 0,
+  "verified": 0,
+  "forgotten": 0,
+  "unknown": 0,
+  "failed": 0,
+  "notCopied": 0,
+  "incomplete": 0,
+  "blobsUnlinked": 0,
+  "bytesUnlinked": 0,
+  "disk": null,
+  "types": [
+    {
+      "type": "daemon-binaries",
+      "error": null,
+      "census": 0,
+      "verified": 0,
+      "forgotten": 0,
+      "unknown": 0,
+      "failed": 0,
+      "notCopied": 0,
+      "incomplete": 0,
+      "blobsUnlinked": 0,
+      "bytesUnlinked": 0,
+      "disk": null,
+      "failedItems": [],
+      "unknownItems": [],
+      "notCopiedItems": [],
+      "incompleteItems": []
+    }
+  ]
+}

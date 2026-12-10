@@ -176,6 +176,9 @@ func (p publisher) generation(n int) {
 	v := fmt.Sprintf("2026.1.%d", n)
 	p.put("PUT", "/artifacts/daemons/ci-daemon/"+v, []byte("binary of ci-daemon "+v), "application/octet-stream")
 	p.put("PUT", "/artifacts/docs/docs/site/-/"+v, tarGz("index.html", "site "+v), "application/gzip")
+	// A changelog site: the GC never judges or deletes one, so the check
+	// must not require it either.
+	p.put("PUT", "/artifacts/docs/docs/@changelog%2Fsite/-/"+v, tarGz("CHANGELOG.md", "changes "+v), "application/gzip")
 
 	pom := "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>eu.wohlben.qits</groupId>\n  <artifactId>lib</artifactId>\n  <version>" + v + "</version>\n</project>\n"
 	p.put("PUT", "/artifacts/maven/maven/"+mavenRel("lib", v, ".pom"), []byte(pom), "application/xml")

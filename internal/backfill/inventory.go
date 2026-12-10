@@ -252,6 +252,14 @@ func (r *reader) docs(ctx context.Context) error {
 			return err
 		}
 		for _, s := range sites.Sites {
+			// Changelog sites are left out, as the GC leaves them out
+			// (docsgc.Enumerate): it never judges or deletes one, and its
+			// local list never names one, so a changelog version from here
+			// could never resolve in the check. They are copied on read;
+			// on 2026-12-10 every one the Java service held was copied.
+			if strings.HasPrefix(s.Name, docsgc.ChangelogScope) {
+				continue
+			}
 			var versions struct {
 				Versions []struct {
 					Version     string  `json:"version"`

@@ -19,6 +19,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -71,6 +72,8 @@ type fakeStrategy struct {
 	applied  engine.Applied
 	applyErr error
 	calls    *[]string
+	// given, when set, gets the plan each apply is given.
+	given *[]engine.Plan
 }
 
 func (f fakeStrategy) name() string           { return f.class }
@@ -86,7 +89,10 @@ func (f fakeStrategy) plan(context.Context, *pins.Pins) (engine.Plan, error) {
 	}
 	return f.planned, f.planErr
 }
-func (f fakeStrategy) apply(context.Context, engine.Plan, engine.Grace) (engine.Applied, error) {
+func (f fakeStrategy) apply(_ context.Context, plan engine.Plan, _ engine.Grace) (engine.Applied, error) {
+	if f.given != nil {
+		*f.given = append(*f.given, plan)
+	}
 	if f.calls != nil {
 		*f.calls = append(*f.calls, "apply "+f.t.Wire())
 	}
@@ -495,42 +501,100 @@ func TestASecondSweepIsRefusedWhileOneRuns(t *testing.T) {
 }
 
 // THE MIGRATION RULE: while the Java service is the upstream, a sweep
-// deletes nothing and a plan says why, but still reports what it would do.
-func TestWhileTheJavaServiceIsTheUpstreamNothingIsDeleted(t *testing.T) {
-	calls := []string{}
-	java := http.NotFoundHandler()
-	old := time.Now().Add(-48 * time.Hour)
-	env, g := start(t, testkit.Options{Java: java}, nil, func(d *app.Deps, s settings.Settings) []strategy {
-		return []strategy{fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls, planned: engine.Plan{
-			Dead: []engine.Dead{{Identity: engine.Identity{Repository: "docs", Identity: "site@1", Rule: "dead"}, StampedAt: old, Blobs: []engine.Blob{{Key: "a", ID: "aa", Size: 3, StoredAt: old}}}},
-		}}}
+// deletes a dead identity only when the old store's census does not name
+// it. A census that fails keeps the whole type. Maven, npm, Go and SBOMs
+// keep everything. The plan says the same and is executable.
+func TestWhileTheJavaServiceIsTheUpstreamOnlyWhatItDoesNotHoldIsDeleted(t *testing.T) {
+	var asked []string
+	java := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != upstream.CensusPath {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		asked = append(asked, q.Get("type")+" "+q.Get("cursor"))
+		if q.Get("limit") != "500" {
+			http.Error(w, "limit", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch q.Get("type") + " " + q.Get("cursor") {
+		case "docs ":
+			_, _ = w.Write([]byte(`{"items":[{"type":"docs","repository":"docs","identity":"site@0","blobs":[]}],"nextCursor":"c1"}`))
+		case "docs c1":
+			_, _ = w.Write([]byte(`{"items":[{"type":"docs","repository":"docs","identity":"site@1","blobs":[{"digest":"sha256:aa","size":3}]}],"nextCursor":null}`))
+		default:
+			http.Error(w, "census broken", http.StatusServiceUnavailable)
+		}
 	})
-	// An orphan file, old enough to go: it must stay too.
-	orphan := filepath.Join(env.Data, "docs", "docs", "left-behind.txt")
-	writeOld(t, orphan, "x")
-	why := MigrationBlock(env.Deps)
-	if why == "" || !strings.Contains(why, "still being copied from the old artifacts service") {
-		t.Fatalf("the migration rule is off with an upstream: %q", why)
+	old := time.Now().Add(-48 * time.Hour)
+	dead := func(repository, identity, key string) engine.Dead {
+		return engine.Dead{Identity: engine.Identity{Repository: repository, Identity: identity, Rule: "dead"}, StampedAt: old,
+			Blobs: []engine.Blob{{Key: key, ID: strings.Repeat(key, 32), Size: 3, StoredAt: old}}}
 	}
-	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", env.Idp.System(t), suppliedPins))
-	if str(sweep.Aborted) != "the run was aborted before anything was deleted: "+why || len(calls) != 0 || sweep.Disk != nil {
-		t.Errorf("sweep: %+v", sweep)
+	var docsGiven, daemonsGiven, mavenGiven []engine.Plan
+	env, _ := start(t, testkit.Options{Java: java}, nil, func(d *app.Deps, s settings.Settings) []strategy {
+		return []strategy{
+			fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, given: &docsGiven, planned: engine.Plan{
+				Dead: []engine.Dead{dead("docs", "site@1", "aa"), dead("docs", "site@2", "bb")}}},
+			fakeStrategy{t: repositories.DaemonBinaries, class: "DaemonBinariesGcStrategy", pinned: true, given: &daemonsGiven, planned: engine.Plan{
+				Dead: []engine.Dead{dead("daemons", "d@1", "cc")}}},
+			fakeStrategy{t: repositories.MavenPackages, class: "MavenGcStrategy", pinned: true, given: &mavenGiven, planned: engine.Plan{
+				Dead: []engine.Dead{dead("maven", "g:a:1", "dd")}}},
+		}
+	})
+	if MigrationBlock(env.Deps) == "" {
+		t.Fatal("the purge's migration rule is off with an upstream")
 	}
-	if _, err := os.Stat(orphan); err != nil {
-		t.Errorf("the orphan file went during the migration: %v", err)
-	}
+
 	plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.System(t), suppliedPins))
-	if plan.Executable || plan.Summary.Executable || len(plan.PinFailures) != 1 || plan.PinFailures[0] != why {
-		t.Errorf("plan: executable %v, %v", plan.Executable, plan.PinFailures)
+	if !plan.Executable || len(plan.PinFailures) != 0 {
+		t.Fatalf("plan: executable %v, %v", plan.Executable, plan.PinFailures)
 	}
-	// The plan still says what a sweep would do: the type planned.
-	if plan.Summary.IdentitiesCondemned != 1 || plan.Sweep.BlobCount != 2 || len(calls) != 1 {
-		t.Errorf("plan figures: %+v %+v %v", plan.Summary, plan.Sweep, calls)
+	byType := map[string]typePlan{}
+	for _, line := range plan.Types {
+		byType[line.Type] = line
 	}
-	if !strings.HasPrefix(plan.Summary.Headline, "NOT EXECUTABLE: a sweep run now would abort before the census and delete nothing — "+why+". The figures below") {
-		t.Errorf("headline: %s", plan.Summary.Headline)
+	docs := byType[repositories.Docs.Wire()]
+	if len(docs.Dead) != 1 || docs.Dead[0].Identity != "site@2" || len(docs.Kept) != 1 ||
+		docs.Kept[0].Identity != "site@1" || docs.Kept[0].Rule != heldByOldStore || docs.BlobsSweepable != 1 {
+		t.Errorf("plan docs: %+v", docs)
 	}
-	_ = g
+	daemons := byType[repositories.DaemonBinaries.Wire()]
+	if daemons.Error == nil || !strings.Contains(*daemons.Error, "census of daemon-binaries could not be read") || len(daemons.Dead) != 0 {
+		t.Errorf("plan daemons: %+v", daemons)
+	}
+	maven := byType[repositories.MavenPackages.Wire()]
+	if len(maven.Dead) != 0 || len(maven.Kept) != 1 || maven.Kept[0].Rule != closureWaits {
+		t.Errorf("plan maven: %+v", maven)
+	}
+	// Only the types with dead identities and no closure read the census.
+	for _, a := range asked {
+		if !strings.HasPrefix(a, "docs ") && !strings.HasPrefix(a, "daemon-binaries ") {
+			t.Errorf("a census read of another type: %q", a)
+		}
+	}
+
+	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", env.Idp.System(t), suppliedPins))
+	if sweep.Aborted != nil {
+		t.Fatalf("the sweep aborted: %s", *sweep.Aborted)
+	}
+	if len(docsGiven) != 1 || len(docsGiven[0].Dead) != 1 || docsGiven[0].Dead[0].Identity.Identity != "site@2" {
+		t.Errorf("docs apply: %+v", docsGiven)
+	} else if _, kept := docsGiven[0].Retained["aa"]; !kept {
+		t.Errorf("the blob of the held identity is not retained: %+v", docsGiven[0].Retained)
+	}
+	if len(daemonsGiven) != 0 {
+		t.Errorf("daemons applied with a failed census: %+v", daemonsGiven)
+	}
+	if len(mavenGiven) == 1 && len(mavenGiven[0].Dead) != 0 {
+		t.Errorf("maven deleted while the upstream is on: %+v", mavenGiven)
+	}
+	for _, line := range sweep.Types {
+		if line.Type == repositories.DaemonBinaries.Wire() && (line.Error == nil || !strings.Contains(*line.Error, "census of daemon-binaries")) {
+			t.Errorf("sweep daemons: %+v", line)
+		}
+	}
 }
 
 func writeOld(t *testing.T, path, content string) {

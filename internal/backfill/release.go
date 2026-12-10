@@ -13,7 +13,6 @@ import (
 	"hash"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -54,12 +53,10 @@ import (
 
 const (
 	releasePath = "/artifacts/api/migration/release"
-	censusPath  = "/artifacts/api/migration/census"
+	censusPath  = upstream.CensusPath
 	forgetPath  = "/artifacts/api/migration/forget"
 	// ReleaseLock is the advisory lock of a release (app.Lock).
 	ReleaseLock = "backfill:release"
-	// censusPage is the page size asked of the census (its maximum).
-	censusPage = 500
 	// forgetBatch is the most items one forget call carries (its maximum).
 	forgetBatch = 200
 	// censusBytes caps one census page. It is held in memory.
@@ -140,23 +137,12 @@ type ReleaseItem struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-// censusItem is one item of the Java census.
-type censusItem struct {
-	Type       string       `json:"type"`
-	Repository string       `json:"repository"`
-	Identity   string       `json:"identity"`
-	Blobs      []censusBlob `json:"blobs"`
-}
-
-type censusBlob struct {
-	Digest string `json:"digest"`
-	Size   int64  `json:"size"`
-}
-
-type censusPageJSON struct {
-	Items      []censusItem `json:"items"`
-	NextCursor *string      `json:"nextCursor"`
-}
+// The census types are shared with the GC (upstream.Census).
+type (
+	censusItem     = upstream.CensusItem
+	censusBlob     = upstream.CensusBlob
+	censusPageJSON = upstream.CensusPage
+)
 
 // forgetItem is an item as the forget takes it and answers it.
 type forgetItem struct {
@@ -319,12 +305,8 @@ func (w *worker) releaseType(ctx context.Context, t repositories.Type, dryRun bo
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		path := censusPath + "?type=" + url.QueryEscape(t.Wire()) + "&limit=" + strconv.Itoa(censusPage)
-		if cursor != "" {
-			path += "&cursor=" + url.QueryEscape(cursor)
-		}
-		var page censusPageJSON
-		if err := w.d.Upstream.GetJSON(ctx, upstream.Service(), path, censusBytes, &page); err != nil {
+		page, err := w.d.Upstream.Census(ctx, t.Wire(), cursor)
+		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -374,7 +356,7 @@ func (w *worker) releaseType(ctx context.Context, t repositories.Type, dryRun bo
 			if err := flush(); err != nil {
 				return err
 			}
-			return errors.New("the Java census answered a cursor it answered before")
+			return upstream.ErrCursorLoop
 		}
 		seen[*page.NextCursor] = true
 		cursor = *page.NextCursor

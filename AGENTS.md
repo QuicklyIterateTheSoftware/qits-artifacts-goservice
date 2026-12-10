@@ -334,6 +334,10 @@ history table, so the order in which families add files does not matter.
 `main` builds one event bus (qits-eventstream-golib) on the service's own eventstream database
 and runs every listener a family returns from `Family.Listeners`. `internal/releaseorigin` only
 has to return its `eventstream.Listener` (the consumer id is fixed there) and write `Handle`.
+`main` also runs one listener that is no family's: `internal/certificate`
+(`qits-artifacts-goservice.certificates`, on `CertificateIssued` and `CertificateExpiring`). It
+tells the certificate holder (qits-integrations-golib `tlscert`) to fetch, so the service serves a
+new certificate with no restart (qits-3258).
 Delivery is at least once: make `Handle` idempotent. The service publishes no event today.
 
 ## Tests

@@ -34,12 +34,14 @@ api-docs: /artifacts/q/swagger-ui
 health_path: /artifacts/q/health/ready
 
 # TLS on 443 with the platform certificate; qits-dns answers the name with this service's address.
-# The service reads the certificate files again when they change, but a swarm secret does not
-# change in a running task and the service does not fetch certificates itself: so `restart`, the
-# deployer redeploys it for a new certificate (as qits-githost-goservice).
+# certificate_reload: memory (qits-3258), as qits-githost-goservice. The service starts from the
+# deployer's files, then fetches each new certificate from qits-certificates (on its events and
+# before the held one expires) and serves it on the next handshake. So the deployer does not
+# redeploy it for a new certificate. It needs no setting of its own: it calls with its own idp
+# client. Back to a redeploy per certificate: set `restart` and release.
 tls: wildcard
 ingress: direct
-certificate_reload: restart
+certificate_reload: memory
 
 # A deploy causes no outage. Two tasks write the one volume during a deploy; the service is written
 # for that (uploads staged in /data/.tmp and renamed into place, advisory locks for migrations and

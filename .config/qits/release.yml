@@ -26,6 +26,8 @@ contracts:
   pacts:
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
+    # The public certificate held in memory (qits-3258).
+    qits-certificates-service: { packages: [maven] }
     qits-artifacts-service: { packages: [maven] }
     # The five pin sources of the GC (internal/gc/pins).
     qits-deployments-service: { packages: [maven] }

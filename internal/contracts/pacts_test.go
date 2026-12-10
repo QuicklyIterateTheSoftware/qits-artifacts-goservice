@@ -15,16 +15,19 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/certificate"
 	gcpins "qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
+	certificatesgoldenmasters "qits.wohlben.eu/qits-certificates-golden-masters"
 	cigoldenmasters "qits.wohlben.eu/qits-ci-golden-masters"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
+	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	projectsgoldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
 	workspacesgoldenmasters "qits.wohlben.eu/qits-workspaces-golden-masters"
 )
@@ -35,7 +38,10 @@ import (
 //   - qits-idp: the libraries' calls (the validator, the service's own
 //     token, the gate's grant and its two introspections);
 //   - qits-events: the bus, and the catch-up reads of the release-origin
-//     listener, which starts at the beginning of the log;
+//     listener, which starts at the beginning of the log, and of the
+//     certificate listener;
+//   - qits-certificates: the fetch of the certificate held in memory
+//     (qits-3258);
 //   - the Java qits-artifacts-service: the copy on a local miss
 //     (internal/upstream). Temporary: it goes with the upstream.
 //   - the five pin sources of the GC (qits-deployments, qits-ci,
@@ -54,8 +60,10 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{
 				{ConsumerID: releaseorigin.ConsumerID, Names: []string{releaseorigin.EventName}, ReplayFromEpoch: true},
+				{ConsumerID: certificate.ListenerID, Names: certificate.Events},
 			},
 		}),
+		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
 		upstreamPact(t),
 	}, pinSourcePacts(t)...)
 }

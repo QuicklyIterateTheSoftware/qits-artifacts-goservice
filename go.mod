@@ -98,4 +98,5 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gotest.tools/v3 v3.5.2 // indirect
+	qits.wohlben.eu/qits-certificates-golden-masters v0.20261208.92232 // indirect
 )

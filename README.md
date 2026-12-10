@@ -103,8 +103,11 @@ authentication.
 | `QITS_ARTIFACTS_JAVA_ORIGIN` | the alias | The Java service: an origin, or `off`. Not set: `http://<QITS_ENVIRONMENT>-qits-artifacts:8080`. |
 | `QITS_ENVIRONMENT` | none | The environment name the deployer sets. Without it and without `QITS_ARTIFACTS_JAVA_ORIGIN` the start fails. |
 | `QITS_HTTP_ADDR`, `QITS_HTTPS_ADDR` | `:8080`, `:443` | Listen addresses. |
-| `QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE` | none | The deployer's certificate. Without it: 8080 only. |
-| `QITS_SERVED_HOSTS` | none | Names served on TLS. Another name gets `421`. |
+| `QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE` | none | The deployer's certificate, to start from. Without it: 8080 only. One without the other, or a pair that does not load, stops the start. |
+| `QITS_SERVED_HOSTS` | none | Names served on TLS. Another name gets `421`. A new certificate is taken when it covers one of them that the held one does not. |
+| `QITS_RESOURCE_CERTIFICATE_SERIAL` | none | The serial of the deployer's certificate. |
+| `QITS_CERTIFICATES_CLIENT_URL` | `https://<QITS_ENVIRONMENT>-qits-certificates:8443/certificates/api/public-certificate` | Where the service fetches a new certificate, with its own bearer. Tests only. |
+| `QITS_CERTIFICATES_CLIENT_ALLOWED_HOSTS` | none | Further origins that may get the bearer. Tests only. |
 | `QITS_INGRESS_TLS_ENABLED`, `QITS_INGRESS_CORS_ENABLED` | `true` | Switches for TLS and CORS. Neither turns the gate off. |
 | `QITS_ARTIFACTS_UPLOAD_IDLE_TIMEOUT`, `..._DOWNLOAD_STALL_TIMEOUT` | `1m` | A client that stands still loses the connection. |
 | `QITS_ARTIFACTS_TEMP_MAX_AGE` | `24h` | Age at which a leftover temp file is removed. |

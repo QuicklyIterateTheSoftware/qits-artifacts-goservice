@@ -371,7 +371,7 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
 `internal/contracts` holds the service to the Java service's contracts: `TestGoldenMasters` replays
 the Java recordings in `golden-masters/` (54 states, 145 operations, and the backfill's own: see
 `states_backfill_test.go`), `TestConsumerPacts` verifies
-the pacts the consumers published for `qits-artifacts-service`. Both start the whole service, once
+the pacts the consumers published for `qits-artifacts-goservice`. Both start the whole service, once
 per provider state, and both fail for a family that is still a stub. That is expected.
 
 **See your own list.** One sub-test per operation or interaction, grouped by family:

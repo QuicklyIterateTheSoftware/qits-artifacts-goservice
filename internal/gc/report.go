@@ -28,6 +28,9 @@ type planReport struct {
 	Repositories  []repositorySummary `json:"repositories"`
 	Sweep         sweepPlan           `json:"sweep"`
 	Untouchable   untouchablePool     `json:"untouchable"`
+	// Warnings are the broken items the plan worked around (not in the
+	// Java report; absent when there are none).
+	Warnings []engine.Warning `json:"warnings,omitempty"`
 }
 
 // planSummary is GcPlanSummary.
@@ -177,6 +180,10 @@ type sweepReport struct {
 	Disk        *diskReport       `json:"disk"`
 	Untouchable untouchablePool   `json:"untouchable"`
 	RunID       string            `json:"runId"`
+	// Warnings are the broken items the run repaired or worked around
+	// instead of refusing a type (not in the Java report; absent when there
+	// are none). The orchestrator fails its step on any of them.
+	Warnings []engine.Warning `json:"warnings,omitempty"`
 }
 
 // typeSweepResult is GcTypeSweepResult.

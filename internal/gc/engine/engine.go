@@ -155,6 +155,26 @@ type Plan struct {
 	// Retained are the keys of the blobs that stay whatever dies: those of
 	// the kept identities, and those the type holds outside its candidates.
 	Retained map[string]struct{}
+	// Warnings are the repairs the type made instead of refusing (Warner).
+	Warnings []Warning
+}
+
+// Warning is one broken item the GC worked around instead of refusing the
+// whole type: a document it could not read, and what it did about it.
+type Warning struct {
+	Type       string `json:"type"`
+	Repository string `json:"repository"`
+	Identity   string `json:"identity"`
+	// Problem is what was wrong.
+	Problem string `json:"problem"`
+	// Action is what the GC did: what it kept, or what it removed.
+	Action string `json:"action"`
+}
+
+// Warner is an adapter that repairs instead of refusing. Its PinnedBy
+// notes each repair; Warnings answers them for the last PinnedBy.
+type Warner interface {
+	Warnings() []Warning
 }
 
 // Grace is the grace window of one run: nothing stamped after StartsAt is
@@ -200,6 +220,8 @@ type Applied struct {
 	// StillReferenced counts things the store kept because something still
 	// names them.
 	AlreadyGone, StillReferenced int
+	// Warnings are the repairs the delete made instead of stopping.
+	Warnings []Warning
 }
 
 // Adapter is one repository type's facts (GcTypeAdapter).
@@ -382,4 +404,17 @@ func (p Plan) Figures(repository string, grace *Grace) Figures {
 	byID(out.Sweepable)
 	byID(out.Withheld)
 	return out
+}
+
+// KeptAsPrecaution is the rule of an identity that is kept only because
+// another stored version of its group is broken: the closure of that
+// version is unknown, so nothing of the group is collected this run.
+func KeptAsPrecaution(broken, group string) string {
+	return "kept as a precaution: the keep closure of " + broken + " could not be completed, so every stored version of " + group + " is kept this run"
+}
+
+// BrokenAndKept is the action of a warning for a broken identity that a
+// rule keeps.
+func BrokenAndKept(groups string) string {
+	return "kept; its closure is unknown, so every stored version of " + groups + " is kept as a precaution and the rest of the type is collected as usual"
 }

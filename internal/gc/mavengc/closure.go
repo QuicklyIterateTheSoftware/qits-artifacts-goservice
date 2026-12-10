@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 )
 
 // The keep closure (MavenKeepClosure; java-surface.md, section 17.3.1).
@@ -18,11 +20,13 @@ import (
 //   - its parent pom and the BOMs its own pom imports;
 //   - its non-test pom dependencies, only when it has no SBOM.
 //
-// A reference to something this store does not hold is ignored. A reference
-// the walk cannot read or cannot resolve stops the walk: the answer is then
-// Incomplete, and the caller keeps every Maven identity. One exception: a
-// pom whose bytes are not XML is a dead end. Maven cannot resolve through
-// it, so the walk follows nothing from it and goes on.
+// A reference to something this store does not hold is ignored. A
+// coordinate whose documents the walk cannot read, or whose references it
+// cannot resolve, is broken: the walk follows the edges it did find, keeps
+// every stored version of the broken artifact (and of the one it stopped
+// at) as a precaution, walks those too, and goes on. Closed.Broken lists
+// each. A pom whose bytes are not XML is a dead end, not broken: Maven
+// cannot resolve through it, so the walk follows nothing from it.
 //
 // This file has no database in it. It reads documents through Documents.
 
@@ -76,24 +80,43 @@ type Closed struct {
 	Reached map[string]string
 	// DeadEnds are the walked coordinates whose pom is not XML.
 	DeadEnds map[string]struct{}
+	// Precaution maps every stored coordinate that only a broken one's
+	// artifact keeps to that rule (engine.KeptAsPrecaution). A coordinate an
+	// edge reached is not in it.
+	Precaution map[string]string
+	// Broken are the places the walk could not read, in the order found.
+	// Referrer is the walked coordinate whose edges are unknown because of
+	// it; it is Coordinate itself, or the coordinate whose parent or BOM
+	// Coordinate is.
+	Broken []Broken
 }
 
-// Incomplete is the answer of a walk that stopped: nothing it found may be
-// used.
+// Broken is one coordinate whose closure is unknown.
+type Broken struct {
+	Incomplete
+	Referrer string
+}
+
+// Incomplete is where the walk could not read, and why. As the answer of
+// From it is a walk that stopped: nothing it found may be used.
 type Incomplete struct {
 	Coordinate, Reason string
 }
 
 // From walks the closure over the seeds. hosted is every
 // groupId:artifactId:version this store holds. Exactly one of the two
-// results is set.
+// results is set; Incomplete only when the walk passed its limit.
 func From(seeds, hosted map[string]struct{}, documents Documents) (*Closed, *Incomplete) {
 	w := &walk{
-		hosted: hosted, hostedArtifacts: map[string]struct{}{}, documents: documents,
+		hosted: hosted, hostedArtifacts: map[string][]string{}, documents: documents,
 		poms: map[string]*pom{}, models: map[string]*model{}, deadEnds: map[string]struct{}{},
 	}
 	for coordinate := range hosted {
-		w.hostedArtifacts[artifactOf(coordinate)] = struct{}{}
+		artifact := artifactOf(coordinate)
+		w.hostedArtifacts[artifact] = append(w.hostedArtifacts[artifact], coordinate)
+	}
+	for _, versions := range w.hostedArtifacts {
+		sort.Slice(versions, func(i, j int) bool { return compareUTF16(versions[i], versions[j]) < 0 })
 	}
 	return w.run(seeds)
 }
@@ -106,16 +129,28 @@ func artifactOf(coordinate string) string {
 	return coordinate
 }
 
-type edge struct{ target, rule string }
+type edge struct {
+	target, rule string
+	// precaution: the edge is no reference, it keeps the artifact of a
+	// broken coordinate.
+	precaution bool
+}
 
 // gap is why a walk stops. It becomes an Incomplete.
-type gap struct{ coordinate, reason string }
+type gap struct {
+	coordinate, reason string
+	// artifact is the stored groupId:artifactId a reference names whose
+	// version could not be resolved; "" when not known.
+	artifact string
+}
 
 func (g *gap) Error() string { return g.coordinate + ": " + g.reason }
 
 type walk struct {
-	hosted          map[string]struct{}
-	hostedArtifacts map[string]struct{}
+	hosted map[string]struct{}
+	// hostedArtifacts are the stored versions of each groupId:artifactId,
+	// sorted.
+	hostedArtifacts map[string][]string
 	documents       Documents
 	// poms holds every pom read so far; nil for one that is not XML.
 	poms     map[string]*pom
@@ -145,6 +180,9 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 			pending = append(pending, seed)
 		}
 	}
+	var broken []Broken
+	brokenAt := map[string]struct{}{}
+	precaution := map[string]string{}
 	read := 0
 	for len(pending) > 0 {
 		read++
@@ -153,16 +191,39 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 		}
 		referrer := pending[0]
 		pending = pending[1:]
+		// On a stop, the edges found before it still count.
 		edges, stop := w.edgesOf(referrer)
 		if stop != nil {
-			return nil, &Incomplete{stop.coordinate, stop.reason}
+			// One entry per place: a broken parent is read again when it is
+			// walked itself, and fails the same way.
+			if _, known := brokenAt[stop.coordinate]; !known {
+				brokenAt[stop.coordinate] = struct{}{}
+				broken = append(broken, Broken{Incomplete{stop.coordinate, stop.reason}, referrer})
+			}
+			// The closure of referrer is unknown: keep every stored version
+			// of its artifact, of the one the walk stopped at, and of the
+			// artifact a reference names that could not be resolved.
+			keepAll := func(at, artifact string) {
+				for _, version := range w.hostedArtifacts[artifact] {
+					edges = append(edges, edge{target: version, rule: engine.KeptAsPrecaution(at, artifact), precaution: true})
+				}
+			}
+			keepAll(referrer, artifactOf(referrer))
+			keepAll(stop.coordinate, artifactOf(stop.coordinate))
+			if stop.artifact != "" {
+				keepAll(stop.coordinate, stop.artifact)
+			}
 		}
 		for _, e := range edges {
 			if !w.isHosted(e.target) || e.target == referrer {
 				continue
 			}
-			if _, has := reached[e.target]; !has {
-				reached[e.target] = e.rule
+			kept := reached
+			if e.precaution {
+				kept = precaution
+			}
+			if _, has := kept[e.target]; !has {
+				kept[e.target] = e.rule
 			}
 			if _, seen := visited[e.target]; !seen {
 				visited[e.target] = struct{}{}
@@ -170,7 +231,10 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 			}
 		}
 	}
-	return &Closed{Reached: reached, DeadEnds: w.deadEnds}, nil
+	for coordinate := range reached {
+		delete(precaution, coordinate)
+	}
+	return &Closed{Reached: reached, DeadEnds: w.deadEnds, Precaution: precaution, Broken: broken}, nil
 }
 
 // edgesOf returns the edges that leave one coordinate.
@@ -178,7 +242,7 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 	var edges []edge
 	m, stop := w.model(coordinate, 0)
 	if stop != nil {
-		return nil, stop
+		return edges, stop
 	}
 	if m == nil {
 		// The pom was read and is not XML: Maven cannot resolve this
@@ -188,52 +252,52 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 	}
 	sbomBytes, hasSBOM, err := w.documents.SBOM(coordinate)
 	if err != nil {
-		return nil, &gap{coordinate, "its SBOM could not be read (" + bounded(err.Error()) + ")"}
+		return edges, &gap{coordinate: coordinate, reason: "its SBOM could not be read (" + bounded(err.Error()) + ")"}
 	}
 	if hasSBOM {
 		components, err := sbomComponents(sbomBytes)
 		if err != nil {
-			return nil, &gap{coordinate, "its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")"}
+			return edges, &gap{coordinate: coordinate, reason: "its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")"}
 		}
 		for _, component := range components {
-			edges = append(edges, edge{component, NamedBySBOM + coordinate})
+			edges = append(edges, edge{target: component, rule: NamedBySBOM + coordinate})
 		}
 	}
 
 	descriptor, hasDescriptor, err := w.documents.Descriptor(coordinate)
 	if err != nil {
-		return nil, &gap{coordinate, "its jar could not be read for " + ExtensionDescriptor + " (" + bounded(err.Error()) + ")"}
+		return edges, &gap{coordinate: coordinate, reason: "its jar could not be read for " + ExtensionDescriptor + " (" + bounded(err.Error()) + ")"}
 	}
 	if hasDescriptor {
 		deployment, stop := deploymentArtifact(coordinate, descriptor)
 		if stop != nil {
-			return nil, stop
+			return edges, stop
 		}
 		if deployment != "" {
-			edges = append(edges, edge{deployment, DeploymentOf + coordinate})
+			edges = append(edges, edge{target: deployment, rule: DeploymentOf + coordinate})
 		}
 	}
 
 	if m.parent != "" {
-		edges = append(edges, edge{m.parent, ParentOf + coordinate})
+		edges = append(edges, edge{target: m.parent, rule: ParentOf + coordinate})
 	}
 	for _, imported := range m.pom.imports() {
 		target, stop := w.coordinateOf(m, imported, "imported BOM", 0)
 		if stop != nil {
-			return nil, stop
+			return edges, stop
 		}
 		if target != "" {
-			edges = append(edges, edge{target, ImportedBy + coordinate})
+			edges = append(edges, edge{target: target, rule: ImportedBy + coordinate})
 		}
 	}
 	if !hasSBOM {
 		for _, dependency := range m.pom.dependencies {
 			target, stop := w.coordinateOf(m, dependency, "dependency", 0)
 			if stop != nil {
-				return nil, stop
+				return edges, stop
 			}
 			if target != "" {
-				edges = append(edges, edge{target, DependencyOf + coordinate + WhichHasNoSBOM})
+				edges = append(edges, edge{target: target, rule: DependencyOf + coordinate + WhichHasNoSBOM})
 			}
 		}
 	}
@@ -247,7 +311,7 @@ func (w *walk) coordinateOf(m *model, reference rawRef, what string, depth int) 
 	groupID := resolve(reference.groupID, m.properties)
 	artifactID := resolve(reference.artifactID, m.properties)
 	if groupID == "" || artifactID == "" {
-		return "", &gap{m.coordinate, "its " + what + " " + reference.String() + " has an unresolvable groupId or artifactId"}
+		return "", &gap{coordinate: m.coordinate, reason: "its " + what + " " + reference.String() + " has an unresolvable groupId or artifactId"}
 	}
 	artifact := groupID + ":" + artifactID
 	if _, ok := w.hostedArtifacts[artifact]; !ok {
@@ -263,7 +327,7 @@ func (w *walk) coordinateOf(m *model, reference rawRef, what string, depth int) 
 		version = resolve(reference.version, m.properties)
 	}
 	if version == "" || isRange(version) {
-		return "", &gap{m.coordinate, "its " + what + " " + reference.String() + " has a version this rule cannot resolve"}
+		return "", &gap{coordinate: m.coordinate, reason: "its " + what + " " + reference.String() + " has a version this rule cannot resolve", artifact: artifact}
 	}
 	return artifact + ":" + version, nil
 }
@@ -274,7 +338,7 @@ func (w *walk) coordinateOf(m *model, reference rawRef, what string, depth int) 
 // BOM's own model. "" when none does.
 func (w *walk) managedVersion(m *model, groupID, artifactID string, depth int) (string, *gap) {
 	if depth > MaxChainDepth {
-		return "", &gap{m.coordinate, "its imported BOMs nest deeper than " + strconv.Itoa(MaxChainDepth)}
+		return "", &gap{coordinate: m.coordinate, reason: "its imported BOMs nest deeper than " + strconv.Itoa(MaxChainDepth)}
 	}
 	for _, managed := range m.managed {
 		if !managed.isImport() &&
@@ -336,7 +400,7 @@ func (w *walk) model(coordinate string, depth int) (*model, *gap) {
 		return known, nil
 	}
 	if depth > MaxChainDepth {
-		return nil, &gap{coordinate, "its parent chain is deeper than " + strconv.Itoa(MaxChainDepth)}
+		return nil, &gap{coordinate: coordinate, reason: "its parent chain is deeper than " + strconv.Itoa(MaxChainDepth)}
 	}
 	p, stop := w.pom(coordinate)
 	if stop != nil || p == nil {
@@ -358,11 +422,11 @@ func (w *walk) model(coordinate string, depth int) (*model, *gap) {
 		artifactID := resolve(p.parent.artifactID, own)
 		version := resolve(p.parent.version, own)
 		if groupID == "" || artifactID == "" {
-			return nil, &gap{coordinate, "its parent " + p.parent.String() + " has an unresolvable groupId or artifactId"}
+			return nil, &gap{coordinate: coordinate, reason: "its parent " + p.parent.String() + " has an unresolvable groupId or artifactId"}
 		}
 		if _, ok := w.hostedArtifacts[groupID+":"+artifactID]; ok {
 			if version == "" || isRange(version) {
-				return nil, &gap{coordinate, "its parent " + p.parent.String() + " has a version this rule cannot resolve"}
+				return nil, &gap{coordinate: coordinate, reason: "its parent " + p.parent.String() + " has a version this rule cannot resolve", artifact: groupID + ":" + artifactID}
 			}
 			parent = groupID + ":" + artifactID + ":" + version
 			if w.isHosted(parent) {
@@ -403,17 +467,17 @@ func (w *walk) pom(coordinate string) (*pom, *gap) {
 	}
 	data, found, err := w.documents.Pom(coordinate)
 	if err != nil {
-		return nil, &gap{coordinate, "its pom could not be read (" + bounded(err.Error()) + ")"}
+		return nil, &gap{coordinate: coordinate, reason: "its pom could not be read (" + bounded(err.Error()) + ")"}
 	}
 	if !found {
-		return nil, &gap{coordinate, "it has no pom in this store, so its parent and imported BOMs cannot be followed"}
+		return nil, &gap{coordinate: coordinate, reason: "it has no pom in this store, so its parent and imported BOMs cannot be followed"}
 	}
 	p, unsure := parsePom(data)
 	if unsure != "" {
 		// Not a Java sentence. The Go XML reader refused the bytes for a
 		// reason that does not prove the Java reader refuses them too. A
 		// dead end here could drop an edge, so the walk stops instead.
-		return nil, &gap{coordinate, "its pom could not be read (" + bounded(unsure) + ")"}
+		return nil, &gap{coordinate: coordinate, reason: "its pom could not be read (" + bounded(unsure) + ")"}
 	}
 	w.poms[coordinate] = p
 	return p, nil
@@ -504,7 +568,7 @@ func resolve(value string, properties map[string]string) string {
 func deploymentArtifact(coordinate string, descriptor []byte) (string, *gap) {
 	properties, err := loadProperties(descriptor)
 	if err != nil {
-		return "", &gap{coordinate, "its " + ExtensionDescriptor + " does not parse (" + bounded(err.Error()) + ")"}
+		return "", &gap{coordinate: coordinate, reason: "its " + ExtensionDescriptor + " does not parse (" + bounded(err.Error()) + ")"}
 	}
 	value, has := properties["deployment-artifact"]
 	if !has || javaBlank(value) {
@@ -516,7 +580,7 @@ func deploymentArtifact(coordinate string, descriptor []byte) (string, *gap) {
 		named = join(javaTrim(parts[0]), javaTrim(parts[1]), javaTrim(parts[len(parts)-1]))
 	}
 	if named == "" {
-		return "", &gap{coordinate, "its " + ExtensionDescriptor + " names deployment-artifact " + bounded(value) + ", which is not groupId:artifactId:version"}
+		return "", &gap{coordinate: coordinate, reason: "its " + ExtensionDescriptor + " names deployment-artifact " + bounded(value) + ", which is not groupId:artifactId:version"}
 	}
 	return named, nil
 }

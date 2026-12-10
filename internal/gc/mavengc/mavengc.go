@@ -20,8 +20,11 @@
 //
 // and then, by the engine, the newest two releases of every artifact.
 //
-// When the closure cannot be completed, every Maven identity is kept that
-// run and every line says why. A partial closure is never a deletion.
+// A coordinate whose pom, SBOM or jar cannot be read is broken: it is kept
+// by the rule that walked it, every stored version of its artifact is kept
+// as a precaution, the rest is collected as usual, and the report has a
+// warning for it. Only a walk that passes its limit keeps every Maven
+// identity that run.
 package mavengc
 
 import (
@@ -58,9 +61,10 @@ const Note = "maven-packages keeps a release while something kept still needs it
 	" jar's Quarkus extension descriptor names, and — for a coordinate with no SBOM — its" +
 	" non-test pom dependencies), or the last 2 releases per artifact." +
 	" Everything else, releases included, goes at the window; the newest deployable set of" +
-	" every snapshot line is kept structurally. If the closure cannot be completed — a pom," +
-	" SBOM or jar unreadable, a version unresolvable — nothing maven is collected that run," +
-	" and every line says why. See MavenPackagesGcAdapter."
+	" every snapshot line is kept structurally. A kept coordinate whose pom, SBOM or jar is" +
+	" unreadable, or whose version is unresolvable, keeps every stored version of its artifact" +
+	" as a precaution and is listed under warnings; the rest is collected as usual. See" +
+	" MavenPackagesGcAdapter."
 
 // The type's own rule sentences. They are on the wire.
 const (
@@ -99,7 +103,12 @@ type Adapter struct {
 	beforeDelete func(repository string, paths []string)
 	// foreign is set only in a run of the migration (migrating.go).
 	foreign *engine.Foreign
+	// warnings are the broken coordinates of the last PinnedBy.
+	warnings []engine.Warning
 }
+
+// Warnings are the broken coordinates the last PinnedBy kept (engine.Warner).
+func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
 
 // New returns the adapter of one run.
 func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
@@ -374,6 +383,9 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 	closed, incomplete := From(seeds, hosted, documents)
+	if err := ctx.Err(); err != nil {
+		return nil, err // a cancelled read is no finding about the store
+	}
 	if err := documents.migration.failed(); err != nil {
 		// The old store could not be read: nothing is known about the type.
 		return nil, err
@@ -381,9 +393,10 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 
 	if incomplete != nil {
 		everything := FailClosed(incomplete.Coordinate, incomplete.Reason)
-		if a.d.Log != nil {
-			a.d.Log.Warn("gc: " + everything)
-		}
+		a.warnings = []engine.Warning{{
+			Type: repositories.MavenPackages.Wire(), Identity: incomplete.Coordinate,
+			Problem: incomplete.Reason, Action: "kept every maven identity this run",
+		}}
 		return func(c engine.Candidate) string {
 			if byManifest := p.PinsMavenCoordinate(c.Identity); byManifest != "" {
 				return byManifest
@@ -398,6 +411,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		}, nil
 	}
 
+	a.warnings = warningsOf(candidates, closed.Broken)
 	keeps := func(c engine.Candidate) string {
 		if byManifest := p.PinsMavenCoordinate(c.Identity); byManifest != "" {
 			return byManifest
@@ -411,7 +425,10 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		if newest, has := newestPerLine[c.Group]; has && c.Identity == newest {
 			return KeptResolvableSnapshot
 		}
-		return ""
+		if _, belted := belt[c.Identity]; belted {
+			return "" // the engine's own rule names it
+		}
+		return closed.Precaution[c.Identity]
 	}
 	if len(closed.DeadEnds) == 0 {
 		return keeps, nil
@@ -433,6 +450,32 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		}
 		return rule + "; " + NotXML
 	}, nil
+}
+
+// warningsOf makes one warning per broken place of the walk.
+func warningsOf(candidates []engine.Candidate, broken []Broken) []engine.Warning {
+	repositoryOf := map[string]string{}
+	for _, c := range candidates {
+		if _, has := repositoryOf[c.Identity]; !has {
+			repositoryOf[c.Identity] = c.Repository
+		}
+	}
+	out := []engine.Warning{}
+	for _, b := range broken {
+		problem := b.Reason
+		artifacts := artifactOf(b.Referrer)
+		if b.Coordinate != b.Referrer {
+			problem = b.Coordinate + ", which " + b.Referrer + " builds on: " + b.Reason
+			if artifactOf(b.Coordinate) != artifacts {
+				artifacts += " and " + artifactOf(b.Coordinate)
+			}
+		}
+		out = append(out, engine.Warning{
+			Type: repositories.MavenPackages.Wire(), Repository: repositoryOf[b.Referrer], Identity: b.Referrer,
+			Problem: problem, Action: engine.BrokenAndKept(artifacts),
+		})
+	}
+	return out
 }
 
 // orderable refuses a release version the Java version order fails on,

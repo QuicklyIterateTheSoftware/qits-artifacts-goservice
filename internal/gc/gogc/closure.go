@@ -8,8 +8,10 @@
 // Kept, in this order: a version a go.mod on some repository's main
 // requires (the maintenance pins); everything the go.mod requirements of the
 // kept versions reach (the closure, in this file); then the engine's rules
-// (a pinned digest, the newest two releases of a module). When the closure
-// cannot be completed, every Go identity is kept that run.
+// (a pinned digest, the newest two releases of a module). A kept version
+// whose go.mod is missing, unreadable or does not parse is broken: every
+// stored version of its module is kept as a precaution, the rest is
+// collected as usual, and the report has a warning for it.
 package gogc
 
 import (
@@ -17,6 +19,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
 )
 
@@ -37,12 +40,23 @@ type DocumentsFunc func(identity string) ([]byte, bool, error)
 // Mod calls the function.
 func (f DocumentsFunc) Mod(identity string) ([]byte, bool, error) { return f(identity) }
 
-// Incomplete says where the walk could not go on, and why. The adapter then
-// keeps every Go identity: a partial closure is never a deletion.
+// Incomplete says which version the walk could not read, and why.
 type Incomplete struct{ Identity, Reason string }
 
-// The reasons of an incomplete walk. They are on the wire, in the rule
-// sentence of every kept identity.
+// Result is what the walk found.
+type Result struct {
+	// Reached maps every hosted identity a go.mod requires to the sentence
+	// that keeps it. A seed is never in it.
+	Reached map[string]string
+	// Precaution maps every hosted identity that only a broken version's
+	// module keeps to that rule (engine.KeptAsPrecaution).
+	Precaution map[string]string
+	// Broken are the versions whose go.mod could not be read, in the order
+	// found.
+	Broken []Incomplete
+}
+
+// The reasons of a broken version. They are on the wire, in its warning.
 const (
 	reasonNoGoMod    = "it has no stored go.mod"
 	reasonUnreadable = "its go.mod could not be read: "
@@ -65,10 +79,17 @@ func Edge(requiredBy string) string {
 // go.mod of every version in the graph. Indirect requirements count. A
 // required version that is not hosted is not a gap: there is nothing to keep.
 //
-// gap is not nil when a go.mod is missing, cannot be read or does not parse.
-func From(seeds, hosted []string, documents Documents) (reached map[string]string, gap *Incomplete) {
+// A go.mod that is missing, cannot be read or does not parse makes its
+// version broken: every hosted version of its module is then walked, kept
+// as a precaution.
+func From(seeds, hosted []string, documents Documents) Result {
 	isHosted, isSeed := setOf(hosted), setOf(seeds)
-	reached = map[string]string{}
+	byModule := map[string][]string{}
+	for _, identity := range hosted {
+		module := moduleOf(identity)
+		byModule[module] = append(byModule[module], identity)
+	}
+	out := Result{Reached: map[string]string{}, Precaution: map[string]string{}}
 	visited := map[string]bool{}
 	var queue []string
 	for _, seed := range seeds {
@@ -80,30 +101,67 @@ func From(seeds, hosted []string, documents Documents) (reached map[string]strin
 	for len(queue) > 0 {
 		identity := queue[0]
 		queue = queue[1:]
-		mod, found, err := documents.Mod(identity)
-		if err != nil {
-			return nil, &Incomplete{identity, reasonUnreadable + err.Error()}
-		}
-		if !found {
-			return nil, &Incomplete{identity, reasonNoGoMod}
-		}
-		requires, err := Requires(mod)
-		if err != nil {
-			return nil, &Incomplete{identity, reasonNoParse + err.Error()}
+		requires, broken := read(documents, identity)
+		if broken != "" {
+			out.Broken = append(out.Broken, Incomplete{identity, broken})
+			module := moduleOf(identity)
+			for _, sibling := range byModule[module] {
+				if visited[sibling] {
+					continue
+				}
+				visited[sibling] = true
+				if !isSeed[sibling] {
+					out.Precaution[sibling] = engine.KeptAsPrecaution(identity, module)
+				}
+				queue = append(queue, sibling)
+			}
+			continue
 		}
 		for _, r := range requires {
 			needed := r.Module + "@" + r.Version
-			if !isHosted[needed] || visited[needed] {
+			if !isHosted[needed] {
 				continue
 			}
-			visited[needed] = true
 			if !isSeed[needed] {
-				reached[needed] = Edge(identity)
+				// The first edge names it; an edge outranks a precaution.
+				_, byEdge := out.Reached[needed]
+				_, byPrecaution := out.Precaution[needed]
+				if !byEdge && (byPrecaution || !visited[needed]) {
+					delete(out.Precaution, needed)
+					out.Reached[needed] = Edge(identity)
+				}
 			}
-			queue = append(queue, needed)
+			if !visited[needed] {
+				visited[needed] = true
+				queue = append(queue, needed)
+			}
 		}
 	}
-	return reached, nil
+	return out
+}
+
+// read reads the requirements of one version; broken is why it could not.
+func read(documents Documents, identity string) (requires []gomod.Coordinate, broken string) {
+	mod, found, err := documents.Mod(identity)
+	if err != nil {
+		return nil, reasonUnreadable + err.Error()
+	}
+	if !found {
+		return nil, reasonNoGoMod
+	}
+	requires, err = Requires(mod)
+	if err != nil {
+		return nil, reasonNoParse + err.Error()
+	}
+	return requires, ""
+}
+
+// moduleOf is the module path of "<module>@<version>".
+func moduleOf(identity string) string {
+	if i := strings.LastIndex(identity, "@"); i >= 0 {
+		return identity[:i]
+	}
+	return identity
 }
 
 // Requires returns every requirement of a go.mod, direct and indirect.

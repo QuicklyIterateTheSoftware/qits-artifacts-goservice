@@ -59,7 +59,8 @@ func TestEachPinSourceAloneFailsTheWholeRun(t *testing.T) {
 	refused := func(name, body, wantInReason string) {
 		t.Helper()
 		sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", system, body))
-		if sweep.Aborted == nil || !strings.Contains(*sweep.Aborted, wantInReason) || sweep.Disk != nil || sweep.Sweep.BlobsUnlinked != 0 {
+		// A pin source that does not answer is never repaired: the run aborts.
+		if sweep.Aborted == nil || !strings.Contains(*sweep.Aborted, wantInReason) || sweep.Disk != nil || sweep.Sweep.BlobsUnlinked != 0 || len(sweep.Warnings) != 0 {
 			t.Errorf("%s: sweep %+v, want aborted with %q", name, str(sweep.Aborted), wantInReason)
 		}
 		for _, line := range sweep.Types {

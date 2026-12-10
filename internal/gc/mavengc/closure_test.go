@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 )
 
 // The walk itself, over a store in memory: the port of MavenKeepClosureTest.
@@ -94,16 +96,24 @@ func (m *memory) closed(seeds ...string) map[string]string {
 	if incomplete != nil {
 		m.t.Fatalf("incomplete at %s: %s", incomplete.Coordinate, incomplete.Reason)
 	}
+	if len(closed.Broken) > 0 {
+		m.t.Fatalf("broken: %+v", closed.Broken)
+	}
 	return closed.Reached
 }
 
+// incomplete is the first place the walk could not read: the stop of a
+// walk past its limit, or else the first broken coordinate.
 func (m *memory) incomplete(seeds ...string) *Incomplete {
 	m.t.Helper()
 	closed, incomplete := m.walk(seeds...)
-	if incomplete == nil {
+	if incomplete != nil {
+		return incomplete
+	}
+	if len(closed.Broken) == 0 {
 		m.t.Fatalf("closed: %v", closed.Reached)
 	}
-	return incomplete
+	return &closed.Broken[0].Incomplete
 }
 
 func purl(artifact, version string) string {
@@ -448,6 +458,53 @@ func TestClosure(t *testing.T) {
 			gap := m.incomplete("ext:1.0")
 			if gap.Coordinate != c("ext:1.0") || gap.Reason != "its jar could not be read for META-INF/quarkus-extension.properties (jar blob missing)" {
 				t.Errorf("%+v", gap)
+			}
+		}},
+		{"aBrokenCoordinateKeepsItsArtifactAsAPrecautionAndTheWalkGoesOn", func(t *testing.T, m *memory) {
+			m.host("app:1.0.0", "app:0.9.0", "other:1.0.0", "dep:1.0.0", "dep:0.1.0")
+			m.unreadable[c("app:1.0.0")] = true
+			m.pom("app:0.9.0", "")
+			m.pom("other:1.0.0", "")
+			m.sbom("other:1.0.0", purl("dep", "1.0.0"))
+			m.pom("dep:1.0.0", "")
+			closed, incomplete := m.walk("app:1.0.0", "other:1.0.0")
+			if incomplete != nil {
+				t.Fatal(incomplete)
+			}
+			equalMap(t, closed.Reached, map[string]string{c("dep:1.0.0"): NamedBySBOM + c("other:1.0.0")})
+			equalMap(t, closed.Precaution, map[string]string{c("app:0.9.0"): engine.KeptAsPrecaution(c("app:1.0.0"), c("app"))})
+			want := []Broken{{Incomplete{c("app:1.0.0"), "its pom could not be read (blob missing)"}, c("app:1.0.0")}}
+			if !slices.Equal(closed.Broken, want) {
+				t.Errorf("broken %+v", closed.Broken)
+			}
+		}},
+		{"theEdgesFoundBeforeABreakStillCount", func(t *testing.T, m *memory) {
+			// The SBOM is read before the jar: what it names stays kept.
+			m.host("ext:1.0", "lib:1.0.0")
+			m.pom("ext:1.0", "")
+			m.sbom("ext:1.0", purl("lib", "1.0.0"))
+			m.pom("lib:1.0.0", "")
+			m.unreadableJars[c("ext:1.0")] = true
+			closed, _ := m.walk("ext:1.0")
+			equalMap(t, closed.Reached, map[string]string{c("lib:1.0.0"): NamedBySBOM + c("ext:1.0")})
+			if len(closed.Broken) != 1 || closed.Broken[0].Coordinate != c("ext:1.0") {
+				t.Errorf("broken %+v", closed.Broken)
+			}
+		}},
+		{"aBrokenParentKeepsTheArtifactsOfBothTheChildAndTheParent", func(t *testing.T, m *memory) {
+			m.host("app:1.0.0", "app:0.1.0", "parent:1.0.0", "parent:0.1.0")
+			m.pom("app:1.0.0", parent("parent", "1.0.0"))
+			m.pom("app:0.1.0", "")
+			m.pom("parent:0.1.0", "")
+			m.unreadable[c("parent:1.0.0")] = true
+			closed, _ := m.walk("app:1.0.0")
+			if len(closed.Broken) != 1 || closed.Broken[0].Coordinate != c("parent:1.0.0") || closed.Broken[0].Referrer != c("app:1.0.0") {
+				t.Fatalf("broken %+v", closed.Broken)
+			}
+			// The broken parent is kept with its artifact; it fails again
+			// when it is walked itself, and is listed once.
+			if got := keys(closed.Precaution); !slices.Equal(got, []string{c("app:0.1.0"), c("parent:0.1.0"), c("parent:1.0.0")}) {
+				t.Errorf("precaution %v", closed.Precaution)
 			}
 		}},
 	}

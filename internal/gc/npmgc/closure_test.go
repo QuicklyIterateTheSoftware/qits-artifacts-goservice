@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 )
 
@@ -64,23 +65,31 @@ func (m *memory) manifest(coordinate string, fieldAndPairs ...string) {
 
 func (m *memory) closed(t *testing.T, seeds ...string) map[string]string {
 	t.Helper()
-	reached, gap := Closure(seeds, m.hosted, m)
+	result, gap := Closure(seeds, m.hosted, m)
 	if gap != nil {
 		t.Fatalf("incomplete: %+v", *gap)
 	}
-	return reached
+	if len(result.Broken) > 0 {
+		t.Fatalf("broken: %+v", result.Broken)
+	}
+	return result.Reached
 }
 
+// incomplete is the first version the walk could not read: the stop of a
+// walk past its limit, or else the first broken version.
 func (m *memory) incomplete(t *testing.T, seeds ...string) Incomplete {
 	t.Helper()
-	reached, gap := Closure(seeds, m.hosted, m)
-	if gap == nil {
-		t.Fatalf("closed: %v", reached)
+	result, gap := Closure(seeds, m.hosted, m)
+	if gap != nil {
+		if result.Reached != nil {
+			t.Errorf("a stopped walk answered a partial closure: %v", result.Reached)
+		}
+		return *gap
 	}
-	if reached != nil {
-		t.Errorf("an incomplete walk answered a partial closure: %v", reached)
+	if len(result.Broken) == 0 {
+		t.Fatalf("closed: %v", result.Reached)
 	}
-	return *gap
+	return result.Broken[0]
 }
 
 func dependency(coordinate string) string { return "a dependency of " + coordinate + ", which is kept" }
@@ -326,9 +335,29 @@ func TestClosureGaps(t *testing.T) {
 		m := &failingSBOM{newMemory()}
 		m.host("app@1.0.0")
 		m.manifest("app@1.0.0")
-		_, gap := Closure([]string{"app@1.0.0"}, m.hosted, m)
-		if gap == nil || *gap != (Incomplete{"app@1.0.0", "its SBOM could not be read (java.io.IOException: blob abc is larger than 33554432 bytes)"}) {
-			t.Errorf("gap: %+v", gap)
+		result, gap := Closure([]string{"app@1.0.0"}, m.hosted, m)
+		if gap != nil || len(result.Broken) != 1 || result.Broken[0] != (Incomplete{"app@1.0.0", "its SBOM could not be read (java.io.IOException: blob abc is larger than 33554432 bytes)"}) {
+			t.Errorf("gap %+v, broken %+v", gap, result.Broken)
+		}
+	})
+	t.Run("a broken version keeps its package and the walk goes on", func(t *testing.T) {
+		m := newMemory()
+		m.host("app@1.0.0", "app@0.9.0", "lib@1.0.0", "lib@2.0.0", "ok@1.0.0", "dep@1.0.0")
+		m.manifest("app@0.9.0")
+		m.manifest("lib@1.0.0")
+		m.manifest("lib@2.0.0")
+		m.manifests["app@1.0.0"] = `{"dependencies":{"lib":"file:../lib"}}`
+		m.manifest("ok@1.0.0", "dependencies", "dep", "1.0.0")
+		m.manifest("dep@1.0.0")
+		result, gap := Closure([]string{"app@1.0.0", "ok@1.0.0"}, m.hosted, m)
+		if gap != nil {
+			t.Fatal(gap)
+		}
+		same(t, "reached", keysOf(result.Reached), []string{"dep@1.0.0"})
+		same(t, "precaution", keysOf(result.Precaution), []string{"app@0.9.0", "lib@1.0.0", "lib@2.0.0"})
+		same(t, "rule", result.Precaution["lib@2.0.0"], engine.KeptAsPrecaution("app@1.0.0", "lib"))
+		if len(result.Broken) != 1 || result.Broken[0].Coordinate != "app@1.0.0" {
+			t.Errorf("broken %+v", result.Broken)
 		}
 	})
 	t.Run("what follows the first JSON value is not read", func(t *testing.T) {

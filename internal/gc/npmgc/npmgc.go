@@ -11,7 +11,9 @@
 // repository's main resolves to it), an edge of the keep closure (a kept
 // version needs it to install: closure.go), a dist-tag that names it. The
 // engine adds the digest pins and the newest two releases of each package.
-// If the closure cannot be finished, every npm identity is kept that run.
+// A kept version whose manifest or SBOM cannot be read keeps every stored
+// version of its package as a precaution, and the report has a warning for
+// it. Only a walk past its limit keeps every npm identity that run.
 //
 // A version is deleted through npm.Delete only. That leaves the tombstone,
 // so the name can be published again only with the same bytes.
@@ -44,7 +46,8 @@ const Note = "npm-packages collects a published version only when nothing kept s
 	" through a service's frontend submodule gitlink included; anything the closure of the" +
 	" kept set reaches through dependencies, peerDependencies and optionalDependencies" +
 	" ranges or a stored SBOM; anything a dist-tag names; and the newest 2 releases per" +
-	" package. If the closure cannot be completed, nothing npm is collected that run. See" +
+	" package. A kept version whose manifest or SBOM cannot be read keeps every stored version" +
+	" of its package as a precaution and is listed under warnings. See" +
 	" NpmPackagesGcAdapter for why releases were kept forever from 2026-09-05 until then."
 
 // sbomPackageType is the SBOM store's package type of an npm package.
@@ -72,7 +75,12 @@ type Adapter struct {
 	s settings.Settings
 	// foreign is set only in a run of the migration (migrating.go).
 	foreign *engine.Foreign
+	// warnings are the broken versions of the last PinnedBy.
+	warnings []engine.Warning
 }
+
+// Warnings are the broken versions the last PinnedBy kept (engine.Warner).
+func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
 
 // New returns the adapter of one run.
 func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
@@ -201,15 +209,17 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 			seeds = append(seeds, c.Identity)
 		}
 	}
+	belt := map[string]struct{}{}
 	for i := range engine.LastReleases(candidates, a.Less) {
 		seeds = append(seeds, candidates[i].Identity)
+		belt[candidates[i].Identity] = struct{}{}
 	}
 
 	documents, err := a.documents(ctx, repositoryOf, tagsByPackage)
 	if err != nil {
 		return nil, err
 	}
-	reached, gap := Closure(seeds, hosted, documents)
+	closed, gap := Closure(seeds, hosted, documents)
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
 	}
@@ -218,11 +228,19 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 
+	a.warnings = []engine.Warning{}
+	for _, b := range closed.Broken {
+		a.warnings = append(a.warnings, engine.Warning{
+			Type: repositories.NPMPackages.Wire(), Repository: repositoryOf[b.Coordinate], Identity: b.Coordinate,
+			Problem: b.Reason, Action: engine.BrokenAndKept(packagePart(b.Coordinate)),
+		})
+	}
 	if gap != nil {
 		everything := failClosed(gap.Coordinate, gap.Reason)
-		if a.d.Log != nil {
-			a.d.Log.Warn("gc: " + everything)
-		}
+		a.warnings = append(a.warnings, engine.Warning{
+			Type: repositories.NPMPackages.Wire(), Identity: gap.Coordinate,
+			Problem: gap.Reason, Action: "kept every npm identity this run",
+		})
 		return func(c engine.Candidate) string {
 			if byManifest := p.PinsNpmCoordinate(c.Identity); byManifest != "" {
 				return byManifest
@@ -234,13 +252,16 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		if byManifest := p.PinsNpmCoordinate(c.Identity); byManifest != "" {
 			return byManifest
 		}
-		if byClosure, ok := reached[c.Identity]; ok {
+		if byClosure, ok := closed.Reached[c.Identity]; ok {
 			return byClosure
 		}
 		if tag, ok := tagOf(c); ok {
 			return keptByDistTag(tag)
 		}
-		return ""
+		if _, belted := belt[c.Identity]; belted {
+			return "" // the engine's own rule names it
+		}
+		return closed.Precaution[c.Identity]
 	}, nil
 }
 

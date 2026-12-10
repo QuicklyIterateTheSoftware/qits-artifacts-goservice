@@ -422,6 +422,10 @@ func (p *run) image(ctx context.Context, repository string) error {
 		}
 		p.d.Log.Info(fmt.Sprintf("application purge of %s keeps %s of %s: %s", p.targets.application, what, name, kept.Reason))
 	}
+	for _, b := range got.Broken {
+		p.d.Log.Warn("application purge: the sweep found a manifest it cannot read", "image", b.Name, "digest", b.Digest,
+			"problem", b.Problem, "removed", b.Removed, "keptBecause", b.KeptBecause)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}

@@ -2125,3 +2125,37 @@ func TestGetJSONFailures(t *testing.T) {
 		}
 	})
 }
+
+func TestPostJSON(t *testing.T) {
+	const path = "/artifacts/api/migration/forget"
+	srv := java(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.RequestURI() != path || string(body) != `{"items":["a"]}` {
+			t.Errorf("the Java service got %s %s %s", r.Method, r.URL.RequestURI(), body)
+		}
+		if r.Header.Get("Authorization") != testBearer || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("headers: %v", r.Header)
+		}
+		io.WriteString(w, `{"forgotten":["a"]}`)
+	})
+	c := newClient(t, srv.URL, nil)
+	var got struct {
+		Forgotten []string `json:"forgotten"`
+	}
+	if err := c.PostJSON(context.Background(), Service(), path, map[string][]string{"items": {"a"}}, 0, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Forgotten) != 1 || got.Forgotten[0] != "a" {
+		t.Errorf("got %+v", got)
+	}
+	// Only this service's own work may write to the Java service.
+	var status *StatusError
+	admin := Caller{roles: []string{"qits:admin"}}
+	if err := c.PostJSON(context.Background(), admin, path, map[string][]string{"items": {"a"}}, 0, &got); !errors.As(err, &status) || status.Status != http.StatusForbidden {
+		t.Errorf("a caller's write: %v", err)
+	}
+	var nilClient *Client
+	if err := nilClient.PostJSON(context.Background(), Service(), path, nil, 0, &got); !errors.Is(err, ErrOff) {
+		t.Errorf("off: %v", err)
+	}
+}

@@ -83,6 +83,13 @@ Both APIs need `qits:admin` or `qits:system`. A POST body may carry the pins as 
 4. **Switch the upstream off (`QITS_ARTIFACTS_JAVA_ORIGIN=off`) only when the check says
    `"passed": true` and lists nothing under `missing`.** Run the check once more after the switch.
 
+To free the Java service's disk before the switch: `POST /artifacts/api/migration/release`
+(same roles). It pages the Java census and sends an item to the Java forget only when this store
+holds the same identity and every blob the census lists, with that digest and size. Items not
+here (`notCopied`) or not whole (`incomplete`) are counted and listed, never forgotten. It is a
+dry run unless `dryRun=false`; `type=<type>` (repeatable) limits it. One release runs at a time
+(`409` for a second); it is safe beside copy-on-read and a running backfill.
+
 What the backfill cannot see: the Java service has no list of Go modules and no list of SBOM
 packages. Go modules are found by name from this store, the Go pins and the `go.mod` files here;
 SBOMs from the names of every artifact. A Go module that nothing here names is not copied.

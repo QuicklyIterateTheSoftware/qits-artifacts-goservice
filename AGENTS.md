@@ -40,7 +40,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/gc` | `/artifacts/api/gc/...` | built; deletes nothing while the upstream is on (`migration.go`) |
 | `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | built; `503` while the upstream is on |
 | `internal/inventory` | `GET /artifacts/api/inventory/files`, `GET /artifacts/api/inventory/digests` | built; the paged lists the node mirrors read (qits-3020); `503` while the upstream is on |
-| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check` | built; the end of the migration, goes with `internal/upstream` |
+| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check`, `/artifacts/api/migration/release` | built; the end of the migration, goes with `internal/upstream` |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
 A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below

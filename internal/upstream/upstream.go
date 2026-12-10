@@ -25,6 +25,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -264,7 +265,7 @@ func (c *Client) Exists(ctx context.Context, who Caller, path string) (_ bool, _
 		return false, nil, nil
 	}
 	defer func() { c.note(ctx, err) }()
-	a, err := c.send(ctx, http.MethodHead, who, path, nil)
+	a, err := c.send(ctx, http.MethodHead, who, path, nil, nil)
 	if err != nil {
 		return false, nil, err
 	}
@@ -308,7 +309,7 @@ func (c *Client) Fetch(ctx context.Context, who Caller, path string, o blobfs.Wr
 		return nil, errNoStore
 	}
 	defer func() { c.note(ctx, err) }()
-	a, err := c.send(ctx, http.MethodGet, who, path, nil)
+	a, err := c.send(ctx, http.MethodGet, who, path, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +352,7 @@ func (c *Client) GetJSON(ctx context.Context, who Caller, path string, maxBytes 
 		maxBytes = defaultJSONBytes
 	}
 	defer func() { c.note(ctx, err) }()
-	a, err := c.send(ctx, http.MethodGet, who, path, []string{"application/json"})
+	a, err := c.send(ctx, http.MethodGet, who, path, []string{"application/json"}, nil)
 	if err != nil {
 		return err
 	}
@@ -374,6 +375,52 @@ func (c *Client) GetJSON(ctx context.Context, who Caller, path string, maxBytes 
 		return err
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("%w: not the expected JSON: %v", ErrBroken, err)
+	}
+	return nil
+}
+
+// PostJSON POSTs body as JSON to path and decodes a 200 answer into v, as
+// GetJSON does. Only this service's own work may call it (Service): a
+// caller's request never writes to the Java service. It is for the
+// migration's calls that change the old store (qits-3560).
+func (c *Client) PostJSON(ctx context.Context, who Caller, path string, body any, maxBytes int64, v any) (err error) {
+	if !c.Enabled() {
+		return ErrOff
+	}
+	if !who.service {
+		return &StatusError{Status: http.StatusForbidden, Header: http.Header{}, local: true}
+	}
+	if maxBytes <= 0 {
+		maxBytes = defaultJSONBytes
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("upstream: the request body: %w", err)
+	}
+	a, err := c.send(ctx, http.MethodPost, who, path, []string{"application/json"}, raw)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+	if err := a.checkGet(blobfs.WriteOptions{MaxBytes: maxBytes}); err != nil {
+		return err
+	}
+	got, err := io.ReadAll(io.LimitReader(a.body, maxBytes+1))
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return fmt.Errorf("upstream: %w", ctx.Err())
+	case err != nil && a.watch.fired.Load():
+		return fmt.Errorf("%w: nothing arrived for %s", ErrBroken, a.watch.limit)
+	case err != nil:
+		return fmt.Errorf("%w: %v", ErrBroken, err)
+	case int64(len(got)) > maxBytes:
+		return fmt.Errorf("upstream: %w", &blobfs.TooLargeError{Limit: maxBytes})
+	}
+	if err := a.checkLength(); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(got, v); err != nil {
 		return fmt.Errorf("%w: not the expected JSON: %v", ErrBroken, err)
 	}
 	return nil
@@ -448,7 +495,7 @@ func (c *Client) Relay(w http.ResponseWriter, r *http.Request, path string, o bl
 		return errNoStore
 	}
 	ctx := r.Context()
-	a, err := c.send(ctx, r.Method, CallerOf(r), path, r.Header.Values("Accept"))
+	a, err := c.send(ctx, r.Method, CallerOf(r), path, r.Header.Values("Accept"), nil)
 	if err != nil {
 		return err
 	}
@@ -695,9 +742,9 @@ type answer struct {
 	watch  *stallWatch
 }
 
-// send makes one GET or HEAD. It returns after the answer's headers. The
-// caller must close the answer.
-func (c *Client) send(ctx context.Context, method string, who Caller, path string, accept []string) (*answer, error) {
+// send makes one request. body is a JSON request body; nil sends none. It
+// returns after the answer's headers. The caller must close the answer.
+func (c *Client) send(ctx context.Context, method string, who Caller, path string, accept []string, body []byte) (*answer, error) {
 	if !strings.HasPrefix(path, "/") {
 		return nil, fmt.Errorf("upstream: path %q does not start with \"/\"", path)
 	}
@@ -729,10 +776,17 @@ func (c *Client) send(ctx context.Context, method string, who Caller, path strin
 	} else {
 		ctx2, cancel = context.WithCancel(ctx)
 	}
-	req, err := http.NewRequestWithContext(ctx2, method, c.Origin+path, nil)
+	var reqBody io.Reader
+	if body != nil {
+		reqBody = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx2, method, c.Origin+path, reqBody)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("upstream: bad path %q: %w", logPath(path), err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	// The bearer goes to the configured origin and nowhere else.
 	if origin, perr := url.Parse(c.Origin); perr != nil || req.URL.Scheme != origin.Scheme || req.URL.Host != origin.Host {

@@ -12,7 +12,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 const cacheForever = "public, max-age=31536000, immutable"
@@ -30,9 +29,9 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name,
 	unstored := func() {
 		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" in "+name+"@"+version+" are not stored")
 	}
-	site, found, err := h.find(ctx, h.caller(r), repository, name, version) // upstream: copies the file list on a miss
+	_, found, err := getSite(ctx, d.DB, repository, name, version)
 	if err != nil {
-		h.upstreamFailure(w, "reading a version", err)
+		h.fail(w, "reading a version", err)
 		return
 	}
 	if !found {
@@ -55,7 +54,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name,
 	}
 	target, err := blobfs.JoinPath(dir, path)
 	if err != nil {
-		unstored() // a path of the Java service that cannot be a file here
+		unstored() // a path copied from the Java service that cannot be a file here
 		return
 	}
 	f, stored, err := d.Files.Open(ctx, target)
@@ -69,31 +68,10 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name,
 		_ = httpkit.SendFile(w, r, http.StatusOK, f, stored.SizeBytes, d.Config.DownloadStallTimeout)
 	case !errors.Is(err, files.ErrNotFound) && !errors.Is(err, blobfs.ErrNotFound):
 		h.fail(w, "opening a file", err)
-	case site.Source != files.SourceUpstream || !d.Upstream.Enabled():
-		unstored()
 	default:
-		h.copyFile(w, r, repository, name, version, path, unstored)
-	}
-}
-
-// copyFile serves a file of a copied version whose bytes are still only in
-// the Java service, and keeps what it served. (upstream)
-func (h *handler) copyFile(w http.ResponseWriter, r *http.Request, repository, name, version, path string, unstored func()) {
-	d := h.d
-	req := r
-	h.touch(r.Context(), repository, name, version)
-	// The copy must not stop when the client leaves after the last byte.
-	ctx := context.WithoutCancel(r.Context())
-	err := d.Upstream.Relay(w, req, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: d.Config.Limits.Docs}, nil,
-		func(got *upstream.Fetched) error {
-			return storeCopied(ctx, d, got.Temp, repository, name, version, path, got.Header.Get("Content-Type"))
-		})
-	switch {
-	case err == nil, errors.Is(err, upstream.ErrServed):
-	case errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
+		// A file of a version copied from the retired Java service whose
+		// bytes never arrived.
 		unstored()
-	default:
-		h.upstreamFailure(w, "copying a file", err)
 	}
 }
 
@@ -115,9 +93,9 @@ func (h *handler) version(w http.ResponseWriter, r *http.Request, repository, na
 	if !h.repository(w, r, repository) {
 		return
 	}
-	site, found, err := h.find(ctx, h.caller(r), repository, name, version) // upstream: copies the file list on a miss
+	site, found, err := getSite(ctx, h.d.DB, repository, name, version)
 	if err != nil {
-		h.upstreamFailure(w, "reading a version", err)
+		h.fail(w, "reading a version", err)
 		return
 	}
 	if !found {
@@ -159,25 +137,6 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, repository, n
 			kept = append(kept, v)
 		}
 	}
-	if h.d.Upstream.Enabled() { // upstream: the union with the Java service's versions
-		path := r.URL.EscapedPath()
-		if r.URL.RawQuery != "" {
-			path += "?" + r.URL.RawQuery
-		}
-		java, javaKnown, err := h.javaVersions(upstream.Listing(ctx), h.caller(r), path, repository)
-		if err != nil && known && upstream.Outage(err) {
-			// The Java service failed: the versions held here alone.
-			h.d.Log.Warn("docs: the Java service failed; the list names this store only", "name", name, "error", err)
-			upstream.MarkLocalOnly(w)
-			java, err = nil, nil
-		}
-		if err != nil {
-			h.upstreamFailure(w, "listing versions", err)
-			return
-		}
-		known = known || javaKnown
-		kept = mergeVersions(kept, java)
-	}
 	if !known {
 		httpkit.Text(w, http.StatusNotFound, "no such docs site: "+name)
 		return
@@ -203,32 +162,11 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 		h.fail(w, "listing sites", err)
 		return
 	}
-	var theirs []Site
-	java := h.d.Upstream.Enabled()
-	if java { // upstream: the union with the Java service's catalog
-		theirs, err = h.javaCatalog(upstream.Listing(ctx), h.caller(r), r.URL.EscapedPath())
-		if upstream.Outage(err) {
-			// The Java service failed: every site held here, alone.
-			h.d.Log.Warn("docs: the Java service failed; the catalog names this store only", "error", err)
-			upstream.MarkLocalOnly(w)
-			java, err = false, nil
-		}
-		if err != nil {
-			h.upstreamFailure(w, "listing sites", err)
-			return
-		}
-	}
 	versions := make([]Version, 0, len(all))
 	for _, row := range all {
-		if java && row.Source == files.SourceUpstream {
-			continue // upstream: counted by the Java service's catalog
-		}
 		versions = append(versions, versionOf(row))
 	}
 	catalog := Catalog(versions)
-	if java {
-		catalog = mergeCatalog(catalog, theirs)
-	}
 	type line struct {
 		Name              string  `json:"name"`
 		VersionCount      int     `json:"versionCount"`

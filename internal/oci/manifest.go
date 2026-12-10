@@ -19,13 +19,12 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // The values of the source column.
 const (
 	SourcePublish  = "publish"  // pushed to this service by a CI run
-	SourceUpstream = "upstream" // copied from the Java service on a read; the publisher is not known
+	SourceUpstream = "upstream" // copied from the retired Java service; the publisher is not known
 	SourceRepair   = "repair"   // found in the store without a row; the publisher is not known
 )
 
@@ -232,15 +231,6 @@ func (g *Registry) putManifest(w http.ResponseWriter, r *http.Request, rt route)
 		return
 	}
 	defer release()
-	if _, err := digest.Parse(rt.ref); err != nil {
-		// A copy from the Java service must not set this tag back.
-		unlock, err := g.lockTag(ctx, conn, rt.name, rt.ref)
-		if err != nil {
-			g.unavailable(w, "manifest PUT", err)
-			return
-		}
-		defer unlock()
-	}
 
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.ContentLength = int64(len(raw))
@@ -292,31 +282,6 @@ func (g *Registry) unavailable(w http.ResponseWriter, what string, err error) {
 // readManifest is GET and HEAD /v2/<name>/manifests/<ref>.
 func (g *Registry) readManifest(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
-	if g.up.Enabled() {
-		if repo, err := g.repository(ctx, rt.name); err == nil && !manifestIsLocal(ctx, repo, rt.ref) {
-			check := r.Method == http.MethodHead && pusher(r)
-			from := r
-			if check {
-				// The check before a push waits for the Java service only
-				// this long.
-				bounded, cancel := context.WithTimeout(upstream.Listing(ctx), probeTimeout)
-				defer cancel()
-				from = r.WithContext(bounded)
-			}
-			err := g.copyManifest(from, repo, rt)
-			switch {
-			case err == nil, errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
-				// Copied, or absent there too: distribution answers.
-			case check:
-				// The check before a push. A Java service that is slow or
-				// down must not fail the push: absent, so the run pushes.
-				g.log.Warn("oci: the Java service could not be asked for a manifest; answering a CI run's HEAD as absent", "name", rt.name, "reference", rt.ref, "error", err)
-			default:
-				g.upstreamError(w, r, err)
-				return
-			}
-		}
-	}
 	c := r.Clone(ctx)
 	c.Header.Set("Accept", manifestTypes)
 	sw := &statusWriter{ResponseWriter: w}

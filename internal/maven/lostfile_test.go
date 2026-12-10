@@ -45,7 +45,7 @@ func TestALostFileIsRepairedByARepublish(t *testing.T) {
 // without its file. A file left behind has no row and is not served
 // (review S4).
 func TestADeleteNeverLeavesARowWithoutItsFile(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	a, b := "eu/wohlben/a/1.0.0/a-1.0.0.jar", "eu/wohlben/b/1.0.0/b-1.0.0.jar"
 	s.mustPut(a, "jar a")
 	s.mustPut(b, "jar b")

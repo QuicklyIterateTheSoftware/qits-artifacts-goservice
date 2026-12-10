@@ -33,9 +33,6 @@ var entityDocs = entitydocs.Options{
 			"Each family hands its files out through its own tables and routes"),
 		// releaseorigin
 		"release_origin": entitydocs.Domain("listReleaseOrigins"),
-		// backfill (the migration; goes with internal/upstream)
-		"backfill_run":  entitydocs.Domain("getBackfill", "startBackfill"),
-		"backfill_item": entitydocs.Domain("getBackfill", "startBackfill"),
 		// The families' tables, checked against the migrations and the routes
 		// when the families were joined. The owner of each family keeps its
 		// own lines current.

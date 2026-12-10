@@ -38,10 +38,6 @@
 //   - OCI goes through oci.Collect with the GC grace period. A manifest
 //     pushed within the grace period stays (its tags still go); the GC
 //     takes it later as an untagged manifest.
-//   - Only this store is read. So while the Java service is the upstream,
-//     the purge refuses with 503 and the reason (gc.MigrationBlock, the one
-//     migration switch): a purged artifact would come back with the next
-//     read that copies it from there.
 package purge
 
 import (
@@ -59,7 +55,6 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
@@ -72,9 +67,6 @@ const (
 	lockEvery = 250 * time.Millisecond
 	// retryAfter is the Retry-After of the 503, in seconds.
 	retryAfter = 30
-	// retryAfterMigration is the Retry-After while the upstream is on: the
-	// refusal ends only when a person switches the upstream off.
-	retryAfterMigration = 3600
 	// maxBody is the cap of the request body. A real body is a short list
 	// of repository names.
 	maxBody = 1 << 20
@@ -198,12 +190,6 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		// is nothing to judge.
 		d.Log.Info("application purge of " + application + " names no repository: nothing is removed")
 		writeJSON(w, http.StatusOK, report)
-		return
-	}
-
-	if why := gc.MigrationBlock(d); why != "" {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfterMigration))
-		message(w, http.StatusServiceUnavailable, "the purge of "+application+" did not start: "+why)
 		return
 	}
 

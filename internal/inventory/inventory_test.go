@@ -33,9 +33,9 @@ type world struct {
 	env *testkit.Env
 }
 
-func start(t *testing.T, java http.Handler) *world {
+func start(t *testing.T) *world {
 	t.Helper()
-	return &world{t: t, env: testkit.Start(t, testkit.Options{Families: families.All(), Java: java})}
+	return &world{t: t, env: testkit.Start(t, testkit.Options{Families: families.All()})}
 }
 
 func (w *world) send(method, path, bearer string, body []byte, contentType string) (int, string) {
@@ -156,7 +156,7 @@ func equal(t *testing.T, what string, got, want []string) {
 }
 
 func TestTheListsNameWhatIsStoredPageByPage(t *testing.T) {
-	w := start(t, nil)
+	w := start(t)
 	digests := w.seed()
 
 	wantFiles := []string{
@@ -191,7 +191,7 @@ func TestTheListsNameWhatIsStoredPageByPage(t *testing.T) {
 }
 
 func TestAnEmptyStoreListsNothing(t *testing.T) {
-	w := start(t, nil)
+	w := start(t)
 	for _, list := range []string{"files", "digests"} {
 		status, out := w.send("GET", "/artifacts/api/inventory/"+list, w.env.Idp.Agent(t), nil, "")
 		want := `{"` + map[string]string{"files": "paths", "digests": "digests"}[list] + `":[],"next":null}`
@@ -202,7 +202,7 @@ func TestAnEmptyStoreListsNothing(t *testing.T) {
 }
 
 func TestTheLimitIsCheckedAndCapped(t *testing.T) {
-	w := start(t, nil)
+	w := start(t)
 	for _, limit := range []string{"0", "-1", "x"} {
 		status, out := w.send("GET", "/artifacts/api/inventory/files?limit="+limit, w.env.Idp.Agent(t), nil, "")
 		if status != 400 || !strings.Contains(out, "limit") {
@@ -215,7 +215,7 @@ func TestTheLimitIsCheckedAndCapped(t *testing.T) {
 }
 
 func TestTheReadRolesMayReadAndNobodyElse(t *testing.T) {
-	w := start(t, nil)
+	w := start(t)
 	for _, list := range []string{"files", "digests"} {
 		path := "/artifacts/api/inventory/" + list
 		for role, bearer := range map[string]string{
@@ -231,26 +231,5 @@ func TestTheReadRolesMayReadAndNobodyElse(t *testing.T) {
 		if status, _ := w.send("GET", path, w.env.Idp.Mint(t, []string{"qits:user"}, nil), nil, ""); status != 403 {
 			t.Errorf("%s as qits:user: %d", path, status)
 		}
-	}
-}
-
-// While the old Java service is the upstream, this store is not the whole
-// store, so a list of it is not complete: both refuse, as the GC deletes
-// nothing then. The old service is never asked.
-func TestBothListsRefuseWhileTheUpstreamIsOn(t *testing.T) {
-	asked := 0
-	java := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked++
-		_, _ = io.WriteString(w, "{}")
-	})
-	w := start(t, java)
-	for _, list := range []string{"files", "digests"} {
-		status, out := w.send("GET", "/artifacts/api/inventory/"+list, w.env.Idp.Agent(t), nil, "")
-		if status != 503 || !strings.Contains(out, "the inventory is not complete") || !strings.Contains(out, "QITS_ARTIFACTS_JAVA_ORIGIN=off") {
-			t.Errorf("%s with the upstream on: %d %s", list, status, out)
-		}
-	}
-	if asked != 0 {
-		t.Errorf("the old service was asked %d times", asked)
 	}
 }

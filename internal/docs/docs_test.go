@@ -44,7 +44,7 @@ func tempEntries(t testing.TB, env *testkit.Env) []string {
 
 // The routes that are not a read or a publish, and who may call.
 func TestRoutes(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	agent, ci := env.Idp.Agent(t), env.Idp.CIRun(t)
 	publish(t, env, "@qits/ui-components", "1.0", site(t, map[string]string{"index.html": "hi"}), nil)
 
@@ -143,7 +143,7 @@ func mustVersions(t testing.TB, env *testkit.Env) map[string]docs.Version {
 
 // Every rule of a publish, with the Java service's sentences.
 func TestPublishRules(t *testing.T) {
-	env := start(t, nil, func(c *config.Config) { c.Limits.Docs = 100 })
+	env := start(t, func(c *config.Config) { c.Limits.Docs = 100 })
 	ci := env.Idp.CIRun(t)
 	put := func(version string, body []byte, headers map[string]string) (*http.Response, string) {
 		return send(t, env, "PUT", "/artifacts/docs/docs/site/-/"+version, ci, body, headers)
@@ -246,7 +246,7 @@ func TestPublishRules(t *testing.T) {
 // The two kinds of 413: the global ceiling answers with no body, for a
 // declared length and for a chunked body; the bundle cap answers a sentence.
 func TestTheGlobalCeiling(t *testing.T) {
-	env := start(t, nil, func(c *config.Config) { c.Limits.Body = 4096 })
+	env := start(t, func(c *config.Config) { c.Limits.Body = 4096 })
 	ci := env.Idp.CIRun(t)
 	big := make([]byte, 8192)
 	res, body := send(t, env, "PUT", "/artifacts/docs/docs/site/-/1.0", ci, big, nil)
@@ -293,7 +293,7 @@ func TestTheFileCountCap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 40000 files")
 	}
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	entries := make([]entry, 0, 20001)
 	for i := 0; i < 20001; i++ {
@@ -316,7 +316,7 @@ func TestTheFileCountCap(t *testing.T) {
 
 // A hostile archive writes nothing outside its version's directory.
 func TestAHostileTarball(t *testing.T) {
-	env := start(t, nil, func(c *config.Config) { c.Limits.Docs = 1 << 20 })
+	env := start(t, func(c *config.Config) { c.Limits.Docs = 1 << 20 })
 	ci := env.Idp.CIRun(t)
 	outside := filepath.Join(filepath.Dir(env.Data), "outside-the-volume")
 	t.Cleanup(func() { os.RemoveAll(outside) })
@@ -403,7 +403,7 @@ func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 // One file: the headers, HEAD, the media types, and the access time.
 func TestServeAFile(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	agent := env.Idp.Agent(t)
 	now := time.Date(2026, 12, 8, 10, 0, 0, 123456789, time.UTC)
 	env.Deps.Now = func() time.Time { return now }
@@ -493,7 +493,7 @@ func TestServeAFile(t *testing.T) {
 // The metadata of a publish: how the keys are stored, how the lists show
 // and filter them, and the content.hash flow of the CLI's publish-if-changed.
 func TestMetadata(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	agent := env.Idp.Agent(t)
 	bundle := site(t, map[string]string{"index.html": "x"})
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
@@ -567,7 +567,7 @@ func TestMetadata(t *testing.T) {
 // Two publishers of one version at the same moment, on two views of the
 // volume as two processes have them: one wins whole, the others get 409.
 func TestTwoWritersOfOneVersion(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	// The second process: its own view of the volume, the same database.
 	volume, err := blobfs.Open(env.Data)
@@ -665,7 +665,7 @@ func (r *recorder) Write(p []byte) (int, error) { return r.body.Write(p) }
 
 // The Go API the GC and the explorer use.
 func TestTheGoAPI(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ctx := context.Background()
 	now := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	env.Deps.Now = func() time.Time { return now }
@@ -733,3 +733,26 @@ func TestTheGoAPI(t *testing.T) {
 }
 
 var _ = app.RoleAdmin
+
+// A version copied from the retired Java service may list a file whose
+// bytes never arrived: the version answers, the file is a 404.
+func TestCopiedVersionWithoutBytes(t *testing.T) {
+	env := start(t, nil)
+	agent := env.Idp.Agent(t)
+	ctx := t.Context()
+	if _, err := env.Pool.Exec(ctx, `INSERT INTO docs_site (repository, name, version, file_count, total_bytes, published_at, source, stored_at)
+		VALUES ('docs', 'old', '1.0', 1, 5, now(), 'upstream', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.Pool.Exec(ctx, `INSERT INTO docs_file (repository, name, version, path, media_type)
+		VALUES ('docs', 'old', '1.0', 'index.html', 'text/html; charset=utf-8')`); err != nil {
+		t.Fatal(err)
+	}
+	if res, body := send(t, env, "GET", "/artifacts/docs/docs/old/-/1.0", agent, nil, nil); res.StatusCode != 200 || !strings.Contains(body, `"index.html"`) {
+		t.Errorf("the version: %d %s", res.StatusCode, body)
+	}
+	res, body := send(t, env, "GET", "/artifacts/docs/docs/old/-/1.0/index.html", agent, nil, nil)
+	if res.StatusCode != 404 || body != "the bytes of index.html in old@1.0 are not stored" {
+		t.Errorf("the file: %d %q", res.StatusCode, body)
+	}
+}

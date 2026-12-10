@@ -1,9 +1,6 @@
 package blobs
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -11,14 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
-
-// javaListBytes caps the Java service's list answer. The list has no paging.
-const javaListBytes = 64 << 20
 
 // recordJSON is one record on the wire, in the Java service's key order.
 type recordJSON struct {
@@ -172,51 +163,8 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "listing the records of "+repo.Name, err)
 		return
 	}
-	union := d.Upstream.Enabled() && profileOf(repo.Type).maxBytes > 0
-	var all []listed
-	var java []recordJSON
-	if union {
-		// The one upstream call of the list route: the Java service's
-		// records, plus what was uploaded here.
-		java, err = javaRecords(upstream.Listing(ctx), d, upstream.CallerOf(r), repo.Name, f.meta)
-		if upstream.Outage(err) {
-			// The Java service failed: every record held here, alone.
-			d.Log.Warn("blobs: the Java service failed; the list names this store only", "repository", repo.Name, "error", err)
-			upstream.MarkLocalOnly(w)
-			union, err = false, nil
-		}
-		if err != nil {
-			upstream.WriteError(w, err)
-			return
-		}
-	}
-	if union {
-		readHere, err := d.Queries().BlobsFileAccess(ctx, repo.Name)
-		if err != nil {
-			h.fail(w, "reading the access times of "+repo.Name, err)
-			return
-		}
-		here := map[string]time.Time{}
-		for _, row := range readHere {
-			here[row.Sha256] = row.AccessedAt.Time
-		}
-		for _, rec := range java {
-			l, err := javaListed(rec)
-			if err != nil {
-				upstream.WriteError(w, err)
-				return
-			}
-			// A blob that was copied and read here: the newer access counts.
-			if t, ok := here[l.json.ID]; ok && (l.accessed == nil || t.After(*l.accessed)) {
-				l.accessed = &t
-			}
-			all = append(all, l)
-		}
-	}
+	all := make([]listed, 0, len(local))
 	for _, rec := range local {
-		if union && rec.Source != SourcePublish {
-			continue // an imported record: the Java list has it
-		}
 		all = append(all, localListed(rec))
 	}
 	sort.SliceStable(all, func(i, j int) bool {
@@ -249,91 +197,4 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		out.Records = append(out.Records, l.json)
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// javaRecords reads the Java service's list of a repository. Only the
-// meta. predicates go upstream: the other filters run here, after the
-// local access times are known. A repository the Java service does not
-// have is an empty list.
-func javaRecords(ctx context.Context, d *app.Deps, who upstream.Caller, repository string, meta map[string]string) ([]recordJSON, error) {
-	query := url.Values{}
-	for key, value := range meta {
-		query.Set("meta."+key, value)
-	}
-	path := "/artifacts/api/repositories/" + url.PathEscape(repository) + "/blobs"
-	if len(query) > 0 {
-		path += "?" + query.Encode()
-	}
-	var answer listJSON
-	err := d.Upstream.GetJSON(ctx, who, path, javaListBytes, &answer)
-	if errors.Is(err, upstream.ErrNotFound) {
-		return nil, nil
-	}
-	return answer.Records, err
-}
-
-func javaListed(rec recordJSON) (listed, error) {
-	l := listed{json: rec}
-	l.json.AccessedAt = nil
-	created, err := time.Parse(time.RFC3339Nano, rec.CreatedAt)
-	if err != nil {
-		return l, errors.Join(upstream.ErrBroken, err)
-	}
-	l.created = created
-	if rec.AccessedAt != nil {
-		accessed, err := time.Parse(time.RFC3339Nano, *rec.AccessedAt)
-		if err != nil {
-			return l, errors.Join(upstream.ErrBroken, err)
-		}
-		l.accessed = &accessed
-	}
-	return l, nil
-}
-
-// ImportRecords copies the Java service's records of a repository into
-// blobs_record (source 'upstream') and returns how many were new. Run it
-// for each ci-* repository before the Java service is switched off; running
-// it again changes nothing. It copies no bytes: those come by copy-on-read.
-func ImportRecords(ctx context.Context, d *app.Deps, who upstream.Caller, repository string) (int, error) {
-	return importRecords(ctx, d, who, repository, "")
-}
-
-// importRecords is ImportRecords for the records of one blob (only), or
-// for all of them when only is "".
-func importRecords(ctx context.Context, d *app.Deps, who upstream.Caller, repository, only string) (int, error) {
-	java, err := javaRecords(ctx, d, who, repository, nil)
-	if err != nil {
-		return 0, err
-	}
-	q := d.Queries()
-	imported := 0
-	for _, rec := range java {
-		if only != "" && rec.ID != only {
-			continue
-		}
-		l, err := javaListed(rec)
-		if err != nil {
-			return imported, err
-		}
-		if !blobID.MatchString(rec.ID) {
-			return imported, errors.Join(upstream.ErrBroken, errors.New("a record's id is not a SHA-256: "+rec.ID))
-		}
-		if rec.Metadata == nil {
-			rec.Metadata = map[string]string{}
-		}
-		raw, _ := json.Marshal(rec.Metadata)
-		params := store.BlobsImportRecordParams{
-			ID: newRowID(l.created), Repository: repository, BlobID: rec.ID, Mediatype: rec.MediaType,
-			SizeBytes: rec.Size, CreatedAt: timestamp(l.created), Meta: raw,
-		}
-		if l.accessed != nil {
-			params.AccessedAt = timestamp(*l.accessed)
-		}
-		n, err := q.BlobsImportRecord(ctx, params)
-		if err != nil {
-			return imported, err
-		}
-		imported += int(n)
-	}
-	return imported, nil
 }

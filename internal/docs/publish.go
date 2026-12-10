@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
@@ -69,11 +71,9 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	taken := func(fileCount int) {
 		httpkit.Text(w, http.StatusConflict, fmt.Sprintf("version %s of %s is already published (%d files); docs versions are immutable — publish a new version", version, name, fileCount))
 	}
-	// upstream: a version that lives only in the Java service is published.
-	// A Java service that cannot be asked is not "absent": fail closed.
-	existing, found, err := h.find(ctx, h.caller(r), repository, name, version)
+	existing, found, err := getSite(ctx, h.d.DB, repository, name, version)
 	if err != nil {
-		h.upstreamFailure(w, "checking whether a version is published", err)
+		h.fail(w, "checking whether a version is published", err)
 		return
 	}
 	if found {
@@ -165,4 +165,9 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 		return
 	}
 	writeJSON(w, http.StatusCreated, describe(versionOf(row)))
+}
+
+// stamp is a time as the database keeps it: UTC, whole microseconds.
+func stamp(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t.UTC().Truncate(time.Microsecond), Valid: true}
 }

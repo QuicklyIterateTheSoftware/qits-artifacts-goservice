@@ -35,7 +35,7 @@ import (
 // Where a file came from.
 const (
 	SourcePublish  = "publish"  // a client published it to this service
-	SourceUpstream = "upstream" // copied from the Java service on a read
+	SourceUpstream = "upstream" // copied from the retired Java service
 )
 
 // ErrNotFound: no row for the path. (A row whose file is gone is an error,

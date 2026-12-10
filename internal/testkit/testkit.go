@@ -20,7 +20,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/server"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 	"qits.wohlben.eu/qits-artifacts-goservice/migrations"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/db"
@@ -98,9 +97,6 @@ type Options struct {
 	Families []app.Family
 	// Config changes the configuration before the service starts.
 	Config func(*config.Config)
-	// Java, when set, is served as the Java service: the upstream is on and
-	// points at it. Nil: the upstream is off, as in a service that runs alone.
-	Java http.Handler
 	// IdpRetryWindow is how long the gate retries an idp that does not
 	// answer. Zero: the library's 45 s. Set it short in a test that stops
 	// the idp.
@@ -143,28 +139,17 @@ func Start(t testing.TB, opts Options) *Env {
 	if testing.Verbose() {
 		log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	var java *upstream.Client
-	if opts.Java != nil {
-		srv := httptest.NewServer(opts.Java)
-		t.Cleanup(srv.Close)
-		cfg.JavaOrigin = srv.URL
-		var err error
-		if java, err = upstream.New(upstream.Options{Origin: srv.URL, Domain: cfg.Domain, Tokens: ownBearer(idp.Own(t)), Store: volume, Log: log}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	validator := &auth.Validator{IdpURL: idp.URL}
 	own := &auth.ClientCredentials{TokenURL: idp.URL + "/token", ClientID: OwnClientID, ClientSecret: OwnClientSecret}
 	d := &app.Deps{
-		Config:   cfg,
-		DB:       pool,
-		Volume:   volume,
-		Files:    &files.Files{Volume: volume, DB: pool},
-		Upstream: java,
-		Auth:     validator,
-		Guard:    &ingress.PublishGuard{Validator: validator, Log: log},
-		Log:      log,
-		Now:      opts.Now,
+		Config: cfg,
+		DB:     pool,
+		Volume: volume,
+		Files:  &files.Files{Volume: volume, DB: pool},
+		Auth:   validator,
+		Guard:  &ingress.PublishGuard{Validator: validator, Log: log},
+		Log:    log,
+		Now:    opts.Now,
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -198,11 +183,6 @@ func Start(t testing.TB, opts Options) *Env {
 		},
 	}
 }
-
-// ownBearer is a fixed token as the service's own bearer.
-type ownBearer string
-
-func (b ownBearer) Token(context.Context) (string, error) { return string(b), nil }
 
 // Request sends a request with a bearer (none when empty) and returns the
 // response with its body read. For other credentials or headers use Do.

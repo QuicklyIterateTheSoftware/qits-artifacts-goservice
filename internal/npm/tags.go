@@ -9,7 +9,6 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // maxDistTagBody is the cap of a dist-tag PUT body, as in the Java service.
@@ -43,15 +42,12 @@ func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, 
 	if err != nil {
 		return err
 	}
-	v, err := h.view(w, r, repository, pkg)
+	v, err := h.load(r.Context(), repository, pkg)
 	if err != nil {
 		return err
 	}
 	if len(v.versions) == 0 {
 		return refuse(http.StatusNotFound, "no such package: "+pkg.full)
-	}
-	if v.java {
-		w.Header().Set(upstream.Header, "java")
 	}
 	sendJSON(w, http.StatusOK, v.tagsJSON())
 	return nil
@@ -84,29 +80,12 @@ func (h *registry) putDistTag(w http.ResponseWriter, r *http.Request, repository
 		return err
 	}
 	ctx := r.Context()
-	who := upstream.CallerOf(r)
-	java, err := h.javaPackument(ctx, who, repository, pkg, "the dist-tags of "+pkg.full+" cannot be moved now")
-	if err != nil {
-		return err
-	}
 	q := h.d.Queries()
 	key := store.NpmGetTombstoneParams{Repository: repository, PackageName: pkg.full, Version: version}
 	missing := refuse(http.StatusNotFound, "cannot point the "+tag+" dist-tag at "+pkg.full+"@"+version+
 		" — no such version is published here; publish it first")
 	if _, err := q.NpmGetManifest(ctx, store.NpmGetManifestParams(key)); isNoRows(err) {
-		// Not here. A version that only the Java service has is copied
-		// first, so the tag never names a version this store lacks. A
-		// version deleted here stays deleted.
-		if _, err := q.NpmGetTombstone(ctx, key); err == nil {
-			return missing
-		} else if !isNoRows(err) {
-			return err
-		}
-		if ok, err := h.adoptVersion(ctx, who, repository, pkg, version, java); err != nil {
-			return err
-		} else if !ok {
-			return missing
-		}
+		return missing
 	} else if err != nil {
 		return err
 	}
@@ -120,12 +99,12 @@ func (h *registry) putDistTag(w http.ResponseWriter, r *http.Request, repository
 		} else if err != nil {
 			return err
 		}
-		return moveTag(ctx, q, repository, pkg.full, tag, version, java)
+		return moveTag(ctx, q, repository, pkg.full, tag, version)
 	})
 	if err != nil {
 		return err
 	}
-	v, err := h.load(ctx, repository, pkg, java)
+	v, err := h.load(ctx, repository, pkg)
 	if err != nil {
 		return err
 	}
@@ -151,21 +130,13 @@ func versionOfBody(body []byte, pkg packageName, tag string) (string, error) {
 
 // moveTag points tag at version. The caller holds the package lock and has
 // checked that the version is published. For "latest" the forward rule
-// applies against the tag as it is now: the tag here, or else the Java
-// service's (unless the version it names was deleted here).
-func moveTag(ctx context.Context, q *store.Queries, repository, pkg, tag, version string, java *javaPackage) error {
+// applies against the tag as it is now.
+func moveTag(ctx context.Context, q *store.Queries, repository, pkg, tag, version string) error {
 	if tag == "latest" {
 		current, err := q.NpmGetDistTag(ctx, store.NpmGetDistTagParams{Repository: repository, PackageName: pkg, Tag: tag})
 		have := err == nil
 		if err != nil && !isNoRows(err) {
 			return err
-		}
-		if named, ok := java.tag(tag); !have && ok {
-			_, err := q.NpmGetTombstone(ctx, store.NpmGetTombstoneParams{Repository: repository, PackageName: pkg, Version: named})
-			if err != nil && !isNoRows(err) {
-				return err
-			}
-			current, have = named, err != nil
 		}
 		if have {
 			if err := latestMayMove(pkg, current, version); err != nil {

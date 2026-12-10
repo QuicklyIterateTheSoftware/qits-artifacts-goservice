@@ -15,7 +15,7 @@ import (
 
 // The Go API for the GC, the explorer, the purge and the content-hash reads.
 func TestListAndDelete(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	ctx := context.Background()
 	hash := "v1:sha256:" + strings.Repeat("a", 64)
 	for _, path := range []string{

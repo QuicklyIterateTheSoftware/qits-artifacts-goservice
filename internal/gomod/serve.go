@@ -11,7 +11,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // serve answers GET and HEAD below a repository.
@@ -84,31 +83,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, modul
 		return
 	}
 	versions := published(rows)
-	// The Java store's versions belong to the list until they are all copied.
-	there, answered, err := h.upstreamList(r, repository, req.module)
-	if err != nil && len(versions) > 0 && upstream.Outage(err) {
-		// The Java service failed: list this store alone.
-		h.d.Log.Warn("go: the Java artifact service failed; @v/list lists this store only", "module", module, "error", err)
-		there, err = nil, nil
-		upstream.MarkLocalOnly(w)
-	}
-	if err != nil {
-		h.upstreamFailed(w, err)
-		return
-	}
-	if len(versions) == 0 && !answered {
+	if len(versions) == 0 {
 		fail(w, http.StatusNotFound, "not found: no published versions of "+module)
 		return
-	}
-	seen := map[string]bool{}
-	for _, v := range versions {
-		seen[v.Text] = true
-	}
-	for _, v := range there {
-		if !seen[v.Text] {
-			seen[v.Text] = true
-			versions = append(versions, v)
-		}
 	}
 	sortVersions(versions)
 	var body strings.Builder
@@ -117,7 +94,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, modul
 			body.WriteString(v.Text + "\n")
 		}
 	}
-	respond(w, http.StatusOK, textType, cacheOf(w), []byte(body.String()))
+	respond(w, http.StatusOK, textType, noCache, []byte(body.String()))
 }
 
 // latest answers @latest: the .info of the highest release, else of the
@@ -131,24 +108,6 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 		return
 	}
 	best, found := Latest(published(rows))
-	// The Java store's own choice competes with ours: the best of both
-	// stores is the best of the two bests.
-	theirs, body, answered, err := h.upstreamLatest(r, repository, req.module)
-	if err != nil && found && upstream.Outage(err) {
-		// The Java service failed: the best of this store.
-		h.d.Log.Warn("go: the Java artifact service failed; @latest is the latest of this store", "module", module, "error", err)
-		answered, err = false, nil
-		upstream.MarkLocalOnly(w)
-	}
-	if err != nil {
-		h.upstreamFailed(w, err)
-		return
-	}
-	if answered && (!found || better(theirs, best)) {
-		w.Header().Set(upstream.Header, upstreamMark)
-		respond(w, http.StatusOK, jsonType, noCache, body)
-		return
-	}
 	if !found {
 		fail(w, http.StatusNotFound, "not found: no published versions of "+module)
 		return
@@ -166,7 +125,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 			fail(w, http.StatusNotFound, "not found: no published versions of "+module)
 			return
 		}
-		respond(w, http.StatusOK, jsonType, cacheOf(w), derivedInfo(best.Text, zip.CreatedAt.Time))
+		respond(w, http.StatusOK, jsonType, noCache, derivedInfo(best.Text, zip.CreatedAt.Time))
 		return
 	}
 	f, _, err := h.d.Volume.OpenFile(info.Path)
@@ -180,7 +139,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 		fail(w, http.StatusInternalServerError, "could not read the .info of "+module+"@"+best.Text)
 		return
 	}
-	respond(w, http.StatusOK, jsonType, cacheOf(w), raw)
+	respond(w, http.StatusOK, jsonType, noCache, raw)
 }
 
 func kindsOf(rows []store.GomodFilesOfVersionRow) map[string]store.GomodFilesOfVersionRow {
@@ -220,26 +179,8 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, modul
 	}
 	byKind := kindsOf(rows)
 	if !visible(byKind) {
-		// A local miss: copy the whole version from the Java service, then
-		// go on as if it had always been here.
-		_, err := h.copyVersion(ctx, upstream.CallerOf(r), coordinate{repository, module, version, req.module, req.version})
-		switch {
-		case errors.Is(err, upstream.ErrOff), errors.Is(err, upstream.ErrNotFound):
-			notFound()
-			return
-		case err != nil:
-			h.upstreamFailed(w, err)
-			return
-		}
-		if rows, err = h.d.Queries().GomodFilesOfVersion(ctx, key); err != nil {
-			h.d.Fail(w, "go file", err)
-			return
-		}
-		if byKind = kindsOf(rows); !visible(byKind) {
-			notFound()
-			return
-		}
-		w.Header().Set(upstream.Header, upstreamMark)
+		notFound()
+		return
 	}
 	row, stored := byKind[req.kind]
 	if !stored {

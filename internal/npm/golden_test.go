@@ -34,7 +34,7 @@ func TestContractTarballEqualsTheJavaFixture(t *testing.T) {
 }
 
 func TestGoldenNoNpmPackageWithTheGivenName(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	if res, _ := c.get("/npm/contract-absent-package"); res.StatusCode != 404 {
 		t.Errorf("getNpmPackument: %d", res.StatusCode)
 	}
@@ -51,7 +51,7 @@ func TestGoldenNoNpmPackageWithTheGivenName(t *testing.T) {
 }
 
 func TestGoldenAnNpmPackagePublishedAtAVersion(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	c.mustPublish(doc("contract-package", "2100.1.0"))
 
 	// getNpmPackument: dist.tarball is volatile (blanked in the file).
@@ -85,7 +85,7 @@ func TestGoldenAnNpmPackagePublishedAtAVersion(t *testing.T) {
 // The explorer's golden masters for the scoped package: the figures come
 // from this package's Go API (the explorer family writes the JSON).
 func TestGoldenScopedPackageThroughTheGoAPI(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	const name = "@contract/contract-scoped"
 	c.mustPublish(doc(name, "2100.1.0"))
 	c.mustPublish(doc(name, "2100.2.0"))

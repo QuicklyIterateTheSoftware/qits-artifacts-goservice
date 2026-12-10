@@ -60,7 +60,7 @@ func TestGoldenMasters(t *testing.T) {
 	}
 	for _, op := range masters.Operations {
 		t.Run(op.OperationID+"/"+op.State, func(t *testing.T) {
-			s := start(t, nil, nil)
+			s := start(t, nil)
 			s.state(op.State, op.Params)
 			bearer, body := s.agent, []byte(nil)
 			var headers []string
@@ -122,7 +122,7 @@ func TestConsumerPacts(t *testing.T) {
 	}
 	for _, in := range pacts.Interactions {
 		t.Run(in.Consumer+"/"+in.Description+"/"+in.States[0].Name, func(t *testing.T) {
-			s := start(t, nil, nil)
+			s := start(t, nil)
 			for _, state := range in.States {
 				s.state(state.Name, state.Params)
 			}

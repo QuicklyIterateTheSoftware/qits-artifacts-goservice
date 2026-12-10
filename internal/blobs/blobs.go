@@ -13,20 +13,8 @@
 // records of one file. There is no DELETE, Range, ETag or paging on the
 // wire, as in the Java service.
 //
-// # The Java service during the migration
-//
-//   - GET and HEAD of a blob that is not here are relayed from the Java
-//     service; a GET stores the file (stored_file.source = 'upstream'). No
-//     record is made for it.
-//   - While the upstream is on, the list is the Java service's list plus the
-//     records uploaded here (source 'publish'). When the Java service does
-//     not answer, the list answers 502: never half a list.
-//   - Before the Java service is switched off, run ImportRecords for each
-//     ci-* repository: it copies the Java records into blobs_record (source
-//     'upstream'). With the upstream off the list shows every local record.
-//     The bytes of an imported record still come by copy-on-read, so read
-//     them before the switch-off too, or copy them with Import (one blob
-//     per call, for a backfill).
+// Records with source 'upstream' were copied from the retired Java service.
+// They list like any other record.
 //
 // # For the GC and the explorer
 //
@@ -142,7 +130,7 @@ func pathOf(repository, id string) (string, error) {
 // Source of a record.
 const (
 	SourcePublish  = "publish"  // uploaded to this service
-	SourceUpstream = "upstream" // copied from the Java service's list
+	SourceUpstream = "upstream" // copied from the retired Java service
 )
 
 // Record is one upload.

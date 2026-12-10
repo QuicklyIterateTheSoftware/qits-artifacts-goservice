@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
-	"encoding/xml"
 	"errors"
 	"hash"
 	"io"
@@ -19,7 +18,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // checksumHashes are computed while a file is staged, so a checksum GET
@@ -63,8 +61,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path
 	h.serveFile(w, r, repository, path)
 }
 
-// serveFile sends a stored file. On a local miss it copies the file from
-// the Java service while it sends it.
+// serveFile sends a stored file.
 func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, repository, path string) {
 	d := h.d
 	missing := "no such artifact: " + path
@@ -76,9 +73,7 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, repository, 
 	f, row, err := d.Files.Open(r.Context(), volumePath)
 	switch {
 	case errors.Is(err, files.ErrNotFound):
-		if h.relayFile(w, r, repository, path, volumePath) == errAbsent {
-			httpkit.Text(w, http.StatusNotFound, missing)
-		}
+		httpkit.Text(w, http.StatusNotFound, missing)
 		return
 	case errors.Is(err, blobfs.ErrNotFound): // a row whose file is gone
 		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" are not stored")
@@ -109,14 +104,8 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, repository, 
 // serveDocument answers maven-metadata.xml (algorithm "") or the checksum
 // of that document.
 func (h *handler) serveDocument(w http.ResponseWriter, r *http.Request, repository, path, algorithm string) {
-	document, refusal, err := h.document(w, r, repository, directoryOf(path))
+	document, refusal, err := h.document(r, repository, directoryOf(path))
 	switch {
-	case errors.Is(err, errNotMetadata):
-		h.upstreamFailure(w, path, err)
-		return
-	case err != nil && isUpstreamError(err):
-		h.upstreamFailure(w, path, err)
-		return
 	case err != nil:
 		h.fail(w, "metadata of "+path, err)
 		return
@@ -137,16 +126,7 @@ func (h *handler) serveDocument(w http.ResponseWriter, r *http.Request, reposito
 // document builds the maven-metadata.xml of a directory from the rows
 // below it. A directory whose last segment ends with -SNAPSHOT gets the
 // version-level document; any other directory the artifact-level one.
-//
-// During the migration the document lists what both stores hold: the Java
-// service's document of the same directory is read and merged in. With
-// nothing local, the Java document is passed on as it is. Without a Java
-// service the result is the local rows only, byte for byte what the Java
-// service derives from the same rows.
-//
-// When the Java service fails and the directory holds files here, the
-// document lists this store alone and w is marked (upstream.MarkLocalOnly).
-func (h *handler) document(w http.ResponseWriter, r *http.Request, repository, prefix string) ([]byte, *answer, error) {
+func (h *handler) document(r *http.Request, repository, prefix string) ([]byte, *answer, error) {
 	snapshot := IsSnapshotVersion(fileOf(prefix))
 	if !snapshot && prefix == "" {
 		return nil, &answer{http.StatusNotFound, "no metadata at the repository root: " + prefix}, nil
@@ -155,36 +135,13 @@ func (h *handler) document(w http.ResponseWriter, r *http.Request, repository, p
 	if err != nil {
 		return nil, nil, err
 	}
-	java, err := h.upstreamMetadataDocument(r, repository, prefix)
-	if err != nil && err != errAbsent {
-		if len(rows) == 0 || !upstream.Outage(err) {
-			return nil, nil, upstreamError{err}
-		}
-		// The Java service failed: answer from this store alone.
-		h.d.Log.Warn("maven: the Java service failed; metadata lists this store only", "path", prefix, "error", err)
-		upstream.MarkLocalOnly(w)
-		java = nil
-	}
-	var document []byte
-	var refusal *answer
 	if snapshot {
-		document, refusal, err = h.snapshotMetadata(prefix, rows, java)
-	} else {
-		document, refusal, err = h.artifactMetadata(prefix, rows, java)
+		return h.snapshotMetadata(prefix, rows)
 	}
-	if errors.Is(err, errNotMetadata) && len(rows) > 0 {
-		// The Java service sent something that is no metadata (a login page).
-		h.d.Log.Warn("maven: the Java service sent no metadata; metadata lists this store only", "path", prefix, "error", err)
-		upstream.MarkLocalOnly(w)
-		if snapshot {
-			return h.snapshotMetadata(prefix, rows, nil)
-		}
-		return h.artifactMetadata(prefix, rows, nil)
-	}
-	return document, refusal, err
+	return h.artifactMetadata(prefix, rows)
 }
 
-func (h *handler) artifactMetadata(prefix string, rows []store.MavenListUnderRow, java []byte) ([]byte, *answer, error) {
+func (h *handler) artifactMetadata(prefix string, rows []store.MavenListUnderRow) ([]byte, *answer, error) {
 	var local artifactListing
 	seen := map[string]bool{}
 	for _, row := range rows {
@@ -205,22 +162,13 @@ func (h *handler) artifactMetadata(prefix string, rows []store.MavenListUnderRow
 	// order calls equal (1.0 and 1.0.0) keep their places between requests.
 	sort.Strings(local.Versions)
 	if len(local.Versions) == 0 {
-		if java != nil {
-			return passOn(java)
-		}
 		return nil, &answer{http.StatusNotFound, "no metadata here: nothing is deployed under " + prefix}, nil
-	}
-	if java != nil {
-		var err error
-		if local, err = mergeArtifact(local, java); err != nil {
-			return nil, nil, err
-		}
 	}
 	groupID := strings.ReplaceAll(directoryOf(prefix), "/", ".")
 	return []byte(artifactDocument(groupID, fileOf(prefix), local)), nil, nil
 }
 
-func (h *handler) snapshotMetadata(prefix string, rows []store.MavenListUnderRow, java []byte) ([]byte, *answer, error) {
+func (h *handler) snapshotMetadata(prefix string, rows []store.MavenListUnderRow) ([]byte, *answer, error) {
 	version := fileOf(prefix)
 	artifactID := fileOf(directoryOf(prefix))
 	groupID := strings.ReplaceAll(directoryOf(directoryOf(prefix)), "/", ".")
@@ -238,39 +186,10 @@ func (h *handler) snapshotMetadata(prefix string, rows []store.MavenListUnderRow
 		}
 	}
 	if len(local.Files) == 0 {
-		if java != nil {
-			return passOn(java)
-		}
 		// Deliberate: the 404 makes a resolver fall back to the literal name.
 		return nil, &answer{http.StatusNotFound, "no timestamped snapshots under " + prefix + " — resolve the literal -SNAPSHOT filename instead"}, nil
 	}
-	if java != nil {
-		var err error
-		if local, err = mergeSnapshot(local, version, java); err != nil {
-			return nil, nil, err
-		}
-	}
 	return []byte(snapshotDocument(groupID, artifactID, version, local)), nil, nil
-}
-
-// passOn answers the Java service's document as it is, when it is one: an
-// XML document whose root is <metadata>, not a login page.
-func passOn(java []byte) ([]byte, *answer, error) {
-	var root struct{ XMLName xml.Name }
-	if err := xml.Unmarshal(java, &root); err != nil || root.XMLName.Local != "metadata" {
-		return nil, nil, errNotMetadata
-	}
-	return java, nil, nil
-}
-
-// upstreamError marks a failure of the Java service, to answer it as one.
-type upstreamError struct{ error }
-
-func (e upstreamError) Unwrap() error { return e.error }
-
-func isUpstreamError(err error) bool {
-	var u upstreamError
-	return errors.As(err, &u)
 }
 
 // checksumOf returns the hex digest of a stored file. The refusal is the
@@ -283,15 +202,7 @@ func (h *handler) checksumOf(r *http.Request, repository, referenced, algorithm 
 	}
 	row, err := h.d.Files.Get(r.Context(), volumePath)
 	if errors.Is(err, files.ErrNotFound) {
-		// Only in the Java store, maybe: ask it for the same checksum.
-		digest, err := h.upstreamChecksum(r, repository, referenced, algorithm)
-		if err == errAbsent {
-			return "", missing, nil
-		}
-		if err != nil {
-			return "", nil, upstreamError{err}
-		}
-		return digest, nil, nil
+		return "", missing, nil
 	}
 	if err != nil {
 		return "", nil, err
@@ -308,10 +219,6 @@ func (h *handler) checksumOf(r *http.Request, repository, referenced, algorithm 
 }
 
 func (h *handler) checksumFailure(w http.ResponseWriter, referenced string, err error) {
-	if isUpstreamError(err) {
-		h.upstreamFailure(w, referenced, err)
-		return
-	}
 	h.fail(w, "checksum of "+referenced, err)
 }
 

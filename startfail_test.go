@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
@@ -49,9 +48,6 @@ func TestTheBinaryNamesAFailedStartOnStderr(t *testing.T) {
 		{"a volume below a file", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_ARTIFACTS_DATA_DIR": filepath.Join(file, "data")}
 		}, "not a directory"},
-		{"a Java origin with a path", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "https://registry-java.qits." + testkit.Domain + "/artifacts"}
-		}, "only scheme://host"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			environment(t)

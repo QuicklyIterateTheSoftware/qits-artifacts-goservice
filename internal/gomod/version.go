@@ -152,9 +152,3 @@ func Latest(versions []Version) (best Version, ok bool) {
 	}
 	return best, ok
 }
-
-// better says whether @latest prefers a over b.
-func better(a, b Version) bool {
-	best, _ := Latest([]Version{b, a})
-	return best.Text == a.Text && a.Text != b.Text
-}

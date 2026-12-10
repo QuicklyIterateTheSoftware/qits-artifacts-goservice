@@ -61,7 +61,7 @@ func serveObserved(t testing.TB, handler http.Handler) (string, *atomic.Int64) {
 // publish guard, our wrappers, distribution's) hands the file to the
 // connection.
 func TestABlobGETReachesSendfile(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	handler, _ := instance(t, env, env.Data)
 	url, files := serveObserved(t, handler)
@@ -91,7 +91,7 @@ func TestALargeBlobIsServedInBoundedMemory(t *testing.T) {
 		t.Skip("reads 5 GiB over loopback")
 	}
 	dir := t.TempDir()
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	handler, _ := instance(t, env, dir)
 	url, files := serveObserved(t, handler)
 

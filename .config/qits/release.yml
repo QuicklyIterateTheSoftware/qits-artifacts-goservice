@@ -27,9 +27,6 @@ contracts:
     qits-events-service: { packages: [maven] }
     # The public certificate held in memory (qits-3258).
     qits-certificates-service: { packages: [maven] }
-    # The copy from the retired Java service on a local miss (internal/upstream). It goes with
-    # the upstream code.
-    qits-artifacts-service: { packages: [maven] }
     # The five pin sources of the GC (internal/gc/pins).
     qits-deployments-service: { packages: [maven] }
     qits-ci-service: { packages: [maven] }

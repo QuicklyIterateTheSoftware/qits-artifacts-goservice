@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,9 +28,9 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-func start(t *testing.T, java http.Handler, cfg func(*config.Config)) *testkit.Env {
+func start(t *testing.T, cfg func(*config.Config)) *testkit.Env {
 	t.Helper()
-	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Java: java, Config: cfg})
+	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Config: cfg})
 }
 
 // send makes one request; chunked sends the body without a declared length.
@@ -123,7 +122,7 @@ func TestGoldenMasters(t *testing.T) {
 		for _, op := range state.Operations {
 			operations++
 			t.Run(state.Slug+"/"+op.OperationID, func(t *testing.T) {
-				env := start(t, nil, nil)
+				env := start(t, nil)
 				ci := env.Idp.CIRun(t)
 				if seed != nil {
 					if res, out := send(t, env, "PUT", fill(Mount+"/{packageType}/{packageName}/-/{version}"), ci, seed, false); res.StatusCode != 201 {
@@ -223,7 +222,7 @@ func TestPathGrammar(t *testing.T) {
 }
 
 func TestPublishAndRead(t *testing.T) {
-	env := start(t, nil, func(c *config.Config) { c.Limits.SBOM = 200; c.Limits.Body = 1000 })
+	env := start(t, func(c *config.Config) { c.Limits.SBOM = 200; c.Limits.Body = 1000 })
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 	ctx := t.Context()
 	document := bom("1.6", "<first> & co")
@@ -421,7 +420,7 @@ func TestPublishAndRead(t *testing.T) {
 // an encoded slash. The shared gate in front refuses those two spellings
 // today with its own 400, so this test calls the handler without the gate.
 func TestEncodedNamesBehindTheGate(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	h := &handler{env.Deps}
 	for path, want := range map[string]string{
 		"/npm/%40s%2Fn/-/1":       "no such sbom document: npm @s/n version 1",
@@ -463,7 +462,7 @@ func TestRepositoryRowMissing(t *testing.T) {
 // Many publishers of one identity at once: one gets 201, every other one
 // gets 200 with the winner's row. Never a 500.
 func TestTwoWritersOverHTTP(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	const writers = 8
 	var wg sync.WaitGroup
@@ -505,7 +504,7 @@ func TestTwoWritersOverHTTP(t *testing.T) {
 // Two processes on one volume and one database (a deploy): each has its own
 // view of the volume. Both store the same identity at once.
 func TestTwoProcesses(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ctx := t.Context()
 	otherVolume, err := blobfs.Open(env.Data)
 	if err != nil {
@@ -546,162 +545,5 @@ func TestTwoProcesses(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(filepath.Join(env.Data, ".tmp")); len(left) != 0 {
 		t.Errorf("temp files left: %v", left)
-	}
-}
-
-// java is a Java service that holds two documents of npm @s/n.
-type java struct {
-	gets, lists atomic.Int32
-	// mode: "" serves; "down" answers 500; "short" sends less than it
-	// declares; "unlisted" leaves the documents out of the listing.
-	mode atomic.Value
-}
-
-var javaDocs = map[string]string{"1.0": bom("1.5", "java one"), "2.0": bom("1.6", "java two")}
-var javaCreated = map[string]string{"1.0": "2026-01-02T03:04:05Z", "2.0": "2026-02-03T04:05:06.123456Z"}
-
-func (j *java) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	mode, _ := j.mode.Load().(string)
-	if mode == "down" {
-		http.Error(w, "boom", 500)
-		return
-	}
-	const pkg = Mount + "/npm/@s/n"
-	switch {
-	case r.URL.Path == pkg:
-		j.lists.Add(1)
-		var versions []string
-		for _, v := range []string{"2.0", "1.0"} {
-			if mode == "unlisted" {
-				break
-			}
-			spec := "1.6"
-			if v == "1.0" {
-				spec = "1.5"
-			}
-			versions = append(versions, fmt.Sprintf(`{"version":"%s","createdAt":"%s","sizeBytes":%d,"specVersion":"%s","digest":"sha256:%s"}`,
-				v, javaCreated[v], len(javaDocs[v]), spec, sha(javaDocs[v])))
-		}
-		if versions == nil {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_, _ = io.WriteString(w, `{"packageType":"npm","packageName":"@s/n","versions":[`+strings.Join(versions, ",")+`]}`)
-	case strings.HasPrefix(r.URL.Path, pkg+"/-/") && javaDocs[strings.TrimPrefix(r.URL.Path, pkg+"/-/")] != "":
-		doc := javaDocs[strings.TrimPrefix(r.URL.Path, pkg+"/-/")]
-		j.gets.Add(1)
-		w.Header().Set("Content-Type", "application/vnd.cyclonedx+json; version=1.6")
-		w.Header().Set("Content-Length", fmt.Sprint(len(doc)))
-		if mode == "short" {
-			doc = doc[:10]
-		}
-		_, _ = io.WriteString(w, doc)
-	default:
-		http.NotFound(w, r)
-	}
-}
-
-func TestUpstream(t *testing.T) {
-	old := &java{}
-	env := start(t, old, nil)
-	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
-	ctx := t.Context()
-	// Every spelling of a name reaches the Java service with plain slashes.
-	one, two, pkg := Mount+"/npm/@s%2Fn/-/1.0", Mount+"/npm/@s/n/-/2.0", Mount+"/npm/@s%2fn"
-	stored := func() int {
-		all, _ := List(ctx, env.Pool, Repository)
-		return len(all)
-	}
-	bad := "the Java artifact service could not answer this request"
-
-	// Absent here and there: the family's own 404s.
-	if res, out := send(t, env, "GET", Mount+"/npm/none/-/1.0", agent, nil, false); res.StatusCode != 404 || out != "no such sbom document: npm none version 1.0" {
-		t.Errorf("absent everywhere: %d %q", res.StatusCode, out)
-	}
-	if res, out := send(t, env, "GET", Mount+"/npm/none", agent, nil, false); res.StatusCode != 404 || out != "no such sbom package: npm none" {
-		t.Errorf("a package absent everywhere: %d %q", res.StatusCode, out)
-	}
-	// The Java service is down: 502 on every route, never a 404, and a
-	// publish is refused.
-	old.mode.Store("down")
-	for _, c := range [][2]string{{"GET", one}, {"HEAD", one}, {"GET", pkg}} {
-		if res, out := send(t, env, c[0], c[1], agent, nil, false); res.StatusCode != 502 || (c[0] == "GET" && out != bad) {
-			t.Errorf("%s %s with the Java service down: %d %q", c[0], c[1], res.StatusCode, out)
-		}
-	}
-	if res, out := send(t, env, "PUT", one, ci, []byte(bom("1.6", "mine")), false); res.StatusCode != 502 || out != bad {
-		t.Errorf("a publish with the Java service down: %d %q", res.StatusCode, out)
-	}
-	// A broken body, and a document the listing does not name: 502, nothing stored.
-	for _, mode := range []string{"short", "unlisted"} {
-		old.mode.Store(mode)
-		if res, out := send(t, env, "GET", one, agent, nil, false); res.StatusCode != 502 || out != bad {
-			t.Errorf("mode %s: %d %q", mode, res.StatusCode, out)
-		}
-	}
-	if stored() != 0 {
-		t.Fatal("something was stored while the Java service could not answer")
-	}
-	if left, _ := os.ReadDir(filepath.Join(env.Data, ".tmp")); len(left) != 0 {
-		t.Errorf("temp files left: %v", left)
-	}
-	old.mode.Store("")
-	env.Deps.Upstream.Resume() // the failures above paused the listings
-
-	// Miss, then copy: the document is stored first and answered from here.
-	res, out := send(t, env, "GET", one, agent, nil, false)
-	if res.StatusCode != 200 || out != javaDocs["1.0"] || res.Header.Get("Content-Type") != "application/vnd.cyclonedx+json; version=1.5" ||
-		res.Header.Get("Docker-Content-Digest") != "sha256:"+sha(javaDocs["1.0"]) {
-		t.Fatalf("copy on read: %d %q %v", res.StatusCode, out, res.Header)
-	}
-	e, ok, _ := Find(ctx, env.Pool, "npm", "@s/n", "1.0")
-	want, _ := time.Parse(time.RFC3339Nano, javaCreated["1.0"])
-	if !ok || e.Source != "upstream" || e.SpecVersion != "1.5" || !e.CreatedAt.Equal(want) || e.SHA256 != sha(javaDocs["1.0"]) {
-		t.Fatalf("the copied row: %+v", e)
-	}
-	if row, err := env.Deps.Files.Get(ctx, e.Path); err != nil || row.Source != files.SourceUpstream || row.PublishedBy != nil {
-		t.Errorf("the copied stored_file row: %+v %v", row, err)
-	}
-	// The second read is local.
-	gets := old.gets.Load()
-	if res, out := send(t, env, "HEAD", one, agent, nil, false); res.StatusCode != 200 || out != "" || old.gets.Load() != gets {
-		t.Errorf("the second read: %d (asked the Java service %d times)", res.StatusCode, old.gets.Load()-gets)
-	}
-
-	// A publish over a Java-only document: 200 with the Java row, which is
-	// now stored here.
-	res, out = send(t, env, "PUT", two, ci, []byte(bom("1.6", "mine")), false)
-	wantRow := fmt.Sprintf(`{"packageType":"npm","packageName":"@s/n","version":"2.0","digest":"sha256:%s","sizeBytes":%d,"specVersion":"1.6","createdAt":"%s","alreadyPublished":true}`,
-		sha(javaDocs["2.0"]), len(javaDocs["2.0"]), javaCreated["2.0"])
-	if res.StatusCode != 200 || out != wantRow {
-		t.Errorf("a publish over a Java-only document: %d %s\nwant: %s", res.StatusCode, out, wantRow)
-	}
-	if _, out := send(t, env, "GET", two, agent, nil, false); out != javaDocs["2.0"] {
-		t.Errorf("the document after the refused publish: %q", out)
-	}
-
-	// The listing is the union: a version only here, a copied one, and
-	// (after its local copy is deleted) one only the Java service holds.
-	mine := bom("1.4", "mine")
-	if res, out := send(t, env, "PUT", Mount+"/npm/@s/n/-/3.0", ci, []byte(mine), false); res.StatusCode != 201 {
-		t.Fatalf("a new version with the upstream on: %d %s", res.StatusCode, out)
-	}
-	if ok, err := Delete(ctx, env.Deps, "npm", "@s/n", "1.0"); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	res, out = send(t, env, "GET", pkg, agent, nil, false)
-	entry := func(v, at, doc, spec string) string {
-		return fmt.Sprintf(`{"version":"%s","createdAt":"%s","sizeBytes":%d,"specVersion":"%s","digest":"sha256:%s"}`, v, at, len(doc), spec, sha(doc))
-	}
-	wantList := `{"packageType":"npm","packageName":"@s/n","versions":[` + entry("3.0", "T", mine, "1.4") + "," +
-		entry("2.0", javaCreated["2.0"], javaDocs["2.0"], "1.6") + "," + entry("1.0", javaCreated["1.0"], javaDocs["1.0"], "1.5") + "]}"
-	got := strings.Replace(out, instant.FindString(out), `"T"`, 1) // the first instant is the new version's
-	if res.StatusCode != 200 || got != wantList {
-		t.Errorf("the union listing: %d %s\nwant: %s", res.StatusCode, got, wantList)
-	}
-	// A package only the Java service holds is listed too.
-	if all, _ := List(ctx, env.Pool, Repository); len(all) != 2 {
-		t.Errorf("the listing stored something: %+v", all)
 	}
 }

@@ -49,10 +49,6 @@ func list(d *app.Deps) http.Handler {
 		// A blank version is no version: the whole list.
 		version := strip(q.Get("version"))
 
-		// Temporary, for the migration: rows the Java service has and this
-		// service does not. Delete this line and javacopy.go with the upstream.
-		copyFromJava(r, d, packageType, packageName, version)
-
 		ctx := r.Context()
 		var rows []store.ReleaseOrigin
 		var err error

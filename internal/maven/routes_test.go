@@ -16,7 +16,7 @@ import (
 // A release deploys and resolves: the exact bytes, the Java service's
 // headers, and HEAD as GET without a body.
 func TestAReleaseDeploysAndResolves(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	base := "eu/wohlben/qits/round-trip/1.0.0/round-trip-1.0.0"
 	jar, thePom := "round trip jar bytes", pom("eu.wohlben.qits", "round-trip", "1.0.0")
 
@@ -38,13 +38,12 @@ func TestAReleaseDeploysAndResolves(t *testing.T) {
 			t.Fatalf("%s: %d %q", method, res.StatusCode, body)
 		}
 		for name, want := range map[string]string{
-			"Content-Type":    "application/octet-stream",
-			"Content-Length":  "20",
-			"Etag":            `"` + digest("sha256", jar) + `"`,
-			"Cache-Control":   "public, max-age=31536000, immutable",
-			"Last-Modified":   "",
-			"Accept-Ranges":   "",
-			"X-Qits-Upstream": "",
+			"Content-Type":   "application/octet-stream",
+			"Content-Length": "20",
+			"Etag":           `"` + digest("sha256", jar) + `"`,
+			"Cache-Control":  "public, max-age=31536000, immutable",
+			"Last-Modified":  "",
+			"Accept-Ranges":  "",
 		} {
 			if got := res.Header.Get(name); got != want {
 				t.Errorf("%s %s: %q, want %q", method, name, got, want)
@@ -71,7 +70,7 @@ func TestAReleaseDeploysAndResolves(t *testing.T) {
 
 // Checksum files are answered from the stored file: bare hex, no newline.
 func TestChecksumsAreDerived(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	base := "eu/wohlben/qits/checksums/2.1.0/checksums-2.1.0"
 	jar := "checksums jar"
 	s.mustPut(base+".jar", jar)
@@ -96,7 +95,7 @@ func TestChecksumsAreDerived(t *testing.T) {
 
 // A checksum PUT is checked against the stored file and never stored.
 func TestAChecksumPutIsVerifiedAndNotStored(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	base := "eu/wohlben/qits/verify/1.0.0/verify-1.0.0"
 	jar := "verify jar"
 	s.mustPut(base+".jar", jar)
@@ -134,7 +133,7 @@ func TestAChecksumPutIsVerifiedAndNotStored(t *testing.T) {
 // The client's own maven-metadata.xml is accepted and dropped; the served
 // document is always derived, byte for byte as the Java service writes it.
 func TestMetadataIsDerivedAndTheClientsIsDropped(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	ga := "eu/wohlben/qits/versions"
 	res, body := s.get(ga + "/maven-metadata.xml")
 	expect(t, "nothing deployed", res, body, 404, "no metadata here: nothing is deployed under "+ga)
@@ -216,7 +215,7 @@ func TestMetadataIsDerivedAndTheClientsIsDropped(t *testing.T) {
 // Release files are immutable: the same bytes again are a success, other
 // bytes are 403 (not 409).
 func TestAReleaseIsImmutable(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	path := "eu/wohlben/qits/immutable/1.0.0/immutable-1.0.0.jar"
 	s.mustPut(path, "first")
 	before, _ := s.Deps.Files.Get(context.Background(), "maven/maven/"+path)
@@ -237,7 +236,7 @@ func TestAReleaseIsImmutable(t *testing.T) {
 // may be overwritten, and the version-level document lists the timestamped
 // files.
 func TestSnapshots(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	dir := "eu/wohlben/qits/snap/1.0.1-SNAPSHOT"
 
 	// Only a literal file: no version-level document, on purpose.
@@ -341,7 +340,7 @@ func TestSnapshots(t *testing.T) {
 
 // The route table: what is not HEAD, GET or PUT on a repository path.
 func TestRoutesAndRefusals(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	jar := "eu/wohlben/qits/x/1.0.0/x-1.0.0.jar"
 
 	res, body := s.send("DELETE", jar, s.agent, nil)
@@ -392,7 +391,7 @@ func TestRoutesAndRefusals(t *testing.T) {
 
 // A path cannot leave the repository, however it is spelled.
 func TestAPathCannotLeaveTheRepository(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	for _, path := range []string{
 		"/artifacts/maven/maven/../secret",
 		"/artifacts/maven/maven/g/a/%2e%2e/%2e%2e/%2e%2e/%2e%2e/secret/a-1.jar",
@@ -421,7 +420,7 @@ func TestAPathCannotLeaveTheRepository(t *testing.T) {
 
 // Only a CI run publishes; the guard refuses before the repository lookup.
 func TestOnlyACIRunPublishes(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	path := "eu/wohlben/qits/guarded/1.0.0/guarded-1.0.0.jar"
 	for name, bearer := range map[string]string{"an agent": s.agent, "an admin": s.Idp.Admin(t), "the system": s.Idp.System(t)} {
 		res, body := s.send("PUT", path, bearer, []byte("x"))
@@ -451,7 +450,7 @@ func TestTheTwoKindsOf413(t *testing.T) {
 	if config.DefaultLimits().Maven != 512<<20 {
 		t.Errorf("the Maven cap is 512M, got %d", config.DefaultLimits().Maven)
 	}
-	s := start(t, nil, func(c *config.Config) { c.Limits.Maven, c.Limits.Body = 1000, 5000 })
+	s := start(t, func(c *config.Config) { c.Limits.Maven, c.Limits.Body = 1000, 5000 })
 	path := "eu/wohlben/qits/big/1.0.0/big-1.0.0.jar"
 
 	s.mustPut(path, strings.Repeat("x", 1000)) // exactly the cap
@@ -484,7 +483,7 @@ func TestTheTwoKindsOf413(t *testing.T) {
 
 // The content hash rides on the release pom PUT only.
 func TestContentHash(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	ctx := context.Background()
 	base := "eu/wohlben/qits/hashed/1.0.0/hashed-1.0.0"
 	one, two := "v1:sha256:"+strings.Repeat("a", 64), "v1:sha256:"+strings.Repeat("b", 64)
@@ -545,7 +544,7 @@ func TestContentHash(t *testing.T) {
 // A GET or HEAD of a file is an access, at most once an hour; the derived
 // documents and checksums are not.
 func TestAccessTracking(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	ctx := context.Background()
 	base := "eu/wohlben/qits/access/1.0.0/access-1.0.0"
 	s.mustPut(base+".jar", "jar")
@@ -575,7 +574,7 @@ func TestAccessTracking(t *testing.T) {
 
 // The repository list counts files, and the bytes of distinct contents.
 func TestRepositoryFigures(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	s.mustPut("g/a/1.0/a-1.0.jar", "same bytes")
 	s.mustPut("g/a/1.0/a-1.0-copy.jar", "same bytes")
 	s.mustPut("g/a/1.0/a-1.0.pom", "pom")

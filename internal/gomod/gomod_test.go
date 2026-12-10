@@ -20,7 +20,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -236,7 +235,7 @@ func TestPublishAndRead(t *testing.T) {
 			if res.StatusCode != 200 || res.Header.Get("Content-Type") != want.contentType ||
 				res.Header.Get("Content-Length") != itoa(len(want.body)) || res.Header.Get("ETag") != `"`+sha(want.body)+`"` ||
 				res.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" ||
-				res.Header.Get("Last-Modified") != "" || res.Header.Get("Accept-Ranges") != "" || res.Header.Get(upstream.Header) != "" {
+				res.Header.Get("Last-Modified") != "" || res.Header.Get("Accept-Ranges") != "" {
 				t.Errorf("%s .%s: %d %v", method, kind, res.StatusCode, res.Header)
 			}
 			if method == "GET" && body != string(want.body) || method == "HEAD" && body != "" {

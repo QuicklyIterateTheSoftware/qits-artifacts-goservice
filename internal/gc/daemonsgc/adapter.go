@@ -87,7 +87,7 @@ func (a *Adapter) Enumerate(ctx context.Context) ([]engine.Candidate, error) {
 			if e.AccessedAt != nil && e.AccessedAt.After(lastAccess) {
 				lastAccess = *e.AccessedAt
 			}
-			c := Shell(e.Repository, e.Name, e.Version, "")
+			c := Shell(e.Repository, e.Name, e.Version)
 			c.LastAccessAt, c.Blobs, c.StampedAt = lastAccess, []engine.Blob{blobOf(e)}, e.PublishedAt
 			candidates = append(candidates, c)
 		}
@@ -95,12 +95,10 @@ func (a *Adapter) Enumerate(ctx context.Context) ([]engine.Candidate, error) {
 	return candidates, nil
 }
 
-// Shell is the identity of a binary as Enumerate names it, with no times:
-// also for a binary the old Java store holds (the migration,
-// engine.Foreign). sha256 is the hex digest of its bytes when known: a
-// digest pin then keeps it; "" gives no blob.
-func Shell(repository, name, version, sha256 string) engine.Candidate {
-	c := engine.Candidate{
+// Shell is the identity of a binary as Enumerate names it, with no blobs
+// and no times.
+func Shell(repository, name, version string) engine.Candidate {
+	return engine.Candidate{
 		Repository: repository,
 		Identity:   name + at + version,
 		// The group is the daemon, so two daemons never spend each other's
@@ -108,10 +106,6 @@ func Shell(repository, name, version, sha256 string) engine.Candidate {
 		Group:    repository + "/" + name,
 		Released: true,
 	}
-	if sha256 != "" {
-		c.Blobs = []engine.Blob{{Key: "foreign:" + sha256, ID: sha256}}
-	}
-	return c
 }
 
 // split cuts an identity at the first "@".

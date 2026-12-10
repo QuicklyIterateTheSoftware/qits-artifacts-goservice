@@ -15,8 +15,6 @@ const (
 	stInventoryFiles = "stored files a node mirror may cache"
 	// One image: its manifest, config and layer.
 	stInventoryDigests = "image digests a node mirror may cache"
-	// The upstream is on, so neither list is complete: both answer 503.
-	stInventoryMigrating = "an inventory while the store is still copied from the old service"
 )
 
 func init() {
@@ -37,8 +35,4 @@ func init() {
 		)
 	})
 	stRegister(stInventoryDigests, stNoParams, stContractImage)
-
-	// An old store that holds nothing: what matters is that it is on.
-	stOldStores[stInventoryMigrating] = stOldStore{}
-	stRegister(stInventoryMigrating, stNoParams, nil)
 }

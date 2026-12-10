@@ -38,9 +38,8 @@ import (
 //	reduce the answer as the recorder did (filter, sort, drop, volatile)
 //	freeze ids and instants, and compare with the committed file, key order included
 //
-// Nothing is ever rewritten: the Java recordings stay the truth until the
-// cutover. An operation the Java service does not have (the backfill) is
-// recorded here: with QITS_GOLDEN_UPDATE=true, an answer file the index names
+// The Java recordings are never rewritten. An operation the Java service did
+// not have (the inventory, for example) is recorded here: with QITS_GOLDEN_UPDATE=true, an answer file the index names
 // and that does not exist yet is written from the service's answer, reduced
 // and frozen as the replay reduces and freezes it. The index entry (state,
 // request, status, frozen) is written by hand, as for every Go provider. To

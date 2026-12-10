@@ -16,7 +16,7 @@ import (
 // and manifest leave the volume, the shared layer stays, the other image
 // still pulls, and the collected one can be pushed again.
 func TestCollectSharedLayer(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	shared, onlyA, onlyB := layer(t, 4096), layer(t, 2048), layer(t, 1024)
 	a, b := image(t, shared, onlyA), image(t, shared, onlyB)
@@ -67,7 +67,7 @@ func TestCollectSharedLayer(t *testing.T) {
 
 // What the store refuses to remove, whatever the caller decided.
 func TestCollectKeepsWhatWouldBreak(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	img := image(t, layer(t, 1024))
 	mustPush(t, img, host+"/qits/app:1", as(ci))
@@ -128,7 +128,7 @@ func TestCollectKeepsWhatWouldBreak(t *testing.T) {
 // yet. A sweep with a grace period keeps them and the push ends well. A
 // sweep without one removes them, and the manifest PUT is refused cleanly.
 func TestSweepGracePeriod(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config, l := randomBlob(t, 200), randomBlob(t, 4096)
 	uploadBlob(t, env.URL, "qits/app", ci, config)
@@ -174,7 +174,7 @@ func TestSweepGracePeriod(t *testing.T) {
 // The cache is off; this test is the guard (and the check for an upgrade of
 // distribution): after a sweep both are refused.
 func TestTheDescriptorCacheStaysOff(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config, l := randomBlob(t, 200), randomBlob(t, 4096)
 	uploadBlob(t, env.URL, "qits/app", ci, config)
@@ -207,7 +207,7 @@ func TestTheDescriptorCacheStaysOff(t *testing.T) {
 // manifest without uploading it. The HEAD makes the blob young, so the
 // sweep's grace period covers that push too.
 func TestAPushersHEADKeepsABlob(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 	config, found, mounted, lost := randomBlob(t, 200), randomBlob(t, 1024), randomBlob(t, 1024), randomBlob(t, 1024)
 	for _, b := range []blob{config, found, mounted, lost} {
@@ -244,7 +244,7 @@ func TestAPushersHEADKeepsABlob(t *testing.T) {
 // The tag keeps it, every blob of its image stays that run, because any of
 // them may be its, and another image is swept as usual. The receipt says so.
 func TestSweepWorksAroundAnUnreadableTaggedManifest(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	img := image(t, layer(t, 1024))
 	mustPush(t, img, host+"/qits/app:1", as(ci))
@@ -274,7 +274,7 @@ func TestSweepWorksAroundAnUnreadableTaggedManifest(t *testing.T) {
 // keeps it: the sweep removes its revision link and its row. Its image's
 // blobs stay that run; the next run sweeps the ones nothing names.
 func TestSweepRemovesAnUnreadableManifestNothingKeeps(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config, layer := randomBlob(t, 64), randomBlob(t, 2048)
 	uploadBlob(t, env.URL, "qits/app", ci, config)
@@ -322,7 +322,7 @@ func TestSweepRemovesAnUnreadableManifestNothingKeeps(t *testing.T) {
 
 // A pin of its digest keeps an unreadable manifest that nothing else keeps.
 func TestSweepKeepsAPinnedUnreadableManifest(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config := randomBlob(t, 64)
 	uploadBlob(t, env.URL, "qits/app", ci, config)
@@ -344,7 +344,7 @@ func TestSweepKeepsAPinnedUnreadableManifest(t *testing.T) {
 
 // One collection at a time, across processes: the second one is told so.
 func TestCollectIsBusy(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	release, ok, err := app.Lock(t.Context(), env.Pool, "oci:collect")
 	if err != nil || !ok {
 		t.Fatal(ok, err)
@@ -360,7 +360,7 @@ func TestCollectIsBusy(t *testing.T) {
 
 // The repair makes the rows match the store.
 func TestRepair(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	one, two := image(t, layer(t, 1024)), image(t, layer(t, 1024))
 	mustPush(t, one, host+"/qits/app:1", as(ci))
@@ -423,7 +423,7 @@ func TestRepair(t *testing.T) {
 
 // Old upload sessions are purged by age; a young one stays.
 func TestPurgeUploads(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	if n, err := g.PurgeUploads(t.Context(), time.Hour); n != 0 || err != nil {
 		t.Fatalf("an empty store: %d %v", n, err)

@@ -17,13 +17,11 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-// start runs the docs family with the seeded repositories. java, when set,
-// is the Java service the upstream points at.
-func start(t testing.TB, java http.Handler, cfg func(*config.Config)) *testkit.Env {
+// start runs the docs family with the seeded repositories.
+func start(t testing.TB, cfg func(*config.Config)) *testkit.Env {
 	t.Helper()
 	return testkit.Start(t, testkit.Options{
 		Families: []app.Family{repositories.Family(), docs.Family()},
-		Java:     java,
 		Config:   cfg,
 	})
 }

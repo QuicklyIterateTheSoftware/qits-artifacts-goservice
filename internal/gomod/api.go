@@ -1,7 +1,7 @@
 package gomod
 
 // The Go API of this family, for the GC, the explorer and the purge. It
-// reads and deletes; it never asks the Java service. The content-hash reads
+// reads and deletes. The content-hash reads
 // get their facts through contenthash.Provide (registry, below).
 
 import (
@@ -24,8 +24,8 @@ type File struct {
 	Path      string // on the volume; the key of its stored_file row
 	SHA256    string
 	SizeBytes int64
-	// CreatedAt is when the file was published. For a copy from the Java
-	// service it is the time that service gave (zip) or the time of the copy.
+	// CreatedAt is when the file was published. For a copy from the retired
+	// Java service it is the time that service gave (zip) or the time of the copy.
 	CreatedAt time.Time
 	// StoredAt is when the bytes arrived on this volume. The GC grace window reads it.
 	StoredAt   time.Time

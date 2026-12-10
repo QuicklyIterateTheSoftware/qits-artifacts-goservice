@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,8 +53,9 @@ func schema(t *testing.T, setup ...string) string {
 }
 
 // environment sets everything run reads for a working service: the settings
-// the deployer gives, a fake idp, no telemetry, no event bus. The Java
-// service is switched off; a test that wants it sets the origin.
+// the deployer gives, a fake idp, no telemetry, no event bus. It keeps the
+// retired QITS_ARTIFACTS_JAVA_ORIGIN=off the live service still carries: a
+// setting the service does not read must not stop the start.
 func environment(t *testing.T) (idp *testkit.Idp, data string) {
 	t.Helper()
 	mainDB, esDB := schema(t), schema(t)
@@ -70,7 +70,7 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 		"QITS_RESOURCE_DB_URL":            mainDB,
 		"QITS_RESOURCE_EVENTSTREAM_URL":   esDB,
 		"QITS_ARTIFACTS_DATA_DIR":         data,
-		"QITS_ARTIFACTS_JAVA_ORIGIN":      config.JavaOff,
+		"QITS_ARTIFACTS_JAVA_ORIGIN":      "off",
 		"QITS_ENVIRONMENT":                "",
 		"QITS_ARTIFACTS_ACCESS_LOG_FILE":  "",
 		"QITS_HTTP_ADDR":                  "127.0.0.1:0",
@@ -251,28 +251,6 @@ func TestRunRefusesToStart(t *testing.T) {
 		{"a data directory below a file", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_ARTIFACTS_DATA_DIR": filepath.Join(file, "data")}
 		}, "not a directory"},
-		{"a Java origin with a path", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "https://registry-java.qits." + testkit.Domain + "/artifacts"}
-		}, "only scheme://host"},
-		{"a Java origin that is no URL", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "registry.example"}
-		}, "QITS_ARTIFACTS_JAVA_ORIGIN"},
-		{"no Java origin and no environment name", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "", "QITS_ENVIRONMENT": ""}
-		}, "QITS_ENVIRONMENT"},
-		// The own bearer must not go there: refused at start, not at the first read.
-		{"a Java origin on plain http outside the overlay", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "http://registry.example.com"}
-		}, "this service's bearer goes only to"},
-		{"a Java origin on a private address", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "http://10.0.0.1:80"}
-		}, "this service's bearer goes only to"},
-		{"a Java origin on https that is no platform host", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "https://evil.com"}
-		}, "this service's bearer goes only to"},
-		{"a Java origin that only looks like a platform host", func(*testing.T) map[string]string {
-			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "https://qits." + testkit.Domain + ".evil.com", "QITS_ENVIRONMENT": "dev"}
-		}, "this service's bearer goes only to"},
 		{"half a certificate", func(*testing.T) map[string]string { return map[string]string{"QITS_TLS_CERT_FILE": file} }, "QITS_TLS"},
 		{"a certificate that does not load", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_TLS_CERT_FILE": file, "QITS_TLS_KEY_FILE": file}
@@ -294,35 +272,6 @@ func TestRunRefusesToStart(t *testing.T) {
 			}
 		})
 	}
-}
-
-// javaSeen is a fake Java service that notes each request and its credential.
-type javaSeen struct {
-	url   string
-	mu    sync.Mutex
-	asked []string
-	auth  []string
-}
-
-func fakeJava(t *testing.T) *javaSeen {
-	t.Helper()
-	j := &javaSeen{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		j.mu.Lock()
-		j.asked = append(j.asked, r.Method+" "+r.URL.Path)
-		j.auth = append(j.auth, strings.Join(r.Header.Values("Authorization"), ","))
-		j.mu.Unlock()
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(srv.Close)
-	j.url = srv.URL
-	return j
-}
-
-func (j *javaSeen) requests() (asked, auth []string) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return append([]string(nil), j.asked...), append([]string(nil), j.auth...)
 }
 
 // ownGrant stands in front of the fake idp and also answers the grant of the
@@ -349,100 +298,4 @@ func ownGrant(t *testing.T, idp *testkit.Idp) (url string, grants *atomic.Int32)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/idp", grants
-}
-
-// The service as main starts it, with a Java service: a read miss asks the
-// Java service with the token the idp gave the service's own client. The
-// caller's credential does not go there.
-func TestRunSendsItsOwnBearerUpstream(t *testing.T) {
-	idp, _ := environment(t)
-	java := fakeJava(t)
-	idpURL, grants := ownGrant(t, idp)
-	t.Setenv("QITS_RESOURCE_IDP_URL", idpURL)
-	t.Setenv("QITS_ARTIFACTS_JAVA_ORIGIN", java.url)
-	url, stop := serve(t)
-
-	agent := idp.Agent(t)
-	const path = "/artifacts/maven/maven/a/b/1/b-1.jar"
-	// The Java service does not have it either: the family's own 404.
-	if res, body := get(t, "GET", url+path, agent); res.StatusCode != 404 {
-		t.Errorf("a miss here and there: %d %s", res.StatusCode, body)
-	}
-	asked, auth := java.requests()
-	if len(asked) == 0 {
-		t.Fatal("the Java service was not asked")
-	}
-	for i, got := range auth {
-		if got != "Bearer "+idp.Own(t) {
-			t.Errorf("%s: Authorization = %q, want the service's own bearer", asked[i], got)
-		}
-		if strings.Contains(got, agent) {
-			t.Errorf("%s: the caller's bearer went upstream", asked[i])
-		}
-	}
-	if grants.Load() == 0 {
-		t.Error("the service did not ask the idp for its own token")
-	}
-	// A request the gate refuses is not asked upstream.
-	before := len(asked)
-	if res, _ := get(t, "GET", url+path, ""); res.StatusCode != 401 {
-		t.Errorf("a read without a credential: %d", res.StatusCode)
-	}
-	if asked, _ := java.requests(); len(asked) != before {
-		t.Errorf("the Java service was asked for a caller the gate refused: %v", asked[before:])
-	}
-	if err := stop(); err != nil {
-		t.Fatalf("run ended with %v", err)
-	}
-}
-
-// When the idp gives the service no token of its own, nothing goes to the
-// Java service: not the caller's bearer, and no request without one. The
-// answer is a failure, not a 404: the service cannot tell that the artifact
-// is absent.
-func TestRunSendsNothingUpstreamWithoutItsOwnBearer(t *testing.T) {
-	idp, _ := environment(t) // the fake idp refuses the grant of the own client
-	java := fakeJava(t)
-	t.Setenv("QITS_ARTIFACTS_JAVA_ORIGIN", java.url)
-	url, stop := serve(t)
-
-	res, body := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t))
-	if res.StatusCode < 500 {
-		t.Errorf("a miss with no bearer to ask the Java service with: %d %s; want a 5xx", res.StatusCode, body)
-	}
-	if asked, _ := java.requests(); len(asked) != 0 {
-		t.Errorf("the Java service was asked without the service's own bearer: %v", asked)
-	}
-	if err := stop(); err != nil {
-		t.Fatalf("run ended with %v", err)
-	}
-}
-
-// With no origin set, the Java service is the wire alias of the environment:
-// the copy is on. Here no such host exists, so a miss is a failure and not
-// the 404 of a service that stands alone.
-func TestRunJavaOriginDefaultsFromTheEnvironment(t *testing.T) {
-	idp, _ := environment(t)
-	idpURL, _ := ownGrant(t, idp)
-	t.Setenv("QITS_RESOURCE_IDP_URL", idpURL)
-	t.Setenv("QITS_ARTIFACTS_JAVA_ORIGIN", "")
-	t.Setenv("QITS_ENVIRONMENT", "no-such-environment-for-this-test")
-	url, stop := serve(t)
-	res, body := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t))
-	if res.StatusCode != 502 {
-		t.Errorf("a miss with the default Java origin out of reach: %d %s; want 502", res.StatusCode, body)
-	}
-	if err := stop(); err != nil {
-		t.Fatalf("run ended with %v", err)
-	}
-
-	// Switched off, the same read is a plain 404.
-	t.Setenv("QITS_ARTIFACTS_JAVA_ORIGIN", "OFF")
-	url, stop = serve(t)
-	if res, body := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t)); res.StatusCode != 404 {
-		t.Errorf("a miss with the Java service off: %d %s; want 404", res.StatusCode, body)
-	}
-	if err := stop(); err != nil {
-		t.Fatalf("run ended with %v", err)
-	}
 }

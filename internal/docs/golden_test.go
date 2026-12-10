@@ -110,7 +110,7 @@ func TestGoldenMasters(t *testing.T) {
 	replayed := 0
 	for _, state := range index.States {
 		t.Run(state.Slug, func(t *testing.T) {
-			env := start(t, nil, nil)
+			env := start(t, nil)
 			unknownBytes := seedState(t, env, state)
 			for _, op := range state.Operations {
 				replay(t, env, state, op, unknownBytes)

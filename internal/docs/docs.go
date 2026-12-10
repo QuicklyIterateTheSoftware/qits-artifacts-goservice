@@ -33,33 +33,15 @@
 // wins, the second waits for it and answers 409. Files of a version are
 // never changed after the publish.
 //
-// # The Java service during the migration
+// # Versions copied from the Java service
 //
-// The Java service has no route for a whole bundle, so a version is copied
-// in two steps. The first time anything asks for a version that is not
-// here, its description and file list are copied (source 'upstream'; the
-// publish time and metadata are the Java service's). The bytes of each file
-// are copied the first time that file is read. CopyVersion copies the rest
-// of a version in one go.
-//
-// What follows from that:
-//   - A version that lives only in the Java service counts as published: a
-//     PUT of it answers 409.
-//   - The lists are the union. The versions of a site are the local ones
-//     plus the Java service's. The catalog adds the Java service's counts to
-//     the versions published here; it never counts a copied version twice.
-//   - When the Java service cannot be asked, a list or a presence check
-//     answers 502. It never answers 404 or a partial list: a client reads
-//     404 as "publish now".
-//   - An 'upstream' version may hold files with no bytes here yet. A GC that
-//     deletes such a version only removes the copy; it comes back on the
-//     next read while the Java service runs. Before the Java service is
-//     switched off, run CopyVersion for every version to keep (Versions
-//     shows StoredFiles against FileCount).
+// Before the Java service was retired, versions were copied from it with
+// source 'upstream'. Such a version may list files whose bytes never
+// arrived: a read of one answers 404.
 //
 // # For the GC and the explorer
 //
-// Versions, SiteVersions, Catalog, Files, Delete, CopyVersion and Dir are the
+// Versions, SiteVersions, Catalog, Files, Delete and Dir are the
 // Go API; see api.go.
 //
 // # Differences from the Java service
@@ -88,7 +70,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Mount is the family's path prefix. The family routes everything below it
@@ -177,23 +158,6 @@ func (h *handler) fail(w http.ResponseWriter, what string, err error) {
 	h.d.Log.Error("docs: "+what+" failed", "error", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal docs repository error")
 }
-
-// upstreamFailure answers a failed call to the Java service in this
-// family's shape. It is never a 404: the caller could not be told whether
-// the thing exists.
-func (h *handler) upstreamFailure(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Warn("docs: the Java service could not answer", "what", what, "error", err)
-	var status *upstream.StatusError
-	if errors.As(err, &status) && (status.Status == http.StatusUnauthorized || status.Status == http.StatusForbidden) {
-		httpkit.Text(w, status.Status, "the Java artifact service refused this credential")
-		return
-	}
-	httpkit.Text(w, http.StatusBadGateway, "the Java artifact service could not answer this request")
-}
-
-// caller is who asks the Java service. The request itself always carries
-// the service's own bearer (internal/upstream), also for a browser session.
-func (h *handler) caller(r *http.Request) upstream.Caller { return upstream.CallerOf(r) }
 
 // writeJSON answers as the Java wire routes do: compact, no escaping of
 // < > &, "application/json; charset=utf-8" and an explicit length.

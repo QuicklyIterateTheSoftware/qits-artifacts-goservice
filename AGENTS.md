@@ -12,15 +12,13 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
    migration block, and your part of `docs/openapi.yml` if a route changes.
 2. **Never edit a shared package to fit your family.** If a seam lacks something, add a small,
    additive change (a new function or field; never a changed signature or behaviour), keep its
-   tests green, and say so in your report. Shared: `internal/{app,blobfs,files,httpkit,ingress,upstream,server,testkit,config,repositories,store}`,
+   tests green, and say so in your report. Shared: `internal/{app,blobfs,files,httpkit,ingress,server,testkit,config,repositories,store}`,
    `migrations/migrations.go`, `main.go`.
 3. **Run your own tests:** `go test ./internal/<family>/...`. The whole tree may not build while
    a neighbour is mid-edit. `go build ./...` must pass before you report.
 4. **No open mode.** No switch that skips the gate, the guard or a role check, in tests too.
 5. **No ORM.** SQL in your query file, `sqlc generate`, typed calls.
 6. **Bounded memory.** Never hold a whole artifact in memory. Stream to `blobfs`, serve from `*os.File`.
-7. **The upstream is temporary.** Keep each call to `d.Upstream` in one place per route, so
-   deleting `internal/upstream` and its call sites is a small change.
 
 ## Who owns what
 
@@ -37,10 +35,9 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
 | `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | built |
 | `internal/releaseorigin` | `GET /artifacts/api/release-origins` + the event listener | built |
-| `internal/gc` | `/artifacts/api/gc/...` | built; deletes nothing while the upstream is on (`migration.go`) |
-| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | built; `503` while the upstream is on |
-| `internal/inventory` | `GET /artifacts/api/inventory/files`, `GET /artifacts/api/inventory/digests` | built; the paged lists the node mirrors read (qits-3020); `503` while the upstream is on |
-| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check`, `/artifacts/api/migration/release` | built; the end of the migration, goes with `internal/upstream` |
+| `internal/gc` | `/artifacts/api/gc/...` | built |
+| `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | built |
+| `internal/inventory` | `GET /artifacts/api/inventory/files`, `GET /artifacts/api/inventory/digests` | built; the paged lists the node mirrors read (qits-3020) |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
 A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below
@@ -65,7 +62,6 @@ Everything a handler needs comes in `*app.Deps`:
         DB       app.DB                 // pgx queries and Begin
         Volume   *blobfs.Store          // the files
         Files    *files.Files           // a file with its row
-        Upstream *upstream.Client       // the Java service; nil-safe, "off" when not configured
         Auth     *auth.Validator
         Guard    *ingress.PublishGuard
         Tokens   app.TokenSource        // this service's own bearer
@@ -133,58 +129,6 @@ Use this instead of `blobfs` alone whenever the file has a `stored_file` row (ev
 
 `within` runs in the same transaction as the row: write your family's own rows there.
 
-### The Java service on a miss (`internal/upstream`)
-
-    func upstream.CallerOf(r *http.Request) Caller   // the checked caller's roles, for the role rule
-    func upstream.Service() Caller                    // the service's own work (backfill, Copy outside a request)
-    func (c *Client) Exists(ctx, who Caller, path string) (bool, http.Header, error)   // presence checks
-    func (c *Client) Fetch(ctx, who, path, o blobfs.WriteOptions) (*Fetched, error)    // stage, then you serve
-    func (c *Client) Relay(w, r, path, o, extra []string, commit func(*Fetched) error) error   // stream + stage
-    func upstream.WriteError(w, err) int
-    errors: ErrOff, ErrNotFound, ErrUnreachable, ErrBroken, ErrServed, *StatusError
-
-`path` is the request path as the Java service knows it (`r.URL.EscapedPath()`, with the query when
-it matters). All methods work on a nil client and then report "off": `Exists` says absent, `Fetch`
-and `Relay` return `ErrOff`. After `Relay` returns `ErrServed` the client has its bytes: write
-nothing. A failed or partial read leaves nothing on the volume. Two identical misses at once are
-safe: both stream, `files.Publish` keeps the first.
-
-Every request carries the service's OWN `qits:system` bearer (`Options.Tokens`), never the
-caller's. So the client applies the Java role rule itself: a read under `/artifacts/api/` is sent
-only for a caller with a read role (or `Service()`), else `*StatusError{403}` without sending. GC
-and purge paths are never sent (`ErrNeverForwarded`). No token source: nothing is sent
-(`ErrNoCredential`).
-
-Rules: a read that misses locally asks upstream. A presence check (HEAD, publish-if-changed, an
-immutability rule) asks `Exists` on a local miss, and treats an error as "cannot tell" (fail
-closed), not as "absent". A publish never goes upstream.
-
-### Copy one item from the Java service (the backfill seam)
-
-Each family copies ONE named item from the Java service into this store, with no client read. The
-read path uses the same code. The backfill API will call these for every item of the Java store.
-
-| Family | Function | One item |
-|---|---|---|
-| maven | `maven.Copy(ctx, d, who, repository, path)` | one file; a release pom brings its content hash. A derived file (checksum, `maven-metadata.xml`) is `maven.ErrDerived` |
-| npm | `npm.CopyVersion(ctx, d, who, repository, name, version)` | tarball, version row, the Java dist-tags that name it, content hash |
-| gomod | `gomod.CopyVersion(ctx, d, who, repository, module, version)` | `.info`, `.mod`, `.zip`, content hash; module and version in real case |
-| oci | `oci.CopyImage(ctx, d, who, name, reference)` | manifest, config, every layer; for an index every child too. Blobs first, manifest last |
-| docs | `docs.Copy(ctx, d, who, repository, name, version)` | the version's description and every file |
-| sbom | `sbom.Copy(ctx, d, who, packageType, packageName, version)` | one document |
-| daemons | `daemons.Copy(ctx, d, who, name, version)` | one binary with Java's publish time |
-| blobs | `blobs.Import(ctx, d, who, repository, id)` | the bytes of one blob (`id`: its SHA-256) and its records. Call `blobs.ImportRecords` once per repository first, else each call reads the whole Java record list |
-
-All return `(copied bool, bytes int64, err error)` and are idempotent:
-
-- Already here: `(false, 0, nil)`. A half copy is completed by the next call.
-- The Java service does not have it: an error that wraps `upstream.ErrNotFound`. Upstream off:
-  `upstream.ErrOff`. A broken body: wraps `upstream.ErrBroken`, and nothing stays on the volume.
-- `bytes` counts the artifact bytes fetched in this call, not the JSON around them.
-- `copied` may be true beside an error when a part was stored before the failure (an image's
-  blobs, a pom whose content hash could not be read). Call again.
-- `who` is `upstream.Service()` outside a request, or `upstream.CallerOf(r)` inside one.
-
 ### HTTP helpers (`internal/httpkit`)
 
     Upload(w, r, idle) io.Reader          // the body with the idle timeout; pass it to Stage
@@ -208,18 +152,13 @@ with a JSON message (`WriteTooLarge`), or your family's own shape.
 
 ## Building a family: the pattern
 
-`internal/server/example_family_test.go` is a complete family (publish, serve, copy on a miss)
-that compiles and is tested against a fake Java service. The core of it:
+`internal/server/example_family_test.go` is a complete family (publish and serve) that compiles
+and is tested. The core of it:
 
     func (h *example) put(w http.ResponseWriter, r *http.Request) {      // the guard let only a CI run in
         d := h.d
         repo, path, ok := h.locate(w, r)                                 // repositories.Find + repositories.Path
         if !ok { return }
-        if _, err := d.Files.Get(r.Context(), path); errors.Is(err, files.ErrNotFound) {
-            there, _, err := d.Upstream.Exists(r.Context(), upstream.CallerOf(r), r.URL.EscapedPath())
-            if err != nil { upstream.WriteError(w, err); return }        // fail closed
-            if there { httpkit.Close(w); httpkit.Message(w, 403, "already published"); return }
-        }
         temp, err := d.Volume.Stage(r.Context(), httpkit.Upload(w, r, d.Config.UploadIdleTimeout),
             blobfs.WriteOptions{MaxBytes: cap, Hashes: []blobfs.Algorithm{blobfs.SHA1}})
         if err != nil { /* httpkit.UploadFailure, *blobfs.TooLargeError, else 400 */ return }
@@ -235,16 +174,7 @@ that compiles and is tested against a fake Java service. The core of it:
 
     func (h *example) get(w http.ResponseWriter, r *http.Request) {      // also serves HEAD
         f, row, err := d.Files.Open(r.Context(), path)
-        if errors.Is(err, files.ErrNotFound) {                           // local miss: copy from Java
-            err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: cap}, nil,
-                func(got *upstream.Fetched) error {
-                    _, _, err := d.Files.Publish(r.Context(), got.Temp, files.New{Path: path, Repository: repo,
-                        ContentType: got.Header.Get("Content-Type"), Source: files.SourceUpstream}, nil)
-                    return err
-                })
-            if err != nil && !errors.Is(err, upstream.ErrServed) { upstream.WriteError(w, err) }
-            return
-        }
+        if errors.Is(err, files.ErrNotFound) { httpkit.Message(w, 404, "not found"); return }
         defer f.Close()
         httpkit.SendFile(w, r, 200, f, row.SizeBytes, d.Config.DownloadStallTimeout)
     }
@@ -303,7 +233,7 @@ history table, so the order in which families add files does not matter.
 | releaseorigin | V1100-V1199 | `schema_migrations_releaseorigin` | `queries/releaseorigin.sql` |
 | gc | V1200-V1299 | `schema_migrations_gc` | `queries/gc.sql` |
 | purge | V1300-V1399 | `schema_migrations_purge` | `queries/purge.sql` |
-| backfill | V1400-V1499 | `schema_migrations_backfill` | `queries/backfill.sql` |
+| backfill (retired) | V1400-V1499 | `schema_migrations_backfill` | none; V1401 dropped its tables |
 
 - Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
 - Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a
@@ -346,7 +276,6 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
 
     env := testkit.Start(t, testkit.Options{
         Families: []app.Family{repositories.Family(), maven.Family()},   // yours + the seeded repositories
-        Java:     javaHandler,                                           // optional: a fake Java service; nil = upstream off
         Config:   func(c *config.Config) { c.Limits.Maven = 1024 },      // optional
     })
     env.URL                      // the service behind the real gate and guard
@@ -359,8 +288,6 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
 
 - Postgres is embedded (`pgtest`), one per test package, a fresh schema per `Database`/`Start`.
   Needs `QITS_DOMAIN` and the netrc the first time (README, "Building and tests").
-- Test each route with the upstream off **and** on. With it on, test: miss then copy, the second
-  read is local, a presence check sees a Java-only artifact, a broken Java body leaves nothing.
 - Test two writers: open a second view of the volume (`blobfs.Open(env.Data)`), build a second
   `files.Files` on it with `env.Pool`, and publish the same path from both at once
   (`internal/files/files_test.go` shows it).
@@ -369,8 +296,7 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
 ## Contract states
 
 `internal/contracts` holds the service to the Java service's contracts: `TestGoldenMasters` replays
-the Java recordings in `golden-masters/` (54 states, 145 operations, and the backfill's own: see
-`states_backfill_test.go`), `TestConsumerPacts` verifies
+the Java recordings in `golden-masters/` and this service's own, `TestConsumerPacts` verifies
 the pacts the consumers published for `qits-artifacts-goservice`. Both start the whole service, once
 per provider state, and both fail for a family that is still a stub. That is expected.
 

@@ -5,17 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 var (
@@ -69,30 +66,6 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	if _, err := filePath(repository, req.module, req.version, req.kind); err != nil {
 		fail(w, http.StatusBadRequest, "invalid module path "+req.module+": a path element is too long to store")
 		return
-	}
-
-	// A version that only the Java store has is published too. Copy it
-	// first: the immutability rule below then compares the real bytes.
-	// "Cannot tell" refuses the publish; it is never read as "absent".
-	rows, err := h.d.Queries().GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version})
-	if err != nil {
-		h.d.Fail(w, "go publish", err)
-		return
-	}
-	if !visible(kindsOf(rows)) {
-		there, err := h.upstreamHas(ctx, upstream.CallerOf(r), c)
-		if err != nil && !absent(err) {
-			h.publishCheckFailed(w, c, err)
-			return
-		}
-		if there {
-			_, err = h.copyVersion(ctx, upstream.CallerOf(r), c)
-		}
-		if err != nil && !absent(err) {
-			httpkit.Close(w)
-			h.upstreamFailed(w, err)
-			return
-		}
 	}
 
 	// Stream the body to a temp file on the volume, with the kind's cap.
@@ -156,16 +129,13 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	// Created, or the same bytes again: both are a success. The content
 	// hash is recorded after the file is stored, so its 409 leaves the zip.
 	if sent && req.kind == KindZip {
-		err := contenthash.Record(ctx, h.d, upstream.CallerOf(r), contenthash.Entry{
+		err := contenthash.Record(ctx, h.d, contenthash.Entry{
 			Repository: repository, Ecosystem: contenthash.Go, Name: module, Version: version, Value: contentHash,
 		})
 		var conflict *contenthash.ConflictError
 		switch {
 		case errors.As(err, &conflict):
 			fail(w, http.StatusConflict, conflict.Error())
-			return
-		case err != nil && h.d.Upstream.Enabled():
-			h.upstreamFailed(w, err) // the Java ledger could not be asked
 			return
 		case err != nil:
 			h.d.Fail(w, "go content hash", err)
@@ -197,14 +167,18 @@ func checkFile(kind, module, version string, f *os.File) (goModSHA256 string, er
 	return "", checkInfo(version, f)
 }
 
-// newFile is one file to store, from a publish or from a copy.
+// coordinate names one version: decoded, and in the wire form.
+type coordinate struct {
+	repository, module, version   string
+	escapedModule, escapedVersion string
+}
+
+// newFile is one file to store from a publish.
 type newFile struct {
 	coordinate
 	kind        string
-	goModSHA256 string     // zip only; "" when the zip has no go.mod
-	createdAt   *time.Time // nil: now
+	goModSHA256 string // zip only; "" when the zip has no go.mod
 	publishedBy string
-	source      string // "" is a publish
 }
 
 // store writes one file with its rows. In one transaction it takes the
@@ -221,7 +195,7 @@ func (h *handler) store(ctx context.Context, temp *blobfs.Temp, f newFile) (file
 	sha256 := temp.SHA256()
 	key := store.GomodFilesOfVersionParams{Repository: f.repository, ModulePath: f.module, Version: f.version}
 	outcome, _, err := h.d.Files.Publish(ctx, temp, files.New{
-		Path: path, Repository: f.repository, ContentType: contentTypeOf(f.kind), PublishedBy: f.publishedBy, Source: f.source,
+		Path: path, Repository: f.repository, ContentType: contentTypeOf(f.kind), PublishedBy: f.publishedBy,
 	}, func(q *store.Queries) error {
 		if _, err := q.GomodLockVersion(ctx, store.GomodLockVersionParams(key)); errors.Is(err, pgx.ErrNoRows) {
 			return errRemoved
@@ -244,9 +218,6 @@ func (h *handler) store(ctx context.Context, temp *blobfs.Temp, f newFile) (file
 			}
 		}
 		params := store.GomodInsertFileParams{Repository: f.repository, ModulePath: f.module, Version: f.version, Kind: f.kind, Path: path}
-		if f.createdAt != nil {
-			params.CreatedAt = pgtype.Timestamptz{Time: *f.createdAt, Valid: true}
-		}
 		if f.goModSHA256 != "" {
 			params.GoModSha256 = &f.goModSHA256
 		}

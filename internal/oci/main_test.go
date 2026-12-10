@@ -30,11 +30,10 @@ import (
 func TestMain(m *testing.M) { testkit.Main(m) }
 
 // start runs the service with the seeded repositories and this family,
-// behind the real gate and the real publish guard. java, when set, is the
-// Java service to copy from.
-func start(t testing.TB, java http.Handler, cfg func(*config.Config)) (*testkit.Env, *Registry) {
+// behind the real gate and the real publish guard.
+func start(t testing.TB, cfg func(*config.Config)) (*testkit.Env, *Registry) {
 	t.Helper()
-	env := testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Java: java, Config: cfg})
+	env := testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Config: cfg})
 	g, err := For(env.Deps)
 	if err != nil {
 		t.Fatal(err)

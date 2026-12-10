@@ -32,7 +32,7 @@ type File struct {
 	VolumePath string
 	// Parsed is false when Path is not <group path>/<artifact>/<version>/<file>
 	// with the file starting with "<artifact>-". GroupID, ArtifactID and
-	// Version are then empty. (Only a file copied from the Java service can
+	// Version are then empty. (Only a file copied from the retired Java service can
 	// be so; a publish refuses such a path.)
 	Parsed bool
 	// GroupID has dots. Version is the version directory (1.0.1-SNAPSHOT
@@ -50,7 +50,7 @@ type File struct {
 	// AccessedAt is the last GET or HEAD of the file, written at most once
 	// an hour. Nil: never read.
 	AccessedAt *time.Time
-	// Source is "publish" or "upstream" (copied from the Java service).
+	// Source is "publish" or "upstream" (copied from the retired Java service).
 	Source string
 }
 

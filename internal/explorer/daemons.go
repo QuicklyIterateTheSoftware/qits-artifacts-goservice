@@ -65,9 +65,6 @@ func (h *handlers) daemons(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := daemons.List(r.Context(), h.d.DB, repo)
 	list := foldDaemons(entries, func(daemons.Entry) bool { return true })
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		list, err = h.unionDaemons(w, r, entries, list)
-	}
 	h.finish(w, "listing the daemons of "+repo, map[string]any{"daemons": list}, err)
 }
 
@@ -82,9 +79,6 @@ func (h *handlers) daemonVersions(w http.ResponseWriter, r *http.Request, name s
 	list := make([]daemonVersionJSON, 0, len(entries))
 	for _, e := range entries {
 		list = append(list, daemonVersionOf(e))
-	}
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		list, err = h.unionDaemonVersions(w, r, entries)
 	}
 	h.finish(w, "listing the versions of daemon "+name, map[string]any{"versions": list}, err)
 }

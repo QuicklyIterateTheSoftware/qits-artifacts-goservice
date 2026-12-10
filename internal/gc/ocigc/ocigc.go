@@ -230,22 +230,11 @@ func latest(created time.Time, accessed *time.Time) time.Time {
 	return *accessed
 }
 
-// TagShell is the identity of a tag as Enumerate names it, with no blobs:
-// for a tag the old Java store holds (the migration, engine.Foreign).
+// TagShell is the identity of a tag as Enumerate names it, with no blobs.
 func TagShell(repository, image, tag string) engine.Candidate {
 	return engine.Candidate{
 		Repository: repository, Identity: image + ":" + tag, Group: group(repository, image),
 		Released: calver.MatchString(tag),
-	}
-}
-
-// ManifestShell is the identity of a manifest no tag names, as Enumerate
-// names it. Its one blob is the manifest itself, so a pin of its digest
-// keeps it. digest is "sha256:<hex>".
-func ManifestShell(repository, image, digest string) engine.Candidate {
-	return engine.Candidate{
-		Repository: repository, Identity: image + "@" + digest, Group: group(repository, image),
-		Blobs: []engine.Blob{engine.OCIBlob(hexOf(digest), 0, time.Time{})},
 	}
 }
 

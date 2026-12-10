@@ -13,14 +13,10 @@
 //
 // A version never changes: a second PUT answers 409, also for the same bytes.
 //
-// The Java service during the migration: a GET or HEAD that misses here is
-// relayed from the Java service and the binary is stored with the publish
-// time the Java service recorded. A PUT of a version that only the Java
-// service holds answers 409.
+// Binaries with source 'upstream' were copied from the retired Java
+// service. They answer like any other binary.
 //
-// For the GC and the explorer: List, Names, Versions, Has, Find and Delete;
-// NamesWithUpstream and VersionsWithUpstream add what only the Java service
-// holds. For the backfill: Copy.
+// For the GC and the explorer: List, Names, Versions, Has, Find and Delete.
 package daemons
 
 import (
@@ -28,7 +24,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -44,7 +39,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Mount is the family's path prefix. The family routes everything below it
@@ -126,17 +120,6 @@ func (h *handler) fail(w http.ResponseWriter, what string, err error) {
 	httpkit.Text(w, http.StatusInternalServerError, "internal daemon repository error")
 }
 
-// upstreamFailure answers a failed call to the Java service in plain text.
-// A miss is the caller's own 404, so it is not handled here.
-func upstreamFailure(w http.ResponseWriter, err error) {
-	var status *upstream.StatusError
-	if errors.As(err, &status) && (status.Status == http.StatusUnauthorized || status.Status == http.StatusForbidden) {
-		httpkit.Text(w, status.Status, "the Java artifact service refused the credential")
-		return
-	}
-	httpkit.Text(w, http.StatusBadGateway, "the Java artifact service could not answer this request")
-}
-
 func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version string) {
 	d, ctx := h.d, r.Context()
 	if !h.repository(w, r) {
@@ -144,7 +127,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version st
 	}
 	row, err := store.New(d.DB).DaemonsGetBinary(ctx, store.DaemonsGetBinaryParams{Repository: Repository, Name: name, Version: version})
 	if errors.Is(err, pgx.ErrNoRows) {
-		h.relay(w, r, name, version)
+		httpkit.Text(w, http.StatusNotFound, "no such daemon binary: "+name+" version "+version)
 		return
 	}
 	if err != nil {
@@ -172,89 +155,6 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version st
 	w.Header().Set("Docker-Content-Digest", "sha256:"+row.Sha256)
 	w.Header().Set("Cache-Control", cacheForever)
 	_ = httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, d.Config.DownloadStallTimeout)
-}
-
-// relay serves a local miss from the Java service and keeps what was served.
-// This is the one place the read path calls the upstream.
-func (h *handler) relay(w http.ResponseWriter, r *http.Request, name, version string) {
-	d := h.d
-	err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: d.Config.Limits.Daemon}, nil,
-		func(got *upstream.Fetched) error {
-			// The client has its bytes; keep the copy even if it hangs up now.
-			ctx, cancel := upstream.Keeping(r)
-			defer cancel()
-			_, err := keep(ctx, d, upstream.CallerOf(r), name, version, got)
-			return err
-		})
-	switch {
-	case err == nil, errors.Is(err, upstream.ErrServed):
-	case errors.Is(err, upstream.ErrOff), errors.Is(err, upstream.ErrNotFound):
-		httpkit.Text(w, http.StatusNotFound, "no such daemon binary: "+name+" version "+version)
-	default:
-		d.Log.Warn("relaying a daemon binary failed", "error", err)
-		upstreamFailure(w, err)
-	}
-}
-
-// Copy copies one version from the Java service into this store, with the
-// publish time the Java service recorded. It is for the backfill; a read
-// does the same on a miss. who must be allowed to read the Java explorer
-// (admin, agent, system, ci-run): the publish time comes from there.
-//
-// copied is false and bytes is 0 when the version is stored here already.
-// bytes is what this call fetched from the Java service. The Java service
-// does not have it: an error that wraps upstream.ErrNotFound. Upstream off:
-// upstream.ErrOff. On an error nothing is stored.
-func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, name, version string) (copied bool, bytes int64, err error) {
-	path := Mount + "/" + name + "/" + version
-	if !binaryPath.MatchString(path) {
-		return false, 0, fmt.Errorf("daemons: %q %q is not a daemon name and version", name, version)
-	}
-	if ok, err := Has(ctx, d.DB, Repository, name, version); err != nil || ok {
-		return false, 0, err
-	}
-	got, err := d.Upstream.Fetch(ctx, who, path, blobfs.WriteOptions{MaxBytes: d.Config.Limits.Daemon})
-	if err != nil {
-		if errors.Is(err, upstream.ErrNotFound) {
-			err = fmt.Errorf("daemons: %s version %s: %w", name, version, err)
-		}
-		return false, 0, err
-	}
-	defer got.Temp.Discard()
-	size := got.Temp.Size()
-	outcome, err := keep(ctx, d, who, name, version, got)
-	// Not Created: another writer stored this version first.
-	return err == nil && outcome == files.Created, size, err
-}
-
-// keep stores a binary that was copied from the Java service. The relay of
-// a read and Copy both end here.
-//
-// It first reads the version's publish time from the Java explorer. Without
-// that time nothing is stored: "latest" is the version with the newest
-// publish time, so a copy stamped "now" would become the latest version. The
-// reader already has its bytes; the next reader that may read the explorer
-// (admin, agent, system, ci-run) stores the binary.
-func keep(ctx context.Context, d *app.Deps, who upstream.Caller, name, version string, got *upstream.Fetched) (files.Outcome, error) {
-	listed, err := javaVersions(ctx, d, who, Repository, name)
-	if err != nil {
-		return 0, fmt.Errorf("daemons: the publish time of %s %s is not known: %w", name, version, err)
-	}
-	for _, v := range listed {
-		if v.Version != version {
-			continue
-		}
-		if v.Digest != "sha256:"+got.Temp.SHA256() {
-			return 0, fmt.Errorf("daemons: %s %s: %w: the Java service lists %s, the copied bytes are sha256:%s", name, version, upstream.ErrBroken, v.Digest, got.Temp.SHA256())
-		}
-		publishedAt, err := time.Parse(time.RFC3339Nano, v.PublishedAt)
-		if err != nil {
-			return 0, fmt.Errorf("daemons: %s %s: %w: publishedAt %q", name, version, upstream.ErrBroken, v.PublishedAt)
-		}
-		outcome, _, err := storeBinary(ctx, d, got.Temp, name, version, publishedAt, files.SourceUpstream, "")
-		return outcome, err
-	}
-	return 0, fmt.Errorf("daemons: %w: the Java explorer does not list %s %s", upstream.ErrBroken, name, version)
 }
 
 // storeBinary writes the file, its stored_file row and the daemons_binary
@@ -313,18 +213,6 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 		return
 	case !errors.Is(err, pgx.ErrNoRows):
 		h.fail(w, "reading a daemon binary's row", err)
-		return
-	}
-	// A version that only the Java service holds counts as published. An
-	// error is "cannot tell": refuse, do not publish over it.
-	there, header, err := d.Upstream.Exists(ctx, upstream.CallerOf(r), r.URL.EscapedPath())
-	if err != nil {
-		d.Log.Warn("asking the Java service for a daemon binary failed", "error", err)
-		upstreamFailure(w, err)
-		return
-	}
-	if there {
-		conflict(strings.TrimPrefix(header.Get("Docker-Content-Digest"), "sha256:"))
 		return
 	}
 	publishedAt := d.Clock().UTC().Truncate(time.Microsecond)

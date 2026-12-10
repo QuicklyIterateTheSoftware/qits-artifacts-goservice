@@ -33,7 +33,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/sbom"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -154,8 +153,8 @@ func mavenPath(groupID, artifactID, version, ext string) string {
 
 // mavenArtifactLevelFile stores a file outside every version directory. No
 // route writes one (maven-metadata.xml is derived on read); only a copy
-// from the Java service makes such a row. So the test writes the file and
-// its two rows as that copy does.
+// from the retired Java service made such a row. So the test writes the
+// file and its two rows as that copy did.
 func (w *world) mavenArtifactLevelFile(rel string) {
 	w.t.Helper()
 	d := w.env.Deps
@@ -178,7 +177,7 @@ func (w *world) mavenArtifactLevelFile(rel string) {
 // hashOnly records a content hash of a version that has no file.
 func (w *world) hashOnly(ecosystem, name, version string) {
 	w.t.Helper()
-	err := contenthash.Record(w.ctx(), w.env.Deps, upstream.Caller{}, contenthash.Entry{Ecosystem: ecosystem, Name: name, Version: version, Value: hashValue})
+	err := contenthash.Record(w.ctx(), w.env.Deps, contenthash.Entry{Ecosystem: ecosystem, Name: name, Version: version, Value: hashValue})
 	if err != nil {
 		w.t.Fatal(err)
 	}

@@ -182,29 +182,6 @@ func (q *Queries) NpmGetVersion(ctx context.Context, arg NpmGetVersionParams) (N
 	return i, err
 }
 
-const npmInsertDistTagIfAbsent = `-- name: NpmInsertDistTagIfAbsent :exec
-INSERT INTO npm_dist_tag (repository, package_name, tag, version) VALUES ($1, $2, $3, $4)
-ON CONFLICT (repository, package_name, tag) DO NOTHING
-`
-
-type NpmInsertDistTagIfAbsentParams struct {
-	Repository  string
-	PackageName string
-	Tag         string
-	Version     string
-}
-
-// For a tag copied from the Java service: a tag set here stays.
-func (q *Queries) NpmInsertDistTagIfAbsent(ctx context.Context, arg NpmInsertDistTagIfAbsentParams) error {
-	_, err := q.db.Exec(ctx, npmInsertDistTagIfAbsent,
-		arg.Repository,
-		arg.PackageName,
-		arg.Tag,
-		arg.Version,
-	)
-	return err
-}
-
 const npmInsertTombstone = `-- name: NpmInsertTombstone :exec
 INSERT INTO npm_version_tombstone (repository, package_name, version, tarball_sha256) VALUES ($1, $2, $3, $4)
 ON CONFLICT (repository, package_name, version)
@@ -424,35 +401,6 @@ func (q *Queries) NpmListRepositoryVersions(ctx context.Context, repository stri
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const npmListTombstones = `-- name: NpmListTombstones :many
-SELECT version FROM npm_version_tombstone WHERE repository = $1 AND package_name = $2
-`
-
-type NpmListTombstonesParams struct {
-	Repository  string
-	PackageName string
-}
-
-func (q *Queries) NpmListTombstones(ctx context.Context, arg NpmListTombstonesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, npmListTombstones, arg.Repository, arg.PackageName)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var version string
-		if err := rows.Scan(&version); err != nil {
-			return nil, err
-		}
-		items = append(items, version)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

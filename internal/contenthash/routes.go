@@ -13,7 +13,6 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // The path grammar of the Java service (ContentHashPaths), matched on the
@@ -63,13 +62,8 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, ecosystem, name,
 		return
 	}
 	// A HEAD asks only whether the version exists; a GET needs its hash too.
-	version, hash, found, err := h.resolve(w, r.Context(), upstream.CallerOf(r), ecosystem, name, requested, r.Method == http.MethodGet)
+	version, hash, found, err := h.resolve(r.Context(), ecosystem, name, requested)
 	switch {
-	case upstream.Outage(err):
-		// Never a 404: a client reads 404 as "not published, publish now".
-		h.d.Log.Warn("content-hash read: the Java service did not answer", "ecosystem", ecosystem, "name", name, "version", requested, "error", err)
-		httpkit.Text(w, http.StatusBadGateway, "the Java artifact service did not answer, and this store cannot answer alone for "+ecosystem+" "+name+"@"+requested)
-		return
 	case err != nil:
 		// Never a 404: a client reads 404 as "not published, publish now".
 		h.d.Log.Error("content-hash read failed", "ecosystem", ecosystem, "name", name, "version", requested, "error", err)
@@ -111,34 +105,16 @@ func mavenName(name string) bool {
 var warned sync.Map // ecosystem -> logged once that it has no registry
 
 // resolve finds the version the request names (requested, or the newest)
-// and its hash. found is false when no such version is published, here or
-// in the Java service.
-//
-// When the Java service fails (upstream.Outage), a version held here is
-// still found: newest is the newest here. Only a hash that this ledger
-// lacks and the caller needs (needHash) stays an error. Such an answer is
-// marked on w (upstream.MarkLocalOnly).
-func (h *handler) resolve(w http.ResponseWriter, ctx context.Context, who upstream.Caller, ecosystem, name, requested string, needHash bool) (version string, hash *string, found bool, err error) {
+// and its hash. found is false when no such version is published.
+func (h *handler) resolve(ctx context.Context, ecosystem, name, requested string) (version string, hash *string, found bool, err error) {
 	d := h.d
-	listing := upstream.Listing(ctx)
 	reg := registryOf(ecosystem)
 	if reg == nil {
 		if _, logged := warned.LoadOrStore(ecosystem, true); !logged {
-			d.Log.Error("content hashes: no registry is provided for the ecosystem; reads are answered by the Java service only, or fail when the upstream is off", "ecosystem", ecosystem)
+			d.Log.Error("content hashes: no registry is provided for the ecosystem; reads fail", "ecosystem", ecosystem)
 		}
-		if !d.Upstream.Enabled() {
-			return "", nil, false, errNoRegistry(ecosystem)
-		}
-		got, err := askJava(listing, d, who, ecosystem, name, requested)
-		if err != nil || got == nil {
-			return "", nil, false, err
-		}
-		hash, err := h.settle(ctx, ecosystem, name, got)
-		return got.Version, hash, err == nil, err
+		return "", nil, false, errNoRegistry(ecosystem)
 	}
-
-	// java is what the Java service said about `version`, when it was asked.
-	var java *javaAnswer
 	if requested == Newest {
 		versions, err := reg.Versions(ctx, d, name)
 		if err != nil {
@@ -149,38 +125,16 @@ func (h *handler) resolve(w http.ResponseWriter, ctx context.Context, who upstre
 				version, found = v, true
 			}
 		}
-		theirs, err := askJava(listing, d, who, ecosystem, name, Newest)
-		if found && upstream.Outage(err) {
-			d.Log.Warn("content hashes: the Java service failed; newest is the newest of this store", "ecosystem", ecosystem, "name", name, "error", err)
-			upstream.MarkLocalOnly(w)
-			theirs, err = nil, nil
-		}
-		if err != nil {
-			return "", nil, false, err
-		}
-		if theirs != nil && (!found || reg.Less(version, theirs.Version)) {
-			version, found, java = theirs.Version, true, theirs
-		} else if theirs != nil && theirs.Version == version {
-			java = theirs
-		}
 		if !found {
 			return "", nil, false, nil
 		}
 	} else {
 		has, err := reg.Has(ctx, d, name, requested)
-		if err != nil {
+		if err != nil || !has {
 			return "", nil, false, err
-		}
-		if !has {
-			// Not stored here: the version may live only in the Java store.
-			java, err = askJava(listing, d, who, ecosystem, name, requested)
-			if err != nil || java == nil {
-				return "", nil, false, err
-			}
 		}
 		version = requested
 	}
-
 	stored, ok, err := Lookup(ctx, d.DB, RepositoryOf(ecosystem), ecosystem, name, version)
 	if err != nil {
 		return "", nil, false, err
@@ -188,44 +142,11 @@ func (h *handler) resolve(w http.ResponseWriter, ctx context.Context, who upstre
 	if ok {
 		return version, &stored, true, nil
 	}
-	// No row here. A version copied from the Java service has its hash only
-	// in the Java ledger: ask for it, once.
-	if java == nil {
-		java, err = askJava(listing, d, who, ecosystem, name, version)
-		if !needHash && upstream.Outage(err) {
-			upstream.MarkLocalOnly(w)
-			return version, nil, true, nil
-		}
-		if err != nil {
-			return "", nil, false, err
-		}
-	}
-	if java == nil {
-		return version, nil, true, nil
-	}
-	java.Version = version
-	hash, err = h.settle(ctx, ecosystem, name, java)
-	return version, hash, err == nil, err
-}
-
-// settle copies the Java service's hash into this ledger and returns the
-// hash to answer: this ledger's row when there is one, else what Java said.
-func (h *handler) settle(ctx context.Context, ecosystem, name string, got *javaAnswer) (*string, error) {
-	if err := adopt(ctx, h.d.DB, ecosystem, name, got); err != nil {
-		return nil, err
-	}
-	stored, ok, err := Lookup(ctx, h.d.DB, RepositoryOf(ecosystem), ecosystem, name, got.Version)
-	if err != nil {
-		return nil, err
-	}
-	if ok {
-		return &stored, nil
-	}
-	return got.ContentHash, nil
+	return version, nil, true, nil
 }
 
 type errNoRegistry string
 
 func (e errNoRegistry) Error() string {
-	return "contenthash: no registry is provided for " + string(e) + " and the upstream is off: cannot tell which versions exist"
+	return "contenthash: no registry is provided for " + string(e) + ": cannot tell which versions exist"
 }

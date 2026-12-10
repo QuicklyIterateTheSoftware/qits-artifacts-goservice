@@ -72,9 +72,6 @@ func (h *handlers) listImages(w http.ResponseWriter, r *http.Request, repo strin
 	for _, i := range rows {
 		list = append(list, imageJSON{Name: i.Name, TagCount: i.TagCount, ManifestCount: i.ManifestCount, SizeBytes: i.SizeBytes})
 	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionImages(w, r, g, repo, list)
-	}
 	return list, nil
 }
 
@@ -107,9 +104,6 @@ func (h *handlers) listTags(w http.ResponseWriter, r *http.Request, repo, image 
 	rows, err := g.Tags(r.Context(), repo, image)
 	if err != nil {
 		return nil, err
-	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionTags(w, r, rows)
 	}
 	list := make([]tagJSON, 0, len(rows))
 	for _, t := range rows {
@@ -148,9 +142,6 @@ func (h *handlers) listManifests(w http.ResponseWriter, r *http.Request, repo, i
 	rows, err := g.Manifests(r.Context(), repo, image)
 	if err != nil {
 		return nil, err
-	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionManifests(w, r, rows)
 	}
 	list := make([]manifestJSON, 0, len(rows))
 	for _, m := range rows {

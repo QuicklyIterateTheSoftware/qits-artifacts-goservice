@@ -1,8 +1,6 @@
 package maven
 
 import (
-	"encoding/xml"
-	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,96 +109,4 @@ func snapshotDocument(groupID, artifactID, version string, l snapshotListing) st
 // escape is the Java service's escape: & < > only, no quotes.
 func escape(text string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
-}
-
-// --- reading the Java service's document, for the migration ---
-
-// upstreamMetadata is the part of a maven-metadata.xml that the merge reads.
-type upstreamMetadata struct {
-	Versioning struct {
-		Versions         []string `xml:"versions>version"`
-		LastUpdated      string   `xml:"lastUpdated"`
-		SnapshotVersions []struct {
-			Classifier string `xml:"classifier"`
-			Extension  string `xml:"extension"`
-			Value      string `xml:"value"`
-		} `xml:"snapshotVersions>snapshotVersion"`
-	} `xml:"versioning"`
-}
-
-var errNotMetadata = errors.New("maven: not a maven-metadata.xml document")
-
-func parseUpstream(doc []byte) (upstreamMetadata, time.Time, error) {
-	var m upstreamMetadata
-	if err := xml.Unmarshal(doc, &m); err != nil {
-		return m, time.Time{}, errors.Join(errNotMetadata, err)
-	}
-	updated, err := time.ParseInLocation(lastUpdatedLayout, strings.TrimSpace(m.Versioning.LastUpdated), time.UTC)
-	if err != nil {
-		return m, time.Time{}, errors.Join(errNotMetadata, err)
-	}
-	return m, updated, nil
-}
-
-// mergeArtifact adds the versions of the Java service's artifact-level
-// document to the local ones. The newer lastUpdated wins.
-func mergeArtifact(local artifactListing, doc []byte) (artifactListing, error) {
-	m, updated, err := parseUpstream(doc)
-	if err != nil {
-		return local, err
-	}
-	seen := map[string]bool{}
-	for _, v := range local.Versions {
-		seen[v] = true
-	}
-	for _, v := range m.Versioning.Versions {
-		if v != "" && !seen[v] {
-			seen[v] = true
-			local.Versions = append(local.Versions, v)
-		}
-	}
-	if updated.After(local.LastUpdated) {
-		local.LastUpdated = updated
-	}
-	// One input order for every reader, so two versions the order calls
-	// equal (1.0 and 1.0.0) do not swap between requests.
-	sort.Strings(local.Versions)
-	return local, nil
-}
-
-// mergeSnapshot adds the files of the Java service's version-level document
-// to the local ones. version is the -SNAPSHOT directory.
-func mergeSnapshot(local snapshotListing, version string, doc []byte) (snapshotListing, error) {
-	m, updated, err := parseUpstream(doc)
-	if err != nil {
-		return local, err
-	}
-	seen := map[SnapshotFile]bool{}
-	for _, f := range local.Files {
-		seen[f] = true
-	}
-	prefix := strings.TrimSuffix(version, snapshotSuffix) + "-"
-	for _, sv := range m.Versioning.SnapshotVersions {
-		if !strings.HasPrefix(sv.Value, prefix) {
-			return local, errNotMetadata
-		}
-		// <value> is <base>-<timestamp>-<build>: read it as a file name
-		// with the entry's classifier and extension.
-		tail := sv.Value[len(prefix):]
-		if sv.Classifier != "" {
-			tail += "-" + sv.Classifier
-		}
-		f, ok := parseSnapshotTail(tail + "." + sv.Extension)
-		if !ok || f.Classifier != sv.Classifier || f.Extension != sv.Extension {
-			return local, errNotMetadata
-		}
-		if !seen[f] {
-			seen[f] = true
-			local.Files = append(local.Files, f)
-		}
-	}
-	if updated.After(local.LastUpdated) {
-		local.LastUpdated = updated
-	}
-	return local, nil
 }

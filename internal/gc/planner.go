@@ -27,8 +27,7 @@ func (g *GC) newRun() *run {
 }
 
 // blockers are the reasons a sweep run now would delete nothing: one
-// sentence per pin source that did not answer. The migration rule is no
-// blocker: it keeps what the old store holds, type by type (migration.go).
+// sentence per pin source that did not answer.
 func (r *run) blockers(p *pins.Pins) []string {
 	return append([]string{}, p.Failures...)
 }
@@ -49,9 +48,6 @@ func (r *run) outcomeOf(ctx context.Context, t repositories.Type, claiming []str
 		return typeOutcome{strategy: name, err: text("live pins unavailable — " + p.WhyIncomplete()), st: st}
 	}
 	plan, err := st.plan(ctx, p)
-	if err == nil {
-		plan, err = r.migrating(ctx, t, plan)
-	}
 	if err != nil {
 		return typeOutcome{strategy: name, err: text(message(err)), st: st}
 	}

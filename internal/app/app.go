@@ -1,5 +1,5 @@
 // Package app holds what every family shares: the volume, the database, the
-// upstream, the role checks and the publish guard. main builds one Deps; the
+// role checks and the publish guard. main builds one Deps; the
 // tests build theirs with testkit.
 //
 // A family is one package under internal/ that exposes
@@ -22,7 +22,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 )
@@ -62,9 +61,6 @@ type Deps struct {
 	// Files joins Volume and the stored_file table: publish a file with its
 	// row, open a file by its row, delete both.
 	Files *files.Files
-	// Upstream is the Java service to copy from on a local miss. It is safe
-	// to call when no origin is configured: it then reports "off".
-	Upstream *upstream.Client
 	// Auth checks bearers. Use Roles for a route that needs a role.
 	Auth *auth.Validator
 	// Guard is the publish guard. A wire family claims its surface on it.

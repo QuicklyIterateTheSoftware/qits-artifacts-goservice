@@ -46,7 +46,7 @@ func putOn(c *client, second *registry, useSecond bool, path, body string) (int,
 // exactly one wins, the others get the 403, and what is served is the
 // winner's tarball with the winner's hashes.
 func TestTwoWritersOnOneVersion(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	second := secondProcess(t, c.env)
 	for round := range 5 {
 		name := fmt.Sprintf("@race/one-%d", round)
@@ -95,7 +95,7 @@ func TestTwoWritersOnOneVersion(t *testing.T) {
 // latest. Whatever the order: latest names the highest version that was
 // published, and a refused version left nothing behind.
 func TestTwoWritersOnLatest(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	second := secondProcess(t, c.env)
 	const name = "race-latest"
 	const writers = 12
@@ -145,7 +145,7 @@ func TestTwoWritersOnLatest(t *testing.T) {
 // the end is either "published" or "deleted with a tombstone", never a row
 // without its file.
 func TestPublishAgainstDelete(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	second := secondProcess(t, c.env)
 	const name = "race-delete"
 	d := doc(name, "1.0.0").tagged("")
@@ -185,42 +185,9 @@ func TestPublishAgainstDelete(t *testing.T) {
 	}
 }
 
-// A copy from the Java service and a publish of the same version at once:
-// one version, one file, whoever was first.
-func TestTwoCopiesOfOneJavaVersion(t *testing.T) {
-	java := newJava(t)
-	const name = "race-copy"
-	d := doc(name, "1.0.0")
-	java.publish(d)
-	c := newClient(t, start(t, java, nil))
-	var wg sync.WaitGroup
-	codes := make([]int, 8)
-	for i := range codes {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			res, body := c.get("/npm/" + name + "/-/" + name + "-1.0.0.tgz")
-			codes[i] = res.StatusCode
-			if body != string(d.tarball) {
-				t.Errorf("reader %d got other bytes (%d)", i, res.StatusCode)
-			}
-		}()
-	}
-	wg.Wait()
-	v := waitForVersion(t, c.env, name, "1.0.0")
-	if v.Source != "upstream" || v.SizeBytes != int64(len(d.tarball)) {
-		t.Errorf("the copied version: %+v", v)
-	}
-	if all, _ := Versions(t.Context(), c.env.Pool, "npm", name); len(all) != 1 {
-		t.Errorf("versions: %+v", all)
-	}
-	for i := 0; i < 100; i++ { // the last copies finish after their answers
-		if entries, _ := os.ReadDir(filepath.Join(c.env.Data, ".tmp")); len(entries) == 0 {
-			break
-		}
-		if i == 99 {
-			t.Error("temp files stayed")
-		}
-		waitABit()
+func assertNoTemp(t testing.TB, env *testkit.Env) {
+	t.Helper()
+	if entries, _ := os.ReadDir(filepath.Join(env.Data, ".tmp")); len(entries) != 0 {
+		t.Errorf("temp files stayed: %v", entries)
 	}
 }

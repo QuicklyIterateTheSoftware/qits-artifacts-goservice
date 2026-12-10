@@ -16,13 +16,10 @@
 // The first document of an identity wins. A second PUT answers 200 with the
 // stored row and "alreadyPublished": true, also for other bytes.
 //
-// The Java service during the migration: a document that is not here is
-// copied from the Java service first (GET, HEAD, and the check of a PUT),
-// with the creation time the Java service recorded, and then answered from
-// here. The package listing is the union of both stores.
+// Documents with source 'upstream' were copied from the retired Java
+// service. They answer like any other document.
 //
-// For the GC and the explorer: List, Versions, Has, Find and Delete. For the
-// backfill: Copy.
+// For the GC and the explorer: List, Versions, Has, Find and Delete.
 package sbom
 
 import (
@@ -32,7 +29,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -50,7 +46,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Mount is the family's path prefix. The family routes everything below it
@@ -65,8 +60,6 @@ const Repository = "sboms"
 const (
 	cacheForever = "public, max-age=31536000, immutable"
 	mediaType    = "application/vnd.cyclonedx+json"
-	// listingCap bounds the Java service's package listing held in memory.
-	listingCap = 8 << 20
 )
 
 // PackageTypes are the kinds of artifact a document may describe.
@@ -185,144 +178,13 @@ func (h *handler) fail(w http.ResponseWriter, what string, err error) {
 	httpkit.Text(w, http.StatusInternalServerError, "internal sbom store error")
 }
 
-// upstreamFailure answers a failed call to the Java service in plain text:
-// never a 404, a client reads that as "not published".
-func (h *handler) upstreamFailure(w http.ResponseWriter, err error) {
-	h.d.Log.Warn("the Java service did not answer an sbom request", "error", err)
-	var status *upstream.StatusError
-	if errors.As(err, &status) && (status.Status == http.StatusUnauthorized || status.Status == http.StatusForbidden) {
-		httpkit.Text(w, status.Status, "the Java artifact service refused the credential")
-		return
+// find returns the document's row. found is false when it is not here.
+func (h *handler) find(r *http.Request, id identity) (row store.SbomDocument, found bool, err error) {
+	row, err = store.New(h.d.DB).SbomGetDocument(r.Context(), id.key())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, false, nil
 	}
-	httpkit.Text(w, http.StatusBadGateway, "the Java artifact service could not answer this request")
-}
-
-// find returns the document's row: the local one, or the one made by
-// copying the document from the Java service. found is false when neither
-// store has it. upstreamErr is set when the Java service could not tell.
-func (h *handler) find(r *http.Request, id identity) (row store.SbomDocument, found bool, upstreamErr, err error) {
-	ctx := r.Context()
-	q := store.New(h.d.DB)
-	row, err = q.SbomGetDocument(ctx, id.key())
-	if err == nil {
-		return row, true, nil, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return row, false, nil, err
-	}
-	copied, upErr := h.copyFromJava(r, id)
-	if upErr != nil || !copied {
-		return row, false, upErr, nil
-	}
-	row, err = q.SbomGetDocument(ctx, id.key())
-	return row, err == nil, nil, err
-}
-
-// copyFromJava is Copy for a read: a document that the Java service does
-// not have, and an upstream that is off, are "not found", not an error.
-func (h *handler) copyFromJava(r *http.Request, id identity) (bool, error) {
-	_, _, err := copyDocument(r.Context(), h.d, upstream.CallerOf(r), id)
-	if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
-		return false, nil
-	}
-	// A lost race is a success too: the caller reads the winner's row.
-	return err == nil, err
-}
-
-// Copy copies one document from the Java service into this store, with the
-// creation time and spec version of the Java listing. It is for the
-// backfill; a read does the same on a miss.
-//
-// copied is false and bytes is 0 when the document is stored here already.
-// bytes is what this call fetched from the Java service. The Java service
-// does not have it: an error that wraps upstream.ErrNotFound. Upstream off:
-// upstream.ErrOff. On an error nothing is stored.
-func Copy(ctx context.Context, d *app.Deps, who upstream.Caller, packageType, packageName, version string) (copied bool, bytes int64, err error) {
-	id := identity{packageType, packageName, version}
-	_, err = store.New(d.DB).SbomGetDocument(ctx, id.key())
-	if err == nil {
-		return false, 0, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return false, 0, err
-	}
-	return copyDocument(ctx, d, who, id)
-}
-
-// copyDocument fetches a document that is not here and stores it. This is
-// the one place that copies a document from the upstream.
-func copyDocument(ctx context.Context, d *app.Deps, who upstream.Caller, id identity) (bool, int64, error) {
-	if !d.Upstream.Enabled() {
-		return false, 0, upstream.ErrOff
-	}
-	pkg := wirePackagePath(id.packageType, id.name)
-	got, err := d.Upstream.Fetch(ctx, who, pkg+"/-/"+url.PathEscape(id.version), blobfs.WriteOptions{MaxBytes: d.Config.Limits.SBOM})
-	if err != nil {
-		if errors.Is(err, upstream.ErrNotFound) {
-			err = fmt.Errorf("sbom: %s %s version %s: %w", id.packageType, id.name, id.version, err)
-		}
-		return false, 0, err
-	}
-	defer got.Temp.Discard()
-	size := got.Temp.Size()
-	listed, err := javaListing(ctx, d, who, pkg)
-	if err != nil {
-		return false, size, err
-	}
-	for _, v := range listed {
-		if v.Version != id.version {
-			continue
-		}
-		if v.Digest != "sha256:"+got.Temp.SHA256() {
-			return false, size, fmt.Errorf("%w: the listing says %s, the document is sha256:%s", upstream.ErrBroken, v.Digest, got.Temp.SHA256())
-		}
-		createdAt, err := time.Parse(time.RFC3339Nano, v.CreatedAt)
-		if err != nil {
-			return false, size, fmt.Errorf("%w: createdAt %q", upstream.ErrBroken, v.CreatedAt)
-		}
-		spec := v.SpecVersion
-		if spec == "" {
-			_, params, _ := mime.ParseMediaType(got.Header.Get("Content-Type"))
-			spec = params["version"]
-		}
-		outcome, _, err := storeDocument(ctx, d, got.Temp, id, spec, createdAt, files.SourceUpstream, "")
-		// Not Created: another writer stored this identity first.
-		return err == nil && outcome == files.Created, size, err
-	}
-	return false, size, fmt.Errorf("%w: the listing does not name version %s", upstream.ErrBroken, id.version)
-}
-
-// wirePackagePath is a package's path on the Java service. Each name segment
-// is escaped on its own, so the slashes of a nested name stay slashes.
-func wirePackagePath(packageType, name string) string {
-	parts := strings.Split(name, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	return Mount + "/" + url.PathEscape(packageType) + "/" + strings.Join(parts, "/")
-}
-
-// javaVersion is one entry of the Java service's package listing.
-type javaVersion struct {
-	Version     string `json:"version"`
-	CreatedAt   string `json:"createdAt"`
-	SizeBytes   int64  `json:"sizeBytes"`
-	SpecVersion string `json:"specVersion"`
-	Digest      string `json:"digest"`
-}
-
-// javaListing reads the Java service's listing of one package. A package
-// the Java service does not know, and an upstream that is off, are an empty
-// list.
-func javaListing(ctx context.Context, d *app.Deps, who upstream.Caller, packagePath string) ([]javaVersion, error) {
-	var listing struct {
-		Versions []javaVersion `json:"versions"`
-	}
-	err := d.Upstream.GetJSON(ctx, who, packagePath, listingCap, &listing)
-	if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
-		return nil, nil
-	}
-	return listing.Versions, err
+	return row, err == nil, err
 }
 
 // storeDocument writes the file, its stored_file row and the sbom_document row in
@@ -357,13 +219,10 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, id identity) {
 	if !h.admit(w, r, id.packageType) {
 		return
 	}
-	row, found, upErr, err := h.find(r, id)
+	row, found, err := h.find(r, id)
 	switch {
 	case err != nil:
 		h.fail(w, "reading an sbom document's row", err)
-		return
-	case upErr != nil:
-		h.upstreamFailure(w, upErr)
 		return
 	case !found:
 		httpkit.Text(w, http.StatusNotFound, "no such sbom document: "+id.packageType+" "+id.name+" version "+id.version)
@@ -393,7 +252,6 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, id identity) {
 }
 
 // versions is GET .../<type>/<name>: the stored versions, newest first.
-// During the migration it adds the versions only the Java service holds.
 func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, name string) {
 	d, ctx := h.d, r.Context()
 	if !h.admit(w, r, packageType) {
@@ -409,33 +267,10 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, 
 		fields object
 	}
 	var all []listed
-	local := map[string]bool{}
 	for _, row := range rows {
-		local[row.Version] = true
 		all = append(all, listed{row.CreatedAt.Time, object{
 			{"version", row.Version}, {"createdAt", httpkit.Instant(row.CreatedAt.Time)}, {"sizeBytes", row.SizeBytes},
 			{"specVersion", row.SpecVersion}, {"digest", "sha256:" + row.Sha256},
-		}})
-	}
-	java, err := javaListing(upstream.Listing(ctx), d, upstream.CallerOf(r), wirePackagePath(packageType, name))
-	if err != nil && len(rows) > 0 && upstream.Outage(err) {
-		// The Java service failed: the versions held here alone.
-		d.Log.Warn("sbom: the Java service failed; the list names this store only", "type", packageType, "name", name, "error", err)
-		upstream.MarkLocalOnly(w)
-		java, err = nil, nil
-	}
-	if err != nil {
-		h.upstreamFailure(w, err)
-		return
-	}
-	for _, v := range java {
-		if local[v.Version] {
-			continue
-		}
-		at, _ := time.Parse(time.RFC3339Nano, v.CreatedAt)
-		all = append(all, listed{at, object{
-			{"version", v.Version}, {"createdAt", v.CreatedAt}, {"sizeBytes", v.SizeBytes},
-			{"specVersion", v.SpecVersion}, {"digest", v.Digest},
 		}})
 	}
 	if len(all) == 0 {
@@ -478,15 +313,10 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, id identity) {
 	already := func(row store.SbomDocument) {
 		writeJSON(w, http.StatusOK, append(describe(row), field{"alreadyPublished", true}))
 	}
-	// A document that only the Java service holds counts as published: it
-	// is copied first, and the answer describes it.
-	row, found, upErr, err := h.find(r, id)
+	row, found, err := h.find(r, id)
 	switch {
 	case err != nil:
 		h.fail(w, "reading an sbom document's row", err)
-		return
-	case upErr != nil:
-		h.upstreamFailure(w, upErr) // cannot tell: refuse, do not publish over it
 		return
 	case found:
 		already(row)

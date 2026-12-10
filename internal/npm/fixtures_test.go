@@ -14,7 +14,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
@@ -26,12 +25,10 @@ import (
 func TestMain(m *testing.M) { testkit.Main(m) }
 
 // start runs the service with the npm family and the seeded repositories.
-// java, when set, is served as the Java service.
-func start(t testing.TB, java http.Handler, change func(*config.Config)) *testkit.Env {
+func start(t testing.TB, change func(*config.Config)) *testkit.Env {
 	t.Helper()
 	return testkit.Start(t, testkit.Options{
 		Families: []app.Family{repositories.Family(), Family(), contenthash.Family()},
-		Java:     java,
 		Config:   change,
 	})
 }
@@ -302,5 +299,3 @@ func (c *client) mustPublishOrRestore(d publishDoc) {
 }
 
 func asTagged(err error, target **TaggedError) bool { return errors.As(err, target) }
-
-func waitABit() { time.Sleep(20 * time.Millisecond) }

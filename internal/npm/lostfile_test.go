@@ -12,7 +12,7 @@ import (
 // bytes puts the file back. The republish still answers 403, as the Java
 // service does for any republish (review S3).
 func TestARepublishRestoresALostTarball(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	first := doc("@qits/lost", "1.0.0")
 	c.mustPublish(first, "X-Artifacts-Content-Hash", "v1:sha256:"+strings.Repeat("a", 64))
 	pkg, _ := parsePackage("@qits/lost")

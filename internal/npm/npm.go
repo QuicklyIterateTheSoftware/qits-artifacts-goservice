@@ -25,22 +25,6 @@
 // so the "latest only moves forward" rule reads and writes under one lock in
 // both processes.
 //
-// # The Java service during the migration
-//
-// With the upstream on, a package is the union of what is here and what the
-// Java service holds:
-//   - A packument and the dist-tag list are merged on every read: the Java
-//     versions and tags first, the local ones over them (upstream.go).
-//   - A tarball that is not here is streamed from the Java service and
-//     stored with its version row, so the next read is local.
-//   - A publish and a dist-tag PUT read the Java packument first: a version
-//     that is only there counts as published, and its latest tag counts for
-//     the forward rule.
-//   - A version that was deleted here (a tombstone) stays deleted: the Java
-//     copy is hidden and not copied again.
-//
-// All calls to d.Upstream are in upstream.go.
-//
 // # For the GC, the purge, the explorer and the content-hash reads
 //
 // See api.go: lists with sizes and times, manifests and dist-tags for the

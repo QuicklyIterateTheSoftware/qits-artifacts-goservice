@@ -16,14 +16,8 @@
 // consumer. It ends with the same rows as the Java service for every
 // SoftwareRelease that is still in the log, and for all later ones.
 //
-// Two differences remain:
-//
-//   - recorded_at of a replayed row is the time of the replay, not the time
-//     the Java service first recorded it;
-//   - a row whose event is no longer in the log is missing.
-//
-// Both are closed by the copy from the Java service (javacopy.go) while the
-// upstream is on, or by one SQL copy of the six-column table at the cutover.
+// A replayed row has the time of the replay as recorded_at. A release whose
+// event is no longer in the log has no row.
 package releaseorigin
 
 import (
@@ -40,7 +34,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-eventstream-golib"
+	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 )
 
 // ConsumerID keys the listener's claims and watermark in the eventstream

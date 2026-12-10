@@ -47,55 +47,6 @@ func (q *Queries) BlobsDeleteRecords(ctx context.Context, arg BlobsDeleteRecords
 	return result.RowsAffected(), nil
 }
 
-const blobsFileAccess = `-- name: BlobsFileAccess :many
-SELECT sha256, accessed_at FROM stored_file
-WHERE repository = $1 AND accessed_at IS NOT NULL
-`
-
-type BlobsFileAccessRow struct {
-	Sha256     string
-	AccessedAt pgtype.Timestamptz
-}
-
-// When each blob file of a repository was last read here.
-func (q *Queries) BlobsFileAccess(ctx context.Context, repository string) ([]BlobsFileAccessRow, error) {
-	rows, err := q.db.Query(ctx, blobsFileAccess, repository)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []BlobsFileAccessRow
-	for rows.Next() {
-		var i BlobsFileAccessRow
-		if err := rows.Scan(&i.Sha256, &i.AccessedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const blobsHasUpstreamRecord = `-- name: BlobsHasUpstreamRecord :one
-SELECT EXISTS (SELECT 1 FROM blobs_record
-               WHERE repository = $1 AND blob_id = $2 AND source = 'upstream')::boolean AS present
-`
-
-type BlobsHasUpstreamRecordParams struct {
-	Repository string
-	BlobID     string
-}
-
-// Whether a record of the Java service is here for the blob (blobs.Import).
-func (q *Queries) BlobsHasUpstreamRecord(ctx context.Context, arg BlobsHasUpstreamRecordParams) (bool, error) {
-	row := q.db.QueryRow(ctx, blobsHasUpstreamRecord, arg.Repository, arg.BlobID)
-	var present bool
-	err := row.Scan(&present)
-	return present, err
-}
-
 const blobsHashStored = `-- name: BlobsHashStored :one
 SELECT EXISTS (SELECT 1 FROM stored_file WHERE sha256 = $1)::boolean AS stored
 `
@@ -106,41 +57,6 @@ func (q *Queries) BlobsHashStored(ctx context.Context, sha256 string) (bool, err
 	var stored bool
 	err := row.Scan(&stored)
 	return stored, err
-}
-
-const blobsImportRecord = `-- name: BlobsImportRecord :execrows
-INSERT INTO blobs_record (id, repository, blob_id, mediatype, size_bytes, created_at, accessed_at, source, meta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'upstream', $8)
-ON CONFLICT (repository, blob_id, created_at) WHERE source = 'upstream' DO NOTHING
-`
-
-type BlobsImportRecordParams struct {
-	ID         string
-	Repository string
-	BlobID     string
-	Mediatype  string
-	SizeBytes  int64
-	CreatedAt  pgtype.Timestamptz
-	AccessedAt pgtype.Timestamptz
-	Meta       []byte
-}
-
-// A record of the Java service. The same record again changes nothing.
-func (q *Queries) BlobsImportRecord(ctx context.Context, arg BlobsImportRecordParams) (int64, error) {
-	result, err := q.db.Exec(ctx, blobsImportRecord,
-		arg.ID,
-		arg.Repository,
-		arg.BlobID,
-		arg.Mediatype,
-		arg.SizeBytes,
-		arg.CreatedAt,
-		arg.AccessedAt,
-		arg.Meta,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const blobsInsertRecord = `-- name: BlobsInsertRecord :exec

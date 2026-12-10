@@ -25,9 +25,9 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 
 const base = "/artifacts/api/repositories/"
 
-func start(t *testing.T, java http.Handler, cfg func(*config.Config)) *testkit.Env {
+func start(t *testing.T, cfg func(*config.Config)) *testkit.Env {
 	t.Helper()
-	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Java: java, Config: cfg})
+	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Config: cfg})
 }
 
 // contractPNG is the 33-byte PNG of the Java contract tests: a signature
@@ -195,7 +195,7 @@ func TestParseFilter(t *testing.T) {
 
 // Every refusal of an upload, with the Java service's sentence.
 func TestUploadRules(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	long := strings.Repeat("v", 4001)
 	many := map[string]string{}
@@ -272,7 +272,7 @@ func TestUploadRules(t *testing.T) {
 
 // Who may call, as the Java service's tests have it.
 func TestRoles(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	other := env.Idp.Mint(t, []string{"qits:git:external"}, nil)
 	id, _ := uploadOK(t, env, "ci-baselines", "image/png", baselineMeta, png(1, 1, 0))
 	for _, c := range []struct {
@@ -302,7 +302,7 @@ func TestRoles(t *testing.T) {
 }
 
 func TestReadAndList(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	agent := env.Idp.Agent(t)
 	body := png(1, 1, 40)
 	id, existing := uploadOK(t, env, "ci-baselines", "image/png", baselineMeta, body)
@@ -486,7 +486,7 @@ func TestCaps(t *testing.T) {
 	old := p.maxBytes
 	p.maxBytes = 1000
 	t.Cleanup(func() { p.maxBytes = old })
-	env := start(t, nil, func(c *config.Config) { c.Limits.Body = 5000 })
+	env := start(t, func(c *config.Config) { c.Limits.Body = 5000 })
 	ci := env.Idp.CIRun(t)
 	body := func(n int) []byte { return append([]byte("wOF2"), bytes.Repeat([]byte{1}, n-4)...) }
 

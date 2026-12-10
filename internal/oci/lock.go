@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,8 +16,7 @@ import (
 // is not enough. The lock is a Postgres advisory lock on the service's
 // database, which both processes share:
 //
-//   - a manifest PUT, and the store of a manifest copied from the Java
-//     service, hold it shared, from before the store checks the manifest's
+//   - a manifest PUT holds it shared, from before the store checks the manifest's
 //     layers until the rows are written;
 //   - Collect (delete manifests and tags, then sweep blobs) and the repair
 //     hold it exclusively.
@@ -28,8 +26,8 @@ import (
 // manifest that is checked ("its layers exist") before the removal and
 // stored after the mark. Under the lock that cannot happen: the PUT is
 // either seen by the mark, or it comes after the sweep and its check then
-// fails with MANIFEST_BLOB_UNKNOWN when a layer is gone. A blob upload, a
-// mount and a blob copied from the Java service take no lock. They cannot
+// fails with MANIFEST_BLOB_UNKNOWN when a layer is gone. A blob upload and a
+// mount take no lock. They cannot
 // break an image: at worst they leave a link to a blob the sweep removed,
 // and the manifest PUT that follows is refused. The grace period keeps even
 // that rare: the sweep keeps every blob whose file or link is young, and a
@@ -86,33 +84,5 @@ func (g *Registry) lockStore(ctx context.Context, shared bool) (conn *pgxpool.Co
 			_ = conn.Conn().Close(context.Background())
 		}
 		conn.Release()
-	}, nil
-}
-
-// lockTag takes the lock of one tag on conn, the connection that holds the
-// store lock, and waits for it at most lockWait. A manifest PUT and the
-// store of a copied manifest take it around the tag write and its row, so
-// a copy that started before a push cannot set the tag back after it: the
-// copy checks under the lock whether the tag is here, and leaves it so.
-func (g *Registry) lockTag(ctx context.Context, conn *pgxpool.Conn, name, tag string) (release func(), err error) {
-	ctx, cancel := context.WithTimeout(ctx, lockWait)
-	defer cancel()
-	// The two-key form with its own class: the tag is a client's string, and
-	// must not reach the store lock or any lock of app.Lock.
-	key := name + ":" + tag
-	if _, err := conn.Exec(ctx, "select pg_advisory_lock($1::int4, hashtext($2))", app.LockClassOCITag, key); err != nil {
-		// Granted while cancelled, maybe: close the session, which frees it.
-		_ = conn.Conn().Close(context.Background())
-		if ctx.Err() != nil {
-			return nil, errLockTimeout
-		}
-		return nil, fmt.Errorf("oci: tag lock: %w", err)
-	}
-	return func() {
-		bg, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(bg, "select pg_advisory_unlock($1::int4, hashtext($2))", app.LockClassOCITag, key); err != nil {
-			_ = conn.Conn().Close(context.Background())
-		}
 	}, nil
 }

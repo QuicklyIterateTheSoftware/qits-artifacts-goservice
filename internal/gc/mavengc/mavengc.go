@@ -101,8 +101,6 @@ type Adapter struct {
 	// beforeDelete is nil outside tests. A test moves the store with it
 	// between the adapter's last read and its delete.
 	beforeDelete func(repository string, paths []string)
-	// foreign is set only in a run of the migration (migrating.go).
-	foreign *engine.Foreign
 	// warnings are the broken coordinates of the last PinnedBy, and
 	// read what it read.
 	warnings []engine.Warning
@@ -116,7 +114,7 @@ func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
 // (engine.Prober). They go all the same.
 func (a *Adapter) Probe(_ context.Context, dead []engine.Dead) []engine.Warning {
 	out := []engine.Warning{}
-	if a.read == nil || a.foreign != nil {
+	if a.read == nil {
 		return out
 	}
 	for _, d := range dead {
@@ -410,10 +408,6 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
 	}
-	if err := documents.migration.failed(); err != nil {
-		// The old store could not be read: nothing is known about the type.
-		return nil, err
-	}
 
 	if incomplete == nil && len(closed.Broken) > 0 {
 		incomplete = &closed.Broken[0].Incomplete
@@ -571,8 +565,6 @@ type storeDocuments struct {
 	poms, jars  map[string]stored
 	sboms       map[string]sbom.Entry
 	sbomsFailed error
-	// The migration (migrating.go): nil outside it.
-	migration *migration
 }
 
 // documents finds the pom and the main jar of every candidate, and every
@@ -581,7 +573,6 @@ type storeDocuments struct {
 // snapshot. A pom or jar with a classifier does not count.
 func (a *Adapter) documents(ctx context.Context, candidates []engine.Candidate) (*storeDocuments, error) {
 	docs := &storeDocuments{ctx: ctx, d: a.d, poms: map[string]stored{}, jars: map[string]stored{}, sboms: map[string]sbom.Entry{}}
-	docs.migration = a.migrationOf(candidates)
 	for _, c := range candidates {
 		if u := a.units[c.Key()]; u != nil {
 			docs.index(u)
@@ -657,9 +648,6 @@ func readWhole(f *os.File, name string) ([]byte, error) {
 
 // Pom reads the coordinate's pom. Reading does not count as an access.
 func (s *storeDocuments) Pom(coordinate string) ([]byte, bool, error) {
-	if err := s.complete(coordinate); err != nil {
-		return nil, true, err
-	}
 	at, has := s.poms[coordinate]
 	if !has {
 		return nil, false, nil
@@ -675,9 +663,6 @@ func (s *storeDocuments) Pom(coordinate string) ([]byte, bool, error) {
 
 // SBOM reads the coordinate's stored SBOM.
 func (s *storeDocuments) SBOM(coordinate string) ([]byte, bool, error) {
-	if err := s.complete(coordinate); err != nil {
-		return nil, true, err
-	}
 	entry, has := s.sboms[coordinate]
 	if !has {
 		return nil, false, nil
@@ -704,9 +689,6 @@ func (s *storeDocuments) SBOM(coordinate string) ([]byte, bool, error) {
 //     short): the Java service may still find the entry;
 //   - the jar has the entry more than once.
 func (s *storeDocuments) Descriptor(coordinate string) ([]byte, bool, error) {
-	if err := s.complete(coordinate); err != nil {
-		return nil, false, err
-	}
 	at, has := s.jars[coordinate]
 	if !has {
 		return nil, false, nil

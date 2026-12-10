@@ -14,7 +14,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // ContentHashHeader carries the publisher's content hash on the release pom
@@ -82,26 +81,6 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 			"different bytes at the same name means the client's clock or build counter collided"
 	}
 
-	// The migration: an immutable file that is only in the Java store is
-	// present. Other bytes are refused; the same bytes are stored here.
-	if !mutable {
-		if _, err := d.Files.Get(r.Context(), volumePath); errors.Is(err, files.ErrNotFound) {
-			digest, err := h.upstreamDigest(r, repository, path)
-			switch {
-			case err == errAbsent:
-			case err != nil: // cannot tell: never treat it as absent
-				h.publishCheckFailure(w, path, err)
-				return
-			case digest != temp.SHA256():
-				httpkit.Text(w, http.StatusForbidden, refused)
-				return
-			}
-		} else if err != nil {
-			h.fail(w, "deploy of "+path, err)
-			return
-		}
-	}
-
 	publish := d.Files.Publish
 	if mutable {
 		publish = d.Files.Replace
@@ -125,16 +104,13 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 	// stored. A conflict answers 409 with the pom already in place.
 	if contentHash != "" && parsed.isReleasePom() {
 		name := parsed.GroupID + ":" + parsed.ArtifactID
-		err := contenthash.Record(r.Context(), d, upstream.CallerOf(r), contenthash.Entry{
+		err := contenthash.Record(r.Context(), d, contenthash.Entry{
 			Repository: repository, Ecosystem: contenthash.Maven, Name: name, Version: parsed.Version, Value: contentHash,
 		})
 		var conflict *contenthash.ConflictError
 		switch {
 		case errors.As(err, &conflict):
 			httpkit.Text(w, http.StatusConflict, conflict.Error())
-			return
-		case err != nil && isUpstreamFailure(err): // the Java ledger could not be asked
-			h.upstreamFailure(w, "the content hash of "+name+"@"+parsed.Version, err)
 			return
 		case err != nil:
 			h.fail(w, "content hash of "+path, err)

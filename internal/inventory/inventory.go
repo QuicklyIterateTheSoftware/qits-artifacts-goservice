@@ -26,10 +26,6 @@
 //
 // Paging is keyset: the cursor is the last entry of the page before, and a
 // page with "next": null is the last one. limit is 1 to 5000 (default 5000).
-//
-// While the old Java service is still the upstream, this store is not the
-// whole store, so neither list is complete: both answer 503, as the GC then
-// deletes nothing (gc.MigrationBlock, the one switch).
 package inventory
 
 import (
@@ -38,7 +34,6 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -74,7 +69,7 @@ type digestsPage struct {
 
 func files(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		after, limit, ok := page(w, r, d)
+		after, limit, ok := page(w, r)
 		if !ok {
 			return
 		}
@@ -98,7 +93,7 @@ func files(d *app.Deps) http.Handler {
 
 func digests(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		after, limit, ok := page(w, r, d)
+		after, limit, ok := page(w, r)
 		if !ok {
 			return
 		}
@@ -120,13 +115,8 @@ func digests(d *app.Deps) http.Handler {
 	})
 }
 
-// page reads the cursor and the limit, and refuses while the list cannot be
-// complete. It writes the refusal itself.
-func page(w http.ResponseWriter, r *http.Request, d *app.Deps) (after string, limit int, ok bool) {
-	if why := gc.MigrationBlock(d); why != "" {
-		httpkit.Message(w, http.StatusServiceUnavailable, "the inventory is not complete: "+why)
-		return "", 0, false
-	}
+// page reads the cursor and the limit. It writes a refusal itself.
+func page(w http.ResponseWriter, r *http.Request) (after string, limit int, ok bool) {
 	q := r.URL.Query()
 	limit = MaxLimit
 	if raw := q.Get("limit"); raw != "" {

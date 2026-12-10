@@ -61,9 +61,6 @@ func (h *handlers) npmPackages(w http.ResponseWriter, r *http.Request) {
 	for _, p := range rows {
 		list = append(list, packageJSON{Name: p.Name, VersionCount: p.VersionCount, Latest: p.Latest})
 	}
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		list, err = h.unionNpmPackages(w, r, repo, list)
-	}
 	h.finish(w, "listing the packages of "+repo, map[string]any{"packages": list}, err)
 }
 
@@ -91,9 +88,6 @@ func (h *handlers) listNpmVersions(w http.ResponseWriter, r *http.Request, repo,
 	tags := map[string]string{}
 	for _, t := range distTags {
 		tags[t.Tag] = t.Version
-	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionNpmVersions(w, r, rows, tags)
 	}
 	list := make([]packageVersionJSON, 0, len(rows))
 	for _, v := range rows {
@@ -188,9 +182,6 @@ func (h *handlers) mavenPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := maven.ListFiles(r.Context(), h.d.DB, repo)
 	list := foldMavenPackages(files, every)
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		list, err = h.unionMavenPackages(w, r, files, list)
-	}
 	h.finish(w, "listing the Maven packages of "+repo, map[string]any{"packages": list}, err)
 }
 
@@ -208,8 +199,5 @@ func (h *handlers) mavenVersions(w http.ResponseWriter, r *http.Request, coordin
 		files, err = maven.ListArtifactFiles(r.Context(), h.d.DB, repo, group, artifact)
 	}
 	list := foldMavenVersions(files)
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		list, err = h.unionMavenVersions(w, r, files, list)
-	}
 	h.finish(w, "listing the versions of "+coordinate, map[string]any{"versions": list}, err)
 }

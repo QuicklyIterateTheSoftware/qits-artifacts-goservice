@@ -28,14 +28,6 @@
 //     literal a-1.0-SNAPSHOT.jar) may be overwritten.
 //   - Only a CI run publishes (the publish guard, before this package).
 //
-// # The migration
-//
-// While the Java service is configured (d.Upstream), a local miss asks it:
-// a file is copied on its first read; a publish treats a file that is only
-// in the Java store as present; maven-metadata.xml lists the versions of
-// both stores. Every call to d.Upstream is in upstream.go. Copy (upstream.go)
-// copies one file without a client read, for the backfill.
-//
 // # Content hashes
 //
 // The hash on a release pom PUT goes into the shared ledger

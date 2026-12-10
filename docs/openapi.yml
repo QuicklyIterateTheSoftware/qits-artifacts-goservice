@@ -2357,7 +2357,7 @@ components:
         runId:
           type: string
         warnings:
-          description: The broken items the run repaired or worked around instead of refusing a type. Absent when there are none.
+          description: The broken items the run found. Each says what was wrong and what the GC did (kept the whole type, collected the dead item, or kept an image's blobs). Absent when there are none.
           type: array
           items:
             $ref: "#/components/schemas/GcWarning"

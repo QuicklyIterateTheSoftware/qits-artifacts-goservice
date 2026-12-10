@@ -23,8 +23,9 @@ const busy = "another sweep or an application purge is running now, in this proc
 //	read the pins; any source unanswered, or the migration rule: abort, delete nothing
 //	take the sweep lock; held by another run: abort, delete nothing
 //	per type, in the fixed order: plan, then delete the dead identities
-//	  (a broken item is repaired or kept and listed under "warnings";
-//	  it never stops its type)
+//	  (a broken item is listed under "warnings": a kept one keeps its
+//	  whole type, an unkept one is collected, an unreadable image
+//	  manifest keeps its image's blobs)
 //	remove the files that have no row and are older than the grace window
 //
 // The answer is always a receipt (HTTP 200); "aborted" says that nothing
@@ -87,12 +88,12 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 			}
 			applied, err := st.apply(ctx, plan, grace)
 			r.count(&outcome, plan, applied)
-			repairs := append(append([]engine.Warning{}, plan.Warnings...), applied.Warnings...)
-			for _, w := range repairs {
-				d.Log.Warn("gc sweep: repaired a broken item", "type", w.Type, "repository", w.Repository,
+			found := append(append([]engine.Warning{}, plan.Warnings...), applied.Warnings...)
+			for _, w := range found {
+				d.Log.Warn("gc sweep: a broken item", "type", w.Type, "repository", w.Repository,
 					"identity", w.Identity, "problem", w.Problem, "action", w.Action)
 			}
-			warnings = append(warnings, repairs...)
+			warnings = append(warnings, found...)
 			result.Note = noteOf(r.settings, wire, st.note())
 			if applied.Deleted != nil {
 				result.Deleted = applied.Deleted

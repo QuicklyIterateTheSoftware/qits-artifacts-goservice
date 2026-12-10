@@ -11,9 +11,10 @@
 // repository's main resolves to it), an edge of the keep closure (a kept
 // version needs it to install: closure.go), a dist-tag that names it. The
 // engine adds the digest pins and the newest two releases of each package.
-// A kept version whose manifest or SBOM cannot be read keeps every stored
-// version of its package as a precaution, and the report has a warning for
-// it. Only a walk past its limit keeps every npm identity that run.
+// If the closure cannot be finished — a version it reaches has a manifest
+// or SBOM that cannot be read — every npm identity is kept that run, and
+// each broken version is a warning. A broken version that nothing keeps is
+// collected as dead, and is a warning too.
 //
 // A version is deleted through npm.Delete only. That leaves the tombstone,
 // so the name can be published again only with the same bytes.
@@ -46,8 +47,9 @@ const Note = "npm-packages collects a published version only when nothing kept s
 	" through a service's frontend submodule gitlink included; anything the closure of the" +
 	" kept set reaches through dependencies, peerDependencies and optionalDependencies" +
 	" ranges or a stored SBOM; anything a dist-tag names; and the newest 2 releases per" +
-	" package. A kept version whose manifest or SBOM cannot be read keeps every stored version" +
-	" of its package as a precaution and is listed under warnings. See" +
+	" package. If the closure cannot be completed, nothing npm is collected that run; each" +
+	" broken version is listed under warnings, also one that nothing keeps and that is" +
+	" collected. See" +
 	" NpmPackagesGcAdapter for why releases were kept forever from 2026-09-05 until then."
 
 // sbomPackageType is the SBOM store's package type of an npm package.
@@ -75,12 +77,32 @@ type Adapter struct {
 	s settings.Settings
 	// foreign is set only in a run of the migration (migrating.go).
 	foreign *engine.Foreign
-	// warnings are the broken versions of the last PinnedBy.
+	// warnings are the broken versions of the last PinnedBy, and read the
+	// documents it read.
 	warnings []engine.Warning
+	read     *storeDocuments
 }
 
-// Warnings are the broken versions the last PinnedBy kept (engine.Warner).
+// Warnings are the broken versions the last PinnedBy found (engine.Warner).
 func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
+
+// Probe names the dead versions whose documents are broken
+// (engine.Prober). They go all the same.
+func (a *Adapter) Probe(_ context.Context, dead []engine.Dead) []engine.Warning {
+	out := []engine.Warning{}
+	if a.read == nil || a.foreign != nil {
+		return out
+	}
+	for _, d := range dead {
+		if reason := Probe(a.read, d.Identity.Identity); reason != "" {
+			out = append(out, engine.Warning{
+				Type: repositories.NPMPackages.Wire(), Repository: d.Repository, Identity: d.Identity.Identity,
+				Problem: reason, Action: engine.CollectedBroken,
+			})
+		}
+	}
+	return out
+}
 
 // New returns the adapter of one run.
 func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
@@ -209,10 +231,8 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 			seeds = append(seeds, c.Identity)
 		}
 	}
-	belt := map[string]struct{}{}
 	for i := range engine.LastReleases(candidates, a.Less) {
 		seeds = append(seeds, candidates[i].Identity)
-		belt[candidates[i].Identity] = struct{}{}
 	}
 
 	documents, err := a.documents(ctx, repositoryOf, tagsByPackage)
@@ -220,6 +240,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 	closed, gap := Closure(seeds, hosted, documents)
+	a.read = documents
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
 	}
@@ -232,15 +253,19 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	for _, b := range closed.Broken {
 		a.warnings = append(a.warnings, engine.Warning{
 			Type: repositories.NPMPackages.Wire(), Repository: repositoryOf[b.Coordinate], Identity: b.Coordinate,
-			Problem: b.Reason, Action: engine.BrokenAndKept(packagePart(b.Coordinate)),
+			Problem: b.Reason, Action: engine.KeptWholeType(repositories.NPMPackages.Wire()),
 		})
 	}
 	if gap != nil {
-		everything := failClosed(gap.Coordinate, gap.Reason)
 		a.warnings = append(a.warnings, engine.Warning{
 			Type: repositories.NPMPackages.Wire(), Identity: gap.Coordinate,
-			Problem: gap.Reason, Action: "kept every npm identity this run",
+			Problem: gap.Reason, Action: engine.KeptWholeType(repositories.NPMPackages.Wire()),
 		})
+	} else if len(closed.Broken) > 0 {
+		gap = &closed.Broken[0]
+	}
+	if gap != nil {
+		everything := failClosed(gap.Coordinate, gap.Reason)
 		return func(c engine.Candidate) string {
 			if byManifest := p.PinsNpmCoordinate(c.Identity); byManifest != "" {
 				return byManifest
@@ -258,10 +283,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		if tag, ok := tagOf(c); ok {
 			return keptByDistTag(tag)
 		}
-		if _, belted := belt[c.Identity]; belted {
-			return "" // the engine's own rule names it
-		}
-		return closed.Precaution[c.Identity]
+		return ""
 	}, nil
 }
 

@@ -155,12 +155,12 @@ type Plan struct {
 	// Retained are the keys of the blobs that stay whatever dies: those of
 	// the kept identities, and those the type holds outside its candidates.
 	Retained map[string]struct{}
-	// Warnings are the repairs the type made instead of refusing (Warner).
+	// Warnings are the broken identities the type found (Warner, Prober).
 	Warnings []Warning
 }
 
-// Warning is one broken item the GC worked around instead of refusing the
-// whole type: a document it could not read, and what it did about it.
+// Warning is one broken identity the GC found: a document it could not
+// read, and what it did about it.
 type Warning struct {
 	Type       string `json:"type"`
 	Repository string `json:"repository"`
@@ -171,8 +171,8 @@ type Warning struct {
 	Action string `json:"action"`
 }
 
-// Warner is an adapter that repairs instead of refusing. Its PinnedBy
-// notes each repair; Warnings answers them for the last PinnedBy.
+// Warner is an adapter that warns about broken identities. Its PinnedBy
+// notes each; Warnings answers them for the last PinnedBy.
 type Warner interface {
 	Warnings() []Warning
 }
@@ -220,7 +220,7 @@ type Applied struct {
 	// StillReferenced counts things the store kept because something still
 	// names them.
 	AlreadyGone, StillReferenced int
-	// Warnings are the repairs the delete made instead of stopping.
+	// Warnings are the broken items the delete worked around.
 	Warnings []Warning
 }
 
@@ -406,15 +406,19 @@ func (p Plan) Figures(repository string, grace *Grace) Figures {
 	return out
 }
 
-// KeptAsPrecaution is the rule of an identity that is kept only because
-// another stored version of its group is broken: the closure of that
-// version is unknown, so nothing of the group is collected this run.
-func KeptAsPrecaution(broken, group string) string {
-	return "kept as a precaution: the keep closure of " + broken + " could not be completed, so every stored version of " + group + " is kept this run"
+// KeptWholeType is the action of a warning for a broken identity that the
+// keep closure reaches or keeps: its closure is unknown and may name any
+// identity of the type, so the type deletes nothing that run.
+func KeptWholeType(wire string) string {
+	return "kept every " + wire + " identity this run: the closure of a kept identity is unknown, and it may name anything"
 }
 
-// BrokenAndKept is the action of a warning for a broken identity that a
-// rule keeps.
-func BrokenAndKept(groups string) string {
-	return "kept; its closure is unknown, so every stored version of " + groups + " is kept as a precaution and the rest of the type is collected as usual"
+// CollectedBroken is the action of a warning for a broken identity that no
+// rule keeps: it is dead, and goes like any other.
+const CollectedBroken = "no rule keeps it, so it is collected as dead"
+
+// Prober is an adapter that can tell whether a dead identity is broken. The
+// identity goes all the same; the probe only names it in a warning.
+type Prober interface {
+	Probe(ctx context.Context, dead []Dead) []Warning
 }

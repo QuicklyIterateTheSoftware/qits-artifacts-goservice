@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
 )
 
@@ -133,12 +132,11 @@ func TestReaders(t *testing.T) {
 				if strings.HasPrefix(err.Error(), "its go.mod") {
 					t.Errorf("the detail repeats the reason: %q", err)
 				}
-				// The closure turns the refusal into a broken version, never
-				// into "no requirements".
-				gap := firstBroken(t, From([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, DocumentsFunc(func(string) ([]byte, bool, error) {
+				// The closure turns the refusal into a gap, never into "no requirements".
+				_, gap := from([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, DocumentsFunc(func(string) ([]byte, bool, error) {
 					return []byte(c.goMod), true, nil
-				})))
-				if gap.Identity != "a@v1.0.0" || gap.Reason != "its go.mod does not parse: "+err.Error() {
+				}))
+				if gap == nil || gap.Identity != "a@v1.0.0" || gap.Reason != "its go.mod does not parse: "+err.Error() {
 					t.Errorf("gap = %+v", gap)
 				}
 				return
@@ -194,42 +192,29 @@ func TestWalkFollowsHostedRequirementsToAFixpoint(t *testing.T) {
 		"x.org/b@v1.0.0": "module x.org/b\nrequire x.org/c v1.0.0\n",
 		"x.org/c@v1.0.0": "module x.org/c\nrequire x.org/a v1.0.0\n",
 	}
+	reached, gap := from([]string{"x.org/a@v1.0.0"},
+		[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0", "x.org/d@v1.0.0"}, docs(mods))
 	want := map[string]string{
 		"x.org/b@v1.0.0": "required by the go.mod of x.org/a@v1.0.0, which is kept",
 		"x.org/c@v1.0.0": "required by the go.mod of x.org/b@v1.0.0, which is kept",
 	}
-	whole(t, From([]string{"x.org/a@v1.0.0"},
-		[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0", "x.org/d@v1.0.0"}, docs(mods)), want)
-}
-
-// whole checks a walk that found nothing broken.
-func whole(t *testing.T, r Result, want map[string]string) {
-	t.Helper()
-	if len(r.Broken) > 0 || len(r.Precaution) > 0 || !reflect.DeepEqual(r.Reached, want) {
-		t.Errorf("reached %v, precaution %v, broken %+v", r.Reached, r.Precaution, r.Broken)
+	if gap != nil || !reflect.DeepEqual(reached, want) {
+		t.Errorf("reached %v, gap %+v", reached, gap)
 	}
-}
-
-// firstBroken is the first version a walk could not read.
-func firstBroken(t *testing.T, r Result) Incomplete {
-	t.Helper()
-	if len(r.Broken) == 0 {
-		t.Fatalf("nothing broken: reached %v", r.Reached)
-	}
-	return r.Broken[0]
 }
 
 // GoKeepClosureTest.aReachedVersionWithoutAGoModMakesTheWalkIncomplete
-func TestVersionWithoutGoModIsBroken(t *testing.T) {
-	if gap := firstBroken(t, From([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, docs(nil))); gap != (Incomplete{"a@v1.0.0", "it has no stored go.mod"}) {
+func TestVersionWithoutGoModMakesTheWalkIncomplete(t *testing.T) {
+	_, gap := from([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, docs(nil))
+	if gap == nil || *gap != (Incomplete{"a@v1.0.0", "it has no stored go.mod"}) {
 		t.Errorf("gap = %+v", gap)
 	}
 }
 
 // GoKeepClosureTest.aGoModTheParserRefusesMakesTheWalkIncomplete
-func TestRefusedGoModIsBroken(t *testing.T) {
-	gap := firstBroken(t, From([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, docs(map[string]string{"a@v1.0.0": "module a\nrequire `b` garbage\n"})))
-	if gap.Identity != "a@v1.0.0" || !strings.HasPrefix(gap.Reason, "its go.mod does not parse: line 2: ") {
+func TestRefusedGoModMakesTheWalkIncomplete(t *testing.T) {
+	_, gap := from([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, docs(map[string]string{"a@v1.0.0": "module a\nrequire `b` garbage\n"}))
+	if gap == nil || gap.Identity != "a@v1.0.0" || !strings.HasPrefix(gap.Reason, "its go.mod does not parse: line 2: ") {
 		t.Errorf("gap = %+v", gap)
 	}
 }
@@ -237,42 +222,18 @@ func TestRefusedGoModIsBroken(t *testing.T) {
 // What the Java test does not say, and the rules of 17.3.3 do.
 func TestWalkRules(t *testing.T) {
 	t.Run("a go.mod that cannot be read is a gap", func(t *testing.T) {
-		gap := firstBroken(t, From([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, DocumentsFunc(func(string) ([]byte, bool, error) {
+		_, gap := from([]string{"a@v1.0.0"}, []string{"a@v1.0.0"}, DocumentsFunc(func(string) ([]byte, bool, error) {
 			return nil, true, errors.New("disk on fire")
-		})))
-		if gap != (Incomplete{"a@v1.0.0", "its go.mod could not be read: disk on fire"}) {
+		}))
+		if gap == nil || *gap != (Incomplete{"a@v1.0.0", "its go.mod could not be read: disk on fire"}) {
 			t.Errorf("gap = %+v", gap)
 		}
 	})
 	t.Run("a gap deep in the walk names the version it is at", func(t *testing.T) {
-		gap := firstBroken(t, From([]string{"x.org/a@v1.0.0"}, []string{"x.org/a@v1.0.0", "x.org/b@v1.0.0"},
-			docs(map[string]string{"x.org/a@v1.0.0": "require x.org/b v1.0.0 // indirect\n"})))
-		if gap != (Incomplete{"x.org/b@v1.0.0", "it has no stored go.mod"}) {
+		_, gap := from([]string{"x.org/a@v1.0.0"}, []string{"x.org/a@v1.0.0", "x.org/b@v1.0.0"},
+			docs(map[string]string{"x.org/a@v1.0.0": "require x.org/b v1.0.0 // indirect\n"}))
+		if gap == nil || *gap != (Incomplete{"x.org/b@v1.0.0", "it has no stored go.mod"}) {
 			t.Errorf("gap = %+v", gap)
-		}
-	})
-	t.Run("a broken version keeps its module, and the walk goes on", func(t *testing.T) {
-		r := From([]string{"x.org/a@v2.0.0", "x.org/c@v1.0.0"},
-			[]string{"x.org/a@v1.0.0", "x.org/a@v2.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0", "x.org/d@v1.0.0"},
-			docs(map[string]string{
-				"x.org/a@v1.0.0": "require x.org/b v1.0.0\n",
-				"x.org/b@v1.0.0": "",
-				"x.org/c@v1.0.0": "require x.org/d v1.0.0\n",
-				"x.org/d@v1.0.0": "",
-			}))
-		if !reflect.DeepEqual(r.Broken, []Incomplete{{"x.org/a@v2.0.0", "it has no stored go.mod"}}) {
-			t.Errorf("broken %+v", r.Broken)
-		}
-		if want := map[string]string{"x.org/a@v1.0.0": engine.KeptAsPrecaution("x.org/a@v2.0.0", "x.org/a")}; !reflect.DeepEqual(r.Precaution, want) {
-			t.Errorf("precaution %v", r.Precaution)
-		}
-		// What the precaution keeps is walked too.
-		want := map[string]string{
-			"x.org/b@v1.0.0": "required by the go.mod of x.org/a@v1.0.0, which is kept",
-			"x.org/d@v1.0.0": "required by the go.mod of x.org/c@v1.0.0, which is kept",
-		}
-		if !reflect.DeepEqual(r.Reached, want) {
-			t.Errorf("reached %v", r.Reached)
 		}
 	})
 	t.Run("a seed is never reached, and a seed that is not hosted is not read", func(t *testing.T) {
@@ -281,20 +242,66 @@ func TestWalkRules(t *testing.T) {
 			"x.org/b@v1.0.0": "require x.org/a v1.0.0\nrequire x.org/c v1.0.0\n",
 			"x.org/c@v1.0.0": "",
 		}
-		whole(t, From([]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/gone@v1.0.0"},
-			[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0"}, docs(mods)),
-			map[string]string{"x.org/c@v1.0.0": "required by the go.mod of x.org/b@v1.0.0, which is kept"})
+		reached, gap := from([]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/gone@v1.0.0"},
+			[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0"}, docs(mods))
+		want := map[string]string{"x.org/c@v1.0.0": "required by the go.mod of x.org/b@v1.0.0, which is kept"}
+		if gap != nil || !reflect.DeepEqual(reached, want) {
+			t.Errorf("reached %v, gap %+v", reached, gap)
+		}
 	})
 	t.Run("only the exact version is an edge, and an indirect requirement counts", func(t *testing.T) {
 		mods := map[string]string{
 			"x.org/a@v1.0.0": "require (\n\tx.org/b v1.1.0 // indirect\n\tx.org/c v1.0.0\n)\nreplace x.org/b => x.org/d v1.0.0\nexclude x.org/b v1.2.0\n",
 			"x.org/b@v1.1.0": "",
 		}
-		whole(t, From([]string{"x.org/a@v1.0.0"},
-			[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/b@v1.1.0", "x.org/b@v1.2.0", "x.org/d@v1.0.0"}, docs(mods)),
-			map[string]string{"x.org/b@v1.1.0": "required by the go.mod of x.org/a@v1.0.0, which is kept"})
+		reached, gap := from([]string{"x.org/a@v1.0.0"},
+			[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/b@v1.1.0", "x.org/b@v1.2.0", "x.org/d@v1.0.0"}, docs(mods))
+		want := map[string]string{"x.org/b@v1.1.0": "required by the go.mod of x.org/a@v1.0.0, which is kept"}
+		if gap != nil || !reflect.DeepEqual(reached, want) {
+			t.Errorf("reached %v, gap %+v", reached, gap)
+		}
 	})
 	t.Run("no seeds reach nothing and read nothing", func(t *testing.T) {
-		whole(t, From(nil, []string{"x.org/a@v1.0.0"}, docs(nil)), map[string]string{})
+		reached, gap := from(nil, []string{"x.org/a@v1.0.0"}, docs(nil))
+		if gap != nil || len(reached) != 0 {
+			t.Errorf("reached %v, gap %+v", reached, gap)
+		}
 	})
+}
+
+// from is From with its first broken version, as the adapter fails closed on.
+func from(seeds, hosted []string, documents Documents) (map[string]string, *Incomplete) {
+	reached, broken := From(seeds, hosted, documents)
+	if len(broken) == 0 {
+		return reached, nil
+	}
+	return reached, &broken[0]
+}
+
+func TestClosureGoesOnPastABrokenVersion(t *testing.T) {
+	// a is broken; b still walks and reaches c; d is broken too. Both are
+	// named, so one run's warnings name every broken version.
+	_, broken := From([]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0"},
+		[]string{"x.org/a@v1.0.0", "x.org/b@v1.0.0", "x.org/c@v1.0.0", "x.org/d@v1.0.0"},
+		docs(map[string]string{
+			"x.org/b@v1.0.0": "module x.org/b\nrequire x.org/c v1.0.0\n",
+			"x.org/c@v1.0.0": "module x.org/c\nrequire x.org/d v1.0.0\n",
+		}))
+	want := []Incomplete{{"x.org/a@v1.0.0", "it has no stored go.mod"}, {"x.org/d@v1.0.0", "it has no stored go.mod"}}
+	if !reflect.DeepEqual(broken, want) {
+		t.Errorf("broken %+v", broken)
+	}
+}
+
+func TestProbe(t *testing.T) {
+	if got := Probe(docs(nil), "a@v1.0.0"); got != "" {
+		t.Errorf("an absent go.mod is not broken: %q", got)
+	}
+	failing := DocumentsFunc(func(string) ([]byte, bool, error) { return nil, true, errors.New("disk on fire") })
+	if got := Probe(failing, "a@v1.0.0"); got != "its go.mod could not be read: disk on fire" {
+		t.Errorf("%q", got)
+	}
+	if got := Probe(docs(map[string]string{"a@v1.0.0": "module a\n"}), "a@v1.0.0"); got != "" {
+		t.Errorf("%q", got)
+	}
 }

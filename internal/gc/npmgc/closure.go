@@ -12,8 +12,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
-
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 )
 
 // The keep closure: what the kept npm versions need to install
@@ -33,11 +31,10 @@ import (
 // not hold is ignored, whatever its spec.
 //
 // The closure is a keep set, so a partial one would be a deletion. A version
-// whose documents cannot be read or resolved is broken: the walk follows
-// the edges it did find, keeps every stored version of the package as a
-// precaution, walks those too, and goes on (Result.Broken). Only a walk
-// past its limit stops with Incomplete, and the caller then keeps every npm
-// identity of the run.
+// whose documents cannot be read or resolved is broken: its closure is
+// unknown. The walk notes it (Result.Broken), follows the edges it did find
+// and goes on, so every broken version is named. Then, as on a walk past
+// its limit (Incomplete), the caller keeps every npm identity of the run.
 
 const (
 	// MaxCoordinatesRead bounds the walk. It guards against a bug, not the
@@ -86,9 +83,6 @@ type Result struct {
 	// the first edge that did. A seed is in it only when another version's
 	// edge reached it too.
 	Reached map[string]string
-	// Precaution maps every stored version that only a broken version's
-	// package keeps to that rule (engine.KeptAsPrecaution).
-	Precaution map[string]string
 	// Broken are the versions the walk could not read, in the order found.
 	Broken []Incomplete
 }
@@ -131,11 +125,7 @@ func versionPart(coordinate string) string {
 	return coordinate[at+1:]
 }
 
-type edge struct {
-	target, rule string
-	// precaution: no reference, it keeps the package of a broken version.
-	precaution bool
-}
+type edge struct{ target, rule string }
 
 type hostedVersion struct {
 	text   string
@@ -150,7 +140,7 @@ type walk struct {
 }
 
 func (w *walk) run(seeds []string) (Result, *Incomplete) {
-	reached, precaution := map[string]string{}, map[string]string{}
+	reached := map[string]string{}
 	var broken []Incomplete
 	visited := map[string]struct{}{}
 	var pending []string
@@ -177,21 +167,13 @@ func (w *walk) run(seeds []string) (Result, *Incomplete) {
 		edges, gap := w.edgesOf(referrer)
 		if gap != nil {
 			broken = append(broken, *gap)
-			name := packagePart(referrer)
-			for _, v := range w.byPackage[name] {
-				edges = append(edges, edge{name + "@" + v.text, engine.KeptAsPrecaution(referrer, name), true})
-			}
 		}
 		for _, e := range edges {
 			if _, in := w.hosted[e.target]; !in || e.target == referrer {
 				continue
 			}
-			kept := reached
-			if e.precaution {
-				kept = precaution
-			}
-			if _, had := kept[e.target]; !had {
-				kept[e.target] = e.rule
+			if _, had := reached[e.target]; !had {
+				reached[e.target] = e.rule
 			}
 			if _, seen := visited[e.target]; !seen {
 				visited[e.target] = struct{}{}
@@ -199,10 +181,7 @@ func (w *walk) run(seeds []string) (Result, *Incomplete) {
 			}
 		}
 	}
-	for coordinate := range reached {
-		delete(precaution, coordinate)
-	}
-	return Result{Reached: reached, Precaution: precaution, Broken: broken}, nil
+	return Result{Reached: reached, Broken: broken}, nil
 }
 
 func (w *walk) edgesOf(coordinate string) ([]edge, *Incomplete) {
@@ -229,17 +208,12 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *Incomplete) {
 			return gap("its manifest's " + field.name + " is not an object")
 		}
 		for _, name := range declared.keys {
-			target, reason, stored := w.resolve(field.name, name, declared.members[name])
+			target, reason := w.resolve(field.name, name, declared.members[name])
 			if reason != "" {
-				// Which version it installs is unknown: keep every stored
-				// version of the package it names.
-				for _, v := range w.byPackage[stored] {
-					edges = append(edges, edge{stored + "@" + v.text, engine.KeptAsPrecaution(coordinate, stored), true})
-				}
 				return gap(reason)
 			}
 			if target != "" {
-				edges = append(edges, edge{target: target, rule: field.rule + coordinate + whichIsKept})
+				edges = append(edges, edge{target, field.rule + coordinate + whichIsKept})
 			}
 		}
 	}
@@ -254,7 +228,7 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *Incomplete) {
 			return gap("its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")")
 		}
 		for _, component := range components {
-			edges = append(edges, edge{target: component, rule: namedBySBOM + coordinate + whichIsKept})
+			edges = append(edges, edge{component, namedBySBOM + coordinate + whichIsKept})
 		}
 	}
 	return edges, nil
@@ -266,9 +240,8 @@ var tagName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
 
 // resolve returns the stored version one manifest entry resolves to, or ""
 // when it names nothing stored here. reason is set (the version is broken)
-// when the entry is on a stored package and its spec cannot be read;
-// storedPackage is then that package.
-func (w *walk) resolve(field, name string, value *node) (target, reason, storedPackage string) {
+// when the entry is on a stored package and its spec cannot be read.
+func (w *walk) resolve(field, name string, value *node) (target, reason string) {
 	packageName := name
 	spec, text := "", value != nil && value.kind == kindString
 	if text {
@@ -288,22 +261,22 @@ func (w *walk) resolve(field, name string, value *node) (target, reason, storedP
 	}
 	versions, stored := w.byPackage[packageName]
 	if !stored {
-		return "", "", ""
+		return "", ""
 	}
 	if !text {
-		return "", "its " + field + " entry for " + packageName + " is not a string", packageName
+		return "", "its " + field + " entry for " + packageName + " is not a string"
 	}
 	if _, exact := w.hosted[packageName+"@"+spec]; exact {
-		return packageName + "@" + spec, "", ""
+		return packageName + "@" + spec, ""
 	}
 	r, err := ParseRange(spec)
 	if err != nil {
 		if tagName.MatchString(spec) {
 			if tagged, ok := w.documents.DistTag(packageName, spec); ok {
-				return packageName + "@" + tagged, "", ""
+				return packageName + "@" + tagged, ""
 			}
 		}
-		return "", "its " + field + " entry " + packageName + "@" + bounded(spec) + " is not a range or dist-tag this rule can resolve", packageName
+		return "", "its " + field + " entry " + packageName + "@" + bounded(spec) + " is not a range or dist-tag this rule can resolve"
 	}
 	var best *hostedVersion
 	for i := range versions {
@@ -313,9 +286,9 @@ func (w *walk) resolve(field, name string, value *node) (target, reason, storedP
 		}
 	}
 	if best == nil {
-		return "", "", ""
+		return "", ""
 	}
-	return packageName + "@" + best.text, "", ""
+	return packageName + "@" + best.text, ""
 }
 
 // bounded cuts a text to 200 characters (UTF-16 units, as Java counts them).
@@ -540,4 +513,16 @@ func readNode(dec *json.Decoder) (*node, error) {
 		}
 	}
 	return &node{kind: kindOther}, nil
+}
+
+// Probe reads the documents of one stored version that the walk did not
+// reach, and answers why it is broken, or "" when it is not. A spec it
+// cannot resolve is no finding here: nothing installs through a version
+// nothing keeps.
+func Probe(documents Documents, coordinate string) string {
+	w := walk{hosted: map[string]struct{}{}, documents: documents, byPackage: map[string][]hostedVersion{}}
+	if _, gap := w.edgesOf(coordinate); gap != nil {
+		return gap.Reason
+	}
+	return ""
 }

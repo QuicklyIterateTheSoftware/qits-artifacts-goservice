@@ -11,13 +11,14 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 )
 
-// A BROKEN ITEM NEVER STOPS ITS TYPE (qits-3560). The store of the
-// end-to-end run, with two broken items: the pom of the newest Maven
-// release is gone, and the manifest of the newest image tag is not a
-// manifest. Both are kept by a rule. The sweep keeps every version of the
-// Maven artifact and every blob of the image, collects the rest of every
-// type as usual, reports no type error, and lists both under "warnings".
-// The plan lists the Maven one too: it is found by planning.
+// A BROKEN ITEM IS A WARNING, NEVER A SILENT GAP (qits-3560). The store of
+// the end-to-end run, with two broken items that a rule keeps: the pom of
+// the newest Maven release is gone, and the manifest of the newest image
+// tag is not a manifest. The Maven closure is then unknown, so nothing
+// Maven goes (fail closed). The image keeps every blob of its repository.
+// Every other type is collected as usual, no type is an error, and both
+// items are listed under "warnings". The plan lists the Maven one too: it
+// is found by planning.
 func TestASweepWorksAroundBrokenItemsAndWarns(t *testing.T) {
 	env := realStore(t, testkit.Options{}, nil)
 	p := publisherOf(t, env)
@@ -52,7 +53,7 @@ func TestASweepWorksAroundBrokenItemsAndWarns(t *testing.T) {
 	}
 	left := "2026.1.1 2026.1.4 2026.1.5"
 	wantStanding(t, env, map[string]string{
-		"maven": "2026.1.1 2026.1.2 2026.1.3 2026.1.4 2026.1.5", // the artifact of the broken pom, as a precaution
+		"maven": "2026.1.1 2026.1.2 2026.1.3 2026.1.4 2026.1.5", // fail closed: the broken pom may name any of them
 		"npm":   left, "sboms": left, "daemons": left, "oci": left, "go": "v0.1.0 v0.4.0 v0.5.0",
 	})
 
@@ -65,7 +66,7 @@ func TestASweepWorksAroundBrokenItemsAndWarns(t *testing.T) {
 	}
 	maven := byType["maven-packages"]
 	if maven.Repository != "maven" || maven.Identity != "eu.wohlben.qits:lib:2026.1.5" ||
-		!strings.HasPrefix(maven.Problem, "its pom could not be read (") || maven.Action != engine.BrokenAndKept("eu.wohlben.qits:lib") {
+		!strings.HasPrefix(maven.Problem, "its pom could not be read (") || maven.Action != engine.KeptWholeType("maven-packages") {
 		t.Errorf("the maven warning: %+v", maven)
 	}
 	image := byType["oci-images"]
@@ -77,5 +78,44 @@ func TestASweepWorksAroundBrokenItemsAndWarns(t *testing.T) {
 	files := volumeFiles(t, env)
 	if !blobOnDisk(files, config) || !blobOnDisk(files, layer) {
 		t.Error("a blob of the image with the broken manifest went")
+	}
+}
+
+// A broken item that no rule keeps is dead like any other (qits-3560): the
+// pom of an old Maven release is gone. The release is collected, the rest
+// of the type too, and the warning names it.
+func TestASweepCollectsAnUnkeptBrokenItemAndWarns(t *testing.T) {
+	env := realStore(t, testkit.Options{}, nil)
+	p := publisherOf(t, env)
+	for n := 1; n <= 5; n++ {
+		must(t, p.generation(n))
+	}
+	ageEverything(t, env, 30*24*time.Hour)
+	pom := filepath.Join(env.Data, "maven", "maven", filepath.FromSlash(mavenRel("lib", "2026.1.2", ".pom")))
+	if err := os.Remove(pom); err != nil {
+		t.Fatal(err)
+	}
+	system := env.Idp.System(t)
+
+	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", system, e2ePins))
+	if sweep.Aborted != nil {
+		t.Fatalf("aborted: %s", *sweep.Aborted)
+	}
+	for _, line := range sweep.Types {
+		if line.Error != nil {
+			t.Errorf("type %s refused: %s", line.Type, *line.Error)
+		}
+	}
+	left := "2026.1.1 2026.1.4 2026.1.5"
+	wantStanding(t, env, map[string]string{
+		"maven": left, "npm": left, "sboms": left, "daemons": left, "oci": left, "go": "v0.1.0 v0.4.0 v0.5.0",
+	})
+	if len(sweep.Warnings) != 1 {
+		t.Fatalf("warnings: %+v", sweep.Warnings)
+	}
+	w := sweep.Warnings[0]
+	if w.Type != "maven-packages" || w.Repository != "maven" || w.Identity != "eu.wohlben.qits:lib:2026.1.2" ||
+		!strings.HasPrefix(w.Problem, "its pom could not be read (") || w.Action != engine.CollectedBroken {
+		t.Errorf("the warning: %+v", w)
 	}
 }

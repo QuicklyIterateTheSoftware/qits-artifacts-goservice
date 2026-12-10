@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 )
 
@@ -340,23 +339,21 @@ func TestClosureGaps(t *testing.T) {
 			t.Errorf("gap %+v, broken %+v", gap, result.Broken)
 		}
 	})
-	t.Run("a broken version keeps its package and the walk goes on", func(t *testing.T) {
+	t.Run("the walk goes on past a broken version and names every one", func(t *testing.T) {
 		m := newMemory()
-		m.host("app@1.0.0", "app@0.9.0", "lib@1.0.0", "lib@2.0.0", "ok@1.0.0", "dep@1.0.0")
+		m.host("app@1.0.0", "app@0.9.0", "lib@1.0.0", "lib@2.0.0", "ok@1.0.0", "dep@1.0.0", "late@1.0.0")
 		m.manifest("app@0.9.0")
 		m.manifest("lib@1.0.0")
 		m.manifest("lib@2.0.0")
 		m.manifests["app@1.0.0"] = `{"dependencies":{"lib":"file:../lib"}}`
 		m.manifest("ok@1.0.0", "dependencies", "dep", "1.0.0")
-		m.manifest("dep@1.0.0")
+		m.manifest("dep@1.0.0", "dependencies", "late", "1.0.0")
 		result, gap := Closure([]string{"app@1.0.0", "ok@1.0.0"}, m.hosted, m)
 		if gap != nil {
 			t.Fatal(gap)
 		}
-		same(t, "reached", keysOf(result.Reached), []string{"dep@1.0.0"})
-		same(t, "precaution", keysOf(result.Precaution), []string{"app@0.9.0", "lib@1.0.0", "lib@2.0.0"})
-		same(t, "rule", result.Precaution["lib@2.0.0"], engine.KeptAsPrecaution("app@1.0.0", "lib"))
-		if len(result.Broken) != 1 || result.Broken[0].Coordinate != "app@1.0.0" {
+		same(t, "reached", keysOf(result.Reached), []string{"dep@1.0.0", "late@1.0.0"})
+		if len(result.Broken) != 2 || result.Broken[0].Coordinate != "app@1.0.0" || result.Broken[1].Coordinate != "late@1.0.0" {
 			t.Errorf("broken %+v", result.Broken)
 		}
 	})
@@ -662,4 +659,15 @@ func TestSemverAgreesWithTheFamily(t *testing.T) {
 	if javaCompare("\U0001F600", "\uFFFF") >= 0 || javaCompare("a", "b") >= 0 || javaCompare("b", "a") <= 0 || javaCompare("a", "a") != 0 {
 		t.Error("javaCompare")
 	}
+}
+
+func TestProbe(t *testing.T) {
+	m := newMemory()
+	m.host("a@1.0.0", "b@1.0.0", "lib@1.0.0")
+	// A spec that cannot be resolved is no finding on a version nothing keeps.
+	m.manifests["a@1.0.0"] = `{"dependencies":{"lib":"file:../lib"}}`
+	m.manifests["b@1.0.0"] = `not json`
+	same(t, "a", Probe(m, "a@1.0.0"), "")
+	same(t, "b", Probe(m, "b@1.0.0"), "its manifest does not parse as a JSON object")
+	same(t, "sbom", Probe(&failingSBOM{m}, "a@1.0.0"), "its SBOM could not be read (java.io.IOException: blob abc is larger than 33554432 bytes)")
 }

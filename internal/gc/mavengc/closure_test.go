@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 )
 
 // The walk itself, over a store in memory: the port of MavenKeepClosureTest.
@@ -460,20 +458,23 @@ func TestClosure(t *testing.T) {
 				t.Errorf("%+v", gap)
 			}
 		}},
-		{"aBrokenCoordinateKeepsItsArtifactAsAPrecautionAndTheWalkGoesOn", func(t *testing.T, m *memory) {
-			m.host("app:1.0.0", "app:0.9.0", "other:1.0.0", "dep:1.0.0", "dep:0.1.0")
+		{"theWalkGoesOnPastABrokenCoordinateSoEveryBrokenPlaceIsNamed", func(t *testing.T, m *memory) {
+			m.host("app:1.0.0", "app:0.9.0", "other:1.0.0", "dep:1.0.0", "dep:0.1.0", "late:1.0.0")
 			m.unreadable[c("app:1.0.0")] = true
+			m.unreadable[c("late:1.0.0")] = true
 			m.pom("app:0.9.0", "")
 			m.pom("other:1.0.0", "")
 			m.sbom("other:1.0.0", purl("dep", "1.0.0"))
 			m.pom("dep:1.0.0", "")
-			closed, incomplete := m.walk("app:1.0.0", "other:1.0.0")
+			closed, incomplete := m.walk("app:1.0.0", "other:1.0.0", "late:1.0.0")
 			if incomplete != nil {
 				t.Fatal(incomplete)
 			}
 			equalMap(t, closed.Reached, map[string]string{c("dep:1.0.0"): NamedBySBOM + c("other:1.0.0")})
-			equalMap(t, closed.Precaution, map[string]string{c("app:0.9.0"): engine.KeptAsPrecaution(c("app:1.0.0"), c("app"))})
-			want := []Broken{{Incomplete{c("app:1.0.0"), "its pom could not be read (blob missing)"}, c("app:1.0.0")}}
+			want := []Broken{
+				{Incomplete{c("app:1.0.0"), "its pom could not be read (blob missing)"}, c("app:1.0.0")},
+				{Incomplete{c("late:1.0.0"), "its pom could not be read (blob missing)"}, c("late:1.0.0")},
+			}
 			if !slices.Equal(closed.Broken, want) {
 				t.Errorf("broken %+v", closed.Broken)
 			}
@@ -491,7 +492,7 @@ func TestClosure(t *testing.T) {
 				t.Errorf("broken %+v", closed.Broken)
 			}
 		}},
-		{"aBrokenParentKeepsTheArtifactsOfBothTheChildAndTheParent", func(t *testing.T, m *memory) {
+		{"aBrokenParentIsNamedWithItsChild", func(t *testing.T, m *memory) {
 			m.host("app:1.0.0", "app:0.1.0", "parent:1.0.0", "parent:0.1.0")
 			m.pom("app:1.0.0", parent("parent", "1.0.0"))
 			m.pom("app:0.1.0", "")
@@ -501,11 +502,9 @@ func TestClosure(t *testing.T) {
 			if len(closed.Broken) != 1 || closed.Broken[0].Coordinate != c("parent:1.0.0") || closed.Broken[0].Referrer != c("app:1.0.0") {
 				t.Fatalf("broken %+v", closed.Broken)
 			}
-			// The broken parent is kept with its artifact; it fails again
-			// when it is walked itself, and is listed once.
-			if got := keys(closed.Precaution); !slices.Equal(got, []string{c("app:0.1.0"), c("parent:0.1.0"), c("parent:1.0.0")}) {
-				t.Errorf("precaution %v", closed.Precaution)
-			}
+			// The child's model needs the parent, so the walk has no edge
+			// from it: its closure is unknown, which the caller fails closed on.
+			equalMap(t, closed.Reached, map[string]string{})
 		}},
 	}
 	for _, tc := range cases {

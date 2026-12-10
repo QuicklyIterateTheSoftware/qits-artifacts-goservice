@@ -9,7 +9,9 @@
 // requires (the maintenance pins); everything the go.mod requirements of the
 // kept versions reach (the closure, in this file); then the engine's rules
 // (a pinned digest, the newest two releases of a module). When the closure
-// cannot be completed, every Go identity is kept that run.
+// cannot be completed, every Go identity is kept that run. The walk still
+// goes on past a broken version, so every broken version it reaches is
+// named.
 package gogc
 
 import (
@@ -37,8 +39,9 @@ type DocumentsFunc func(identity string) ([]byte, bool, error)
 // Mod calls the function.
 func (f DocumentsFunc) Mod(identity string) ([]byte, bool, error) { return f(identity) }
 
-// Incomplete says where the walk could not go on, and why. The adapter then
-// keeps every Go identity: a partial closure is never a deletion.
+// Incomplete says which version the walk could not read, and why. The
+// adapter then keeps every Go identity: a partial closure is never a
+// deletion.
 type Incomplete struct{ Identity, Reason string }
 
 // The reasons of an incomplete walk. They are on the wire, in the rule
@@ -65,8 +68,10 @@ func Edge(requiredBy string) string {
 // go.mod of every version in the graph. Indirect requirements count. A
 // required version that is not hosted is not a gap: there is nothing to keep.
 //
-// gap is not nil when a go.mod is missing, cannot be read or does not parse.
-func From(seeds, hosted []string, documents Documents) (reached map[string]string, gap *Incomplete) {
+// broken lists, in the order found, every walked version whose go.mod is
+// missing, cannot be read or does not parse. The walk follows nothing from
+// such a version and goes on; reached is then partial.
+func From(seeds, hosted []string, documents Documents) (reached map[string]string, broken []Incomplete) {
 	isHosted, isSeed := setOf(hosted), setOf(seeds)
 	reached = map[string]string{}
 	visited := map[string]bool{}
@@ -80,16 +85,10 @@ func From(seeds, hosted []string, documents Documents) (reached map[string]strin
 	for len(queue) > 0 {
 		identity := queue[0]
 		queue = queue[1:]
-		mod, found, err := documents.Mod(identity)
-		if err != nil {
-			return nil, &Incomplete{identity, reasonUnreadable + err.Error()}
-		}
-		if !found {
-			return nil, &Incomplete{identity, reasonNoGoMod}
-		}
-		requires, err := Requires(mod)
-		if err != nil {
-			return nil, &Incomplete{identity, reasonNoParse + err.Error()}
+		requires, reason := read(documents, identity)
+		if reason != "" {
+			broken = append(broken, Incomplete{identity, reason})
+			continue
 		}
 		for _, r := range requires {
 			needed := r.Module + "@" + r.Version
@@ -103,7 +102,33 @@ func From(seeds, hosted []string, documents Documents) (reached map[string]strin
 			queue = append(queue, needed)
 		}
 	}
-	return reached, nil
+	return reached, broken
+}
+
+// read reads the requirements of one version; reason says why it could not.
+func read(documents Documents, identity string) (requires []gomod.Coordinate, reason string) {
+	mod, found, err := documents.Mod(identity)
+	if err != nil {
+		return nil, reasonUnreadable + err.Error()
+	}
+	if !found {
+		return nil, reasonNoGoMod
+	}
+	requires, err = Requires(mod)
+	if err != nil {
+		return nil, reasonNoParse + err.Error()
+	}
+	return requires, ""
+}
+
+// Probe answers why one stored version that the walk did not reach is
+// broken, or "" when it is not. A go.mod that is not stored is absent, not
+// broken: nothing reads through a version nothing keeps.
+func Probe(documents Documents, identity string) string {
+	if _, reason := read(documents, identity); reason != reasonNoGoMod {
+		return reason
+	}
+	return ""
 }
 
 // Requires returns every requirement of a go.mod, direct and indirect.

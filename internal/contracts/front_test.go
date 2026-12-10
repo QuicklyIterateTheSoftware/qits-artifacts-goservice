@@ -171,6 +171,14 @@ func (j *javaStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the old store refuses this path", http.StatusInternalServerError)
 		return
 	}
+	// The census is the Java service's own migration API, which this code
+	// does not serve. The stand-in lists nothing, so a release finds
+	// nothing to verify or forget.
+	if r.URL.Path == "/artifacts/api/migration/census" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[],"nextCursor":null}`))
+		return
+	}
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+j.system)
 	j.env.Handler.ServeHTTP(w, r)

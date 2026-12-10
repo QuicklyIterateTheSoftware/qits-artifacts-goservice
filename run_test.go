@@ -77,6 +77,9 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 		"QITS_TLS_CERT_FILE":              "",
 		"QITS_TLS_KEY_FILE":               "",
 		"QITS_EVENTSTREAM_ENABLED":        "false",
+		// qits-certificates: nothing listens here, and it is no platform
+		// host, so the holder sends nothing. A test that wants it sets a fake.
+		"QITS_CERTIFICATES_CLIENT_URL": "https://127.0.0.1:1/certificates/api/public-certificate",
 	} {
 		t.Setenv(k, v)
 	}
@@ -271,6 +274,9 @@ func TestRunRefusesToStart(t *testing.T) {
 			return map[string]string{"QITS_ARTIFACTS_JAVA_ORIGIN": "https://qits." + testkit.Domain + ".evil.com", "QITS_ENVIRONMENT": "dev"}
 		}, "this service's bearer goes only to"},
 		{"half a certificate", func(*testing.T) map[string]string { return map[string]string{"QITS_TLS_CERT_FILE": file} }, "QITS_TLS"},
+		{"a certificate that does not load", func(*testing.T) map[string]string {
+			return map[string]string{"QITS_TLS_CERT_FILE": file, "QITS_TLS_KEY_FILE": file}
+		}, "refusing to start"},
 		{"an address that cannot be listened on", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_HTTP_ADDR": "127.0.0.1:not-a-port"}
 		}, "not-a-port"},

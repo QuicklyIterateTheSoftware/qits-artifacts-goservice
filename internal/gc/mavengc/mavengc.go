@@ -20,8 +20,11 @@
 //
 // and then, by the engine, the newest two releases of every artifact.
 //
-// When the closure cannot be completed, every Maven identity is kept that
-// run and every line says why. A partial closure is never a deletion.
+// A coordinate whose pom, SBOM or jar cannot be read is broken. When the
+// closure reaches it, its own closure is unknown: every Maven identity is
+// kept that run, the walk still names every broken coordinate, and each is
+// a warning. A broken coordinate that nothing keeps is collected as dead,
+// and is a warning too. A partial closure is never a deletion.
 package mavengc
 
 import (
@@ -60,7 +63,8 @@ const Note = "maven-packages keeps a release while something kept still needs it
 	" Everything else, releases included, goes at the window; the newest deployable set of" +
 	" every snapshot line is kept structurally. If the closure cannot be completed — a pom," +
 	" SBOM or jar unreadable, a version unresolvable — nothing maven is collected that run," +
-	" and every line says why. See MavenPackagesGcAdapter."
+	" and every line says why; each broken coordinate is listed under warnings, also one" +
+	" that nothing keeps and that is collected. See MavenPackagesGcAdapter."
 
 // The type's own rule sentences. They are on the wire.
 const (
@@ -99,6 +103,34 @@ type Adapter struct {
 	beforeDelete func(repository string, paths []string)
 	// foreign is set only in a run of the migration (migrating.go).
 	foreign *engine.Foreign
+	// warnings are the broken coordinates of the last PinnedBy, and
+	// read what it read.
+	warnings []engine.Warning
+	read     *storeDocuments
+}
+
+// Warnings are the broken coordinates the last PinnedBy found (engine.Warner).
+func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
+
+// Probe names the dead coordinates whose documents are broken
+// (engine.Prober). They go all the same.
+func (a *Adapter) Probe(_ context.Context, dead []engine.Dead) []engine.Warning {
+	out := []engine.Warning{}
+	if a.read == nil || a.foreign != nil {
+		return out
+	}
+	for _, d := range dead {
+		if u := a.units[engine.Key{Repository: d.Repository, Identity: d.Identity.Identity}]; u == nil || !u.parsed {
+			continue
+		}
+		if reason := Probe(a.read, d.Identity.Identity); reason != "" {
+			out = append(out, engine.Warning{
+				Type: repositories.MavenPackages.Wire(), Repository: d.Repository, Identity: d.Identity.Identity,
+				Problem: reason, Action: engine.CollectedBroken,
+			})
+		}
+	}
+	return out
 }
 
 // New returns the adapter of one run.
@@ -374,16 +406,26 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 	closed, incomplete := From(seeds, hosted, documents)
+	a.read, a.warnings = documents, nil
+	if err := ctx.Err(); err != nil {
+		return nil, err // a cancelled read is no finding about the store
+	}
 	if err := documents.migration.failed(); err != nil {
 		// The old store could not be read: nothing is known about the type.
 		return nil, err
 	}
 
+	if incomplete == nil && len(closed.Broken) > 0 {
+		incomplete = &closed.Broken[0].Incomplete
+		a.warnings = warningsOf(candidates, closed.Broken)
+	} else if incomplete != nil {
+		a.warnings = []engine.Warning{{
+			Type: repositories.MavenPackages.Wire(), Identity: incomplete.Coordinate,
+			Problem: incomplete.Reason, Action: engine.KeptWholeType(repositories.MavenPackages.Wire()),
+		}}
+	}
 	if incomplete != nil {
 		everything := FailClosed(incomplete.Coordinate, incomplete.Reason)
-		if a.d.Log != nil {
-			a.d.Log.Warn("gc: " + everything)
-		}
 		return func(c engine.Candidate) string {
 			if byManifest := p.PinsMavenCoordinate(c.Identity); byManifest != "" {
 				return byManifest
@@ -433,6 +475,28 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		}
 		return rule + "; " + NotXML
 	}, nil
+}
+
+// warningsOf makes one warning per broken place of the walk.
+func warningsOf(candidates []engine.Candidate, broken []Broken) []engine.Warning {
+	repositoryOf := map[string]string{}
+	for _, c := range candidates {
+		if _, has := repositoryOf[c.Identity]; !has {
+			repositoryOf[c.Identity] = c.Repository
+		}
+	}
+	out := []engine.Warning{}
+	for _, b := range broken {
+		problem := b.Reason
+		if b.Coordinate != b.Referrer {
+			problem = b.Coordinate + ", which " + b.Referrer + " builds on: " + b.Reason
+		}
+		out = append(out, engine.Warning{
+			Type: repositories.MavenPackages.Wire(), Repository: repositoryOf[b.Referrer], Identity: b.Referrer,
+			Problem: problem, Action: engine.KeptWholeType(repositories.MavenPackages.Wire()),
+		})
+	}
+	return out
 }
 
 // orderable refuses a release version the Java version order fails on,

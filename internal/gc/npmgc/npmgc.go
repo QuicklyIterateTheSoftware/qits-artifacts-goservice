@@ -11,7 +11,10 @@
 // repository's main resolves to it), an edge of the keep closure (a kept
 // version needs it to install: closure.go), a dist-tag that names it. The
 // engine adds the digest pins and the newest two releases of each package.
-// If the closure cannot be finished, every npm identity is kept that run.
+// If the closure cannot be finished — a version it reaches has a manifest
+// or SBOM that cannot be read — every npm identity is kept that run, and
+// each broken version is a warning. A broken version that nothing keeps is
+// collected as dead, and is a warning too.
 //
 // A version is deleted through npm.Delete only. That leaves the tombstone,
 // so the name can be published again only with the same bytes.
@@ -44,7 +47,9 @@ const Note = "npm-packages collects a published version only when nothing kept s
 	" through a service's frontend submodule gitlink included; anything the closure of the" +
 	" kept set reaches through dependencies, peerDependencies and optionalDependencies" +
 	" ranges or a stored SBOM; anything a dist-tag names; and the newest 2 releases per" +
-	" package. If the closure cannot be completed, nothing npm is collected that run. See" +
+	" package. If the closure cannot be completed, nothing npm is collected that run; each" +
+	" broken version is listed under warnings, also one that nothing keeps and that is" +
+	" collected. See" +
 	" NpmPackagesGcAdapter for why releases were kept forever from 2026-09-05 until then."
 
 // sbomPackageType is the SBOM store's package type of an npm package.
@@ -72,6 +77,31 @@ type Adapter struct {
 	s settings.Settings
 	// foreign is set only in a run of the migration (migrating.go).
 	foreign *engine.Foreign
+	// warnings are the broken versions of the last PinnedBy, and read the
+	// documents it read.
+	warnings []engine.Warning
+	read     *storeDocuments
+}
+
+// Warnings are the broken versions the last PinnedBy found (engine.Warner).
+func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
+
+// Probe names the dead versions whose documents are broken
+// (engine.Prober). They go all the same.
+func (a *Adapter) Probe(_ context.Context, dead []engine.Dead) []engine.Warning {
+	out := []engine.Warning{}
+	if a.read == nil || a.foreign != nil {
+		return out
+	}
+	for _, d := range dead {
+		if reason := Probe(a.read, d.Identity.Identity); reason != "" {
+			out = append(out, engine.Warning{
+				Type: repositories.NPMPackages.Wire(), Repository: d.Repository, Identity: d.Identity.Identity,
+				Problem: reason, Action: engine.CollectedBroken,
+			})
+		}
+	}
+	return out
 }
 
 // New returns the adapter of one run.
@@ -209,7 +239,8 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	if err != nil {
 		return nil, err
 	}
-	reached, gap := Closure(seeds, hosted, documents)
+	closed, gap := Closure(seeds, hosted, documents)
+	a.read = documents
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
 	}
@@ -218,11 +249,23 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		return nil, err
 	}
 
+	a.warnings = []engine.Warning{}
+	for _, b := range closed.Broken {
+		a.warnings = append(a.warnings, engine.Warning{
+			Type: repositories.NPMPackages.Wire(), Repository: repositoryOf[b.Coordinate], Identity: b.Coordinate,
+			Problem: b.Reason, Action: engine.KeptWholeType(repositories.NPMPackages.Wire()),
+		})
+	}
+	if gap != nil {
+		a.warnings = append(a.warnings, engine.Warning{
+			Type: repositories.NPMPackages.Wire(), Identity: gap.Coordinate,
+			Problem: gap.Reason, Action: engine.KeptWholeType(repositories.NPMPackages.Wire()),
+		})
+	} else if len(closed.Broken) > 0 {
+		gap = &closed.Broken[0]
+	}
 	if gap != nil {
 		everything := failClosed(gap.Coordinate, gap.Reason)
-		if a.d.Log != nil {
-			a.d.Log.Warn("gc: " + everything)
-		}
 		return func(c engine.Candidate) string {
 			if byManifest := p.PinsNpmCoordinate(c.Identity); byManifest != "" {
 				return byManifest
@@ -234,7 +277,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		if byManifest := p.PinsNpmCoordinate(c.Identity); byManifest != "" {
 			return byManifest
 		}
-		if byClosure, ok := reached[c.Identity]; ok {
+		if byClosure, ok := closed.Reached[c.Identity]; ok {
 			return byClosure
 		}
 		if tag, ok := tagOf(c); ok {

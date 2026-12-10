@@ -22,7 +22,8 @@ const Strategy = "GoModulesGcStrategy"
 const Note = "go-modules collects a published version only when nothing kept still needs it (qits-3108)." +
 	" Kept, in order: a version a go.mod on some repository's main requires; anything the" +
 	" go.mod requirements of the kept set reach; and the newest 2 releases per module. If" +
-	" the closure cannot be completed, nothing Go is collected that run."
+	" the closure cannot be completed, nothing Go is collected that run; each broken version" +
+	" is listed under warnings, also one that nothing keeps and that is collected."
 
 // at separates the module path from the version. Neither can contain it.
 const at = "@"
@@ -40,6 +41,34 @@ type Adapter struct {
 	s settings.Settings
 	// foreign is set only in a run of the migration (qits-3560).
 	foreign *engine.Foreign
+	// warnings are the broken versions of the last PinnedBy; documents
+	// reads what it read.
+	warnings  []engine.Warning
+	documents Documents
+}
+
+// Warnings are the broken versions the last PinnedBy found (engine.Warner).
+func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
+
+// Probe names the dead versions whose go.mod is broken (engine.Prober).
+// They go all the same.
+func (a *Adapter) Probe(ctx context.Context, dead []engine.Dead) []engine.Warning {
+	out := []engine.Warning{}
+	if a.documents == nil || a.foreign != nil {
+		return out
+	}
+	for _, d := range dead {
+		if ctx.Err() != nil {
+			return out
+		}
+		if reason := Probe(a.documents, d.Identity.Identity); reason != "" {
+			out = append(out, engine.Warning{
+				Type: repositories.GoModules.Wire(), Repository: d.Repository, Identity: d.Identity.Identity,
+				Problem: reason, Action: engine.CollectedBroken,
+			})
+		}
+	}
+	return out
 }
 
 // Migrate takes the old store's identities for this run (engine.Migrating).
@@ -205,7 +234,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		}
 		return fetchFailed
 	}
-	reached, gap := From(seeds, hosted, DocumentsFunc(func(identity string) ([]byte, bool, error) {
+	documents := DocumentsFunc(func(identity string) ([]byte, bool, error) {
 		if err := complete(identity); err != nil {
 			return nil, true, err
 		}
@@ -215,17 +244,26 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		}
 		mod, err := a.read(f)
 		return mod, true, err
-	}))
+	})
+	reached, broken := From(seeds, hosted, documents)
+	a.documents, a.warnings = documents, []engine.Warning{}
 	if fetchFailed != nil {
 		// The old store could not be read: nothing is known about the type.
 		return nil, fetchFailed
 	}
 
-	if gap != nil {
-		everything := FailClosed(gap.Identity, gap.Reason)
-		if a.d.Log != nil {
-			a.d.Log.WarnContext(ctx, "gc: "+everything)
+	if err := ctx.Err(); err != nil {
+		return nil, err // a cancelled read is no finding about the store
+	}
+
+	if len(broken) > 0 {
+		for _, b := range broken {
+			a.warnings = append(a.warnings, engine.Warning{
+				Type: repositories.GoModules.Wire(), Repository: repositoryOf[b.Identity], Identity: b.Identity,
+				Problem: b.Reason, Action: engine.KeptWholeType(repositories.GoModules.Wire()),
+			})
 		}
+		everything := FailClosed(broken[0].Identity, broken[0].Reason)
 		return func(c engine.Candidate) string {
 			if rule := p.PinsGoCoordinate(c.Identity); rule != "" {
 				return rule

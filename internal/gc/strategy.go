@@ -107,7 +107,15 @@ func (o own) planWith(ctx context.Context, p *pins.Pins, foreign *engine.Foreign
 			return engine.Plan{}, nil, err
 		}
 	}
-	return engine.OwnPlan(o.adapter.Less, candidates, window, now, engine.Keeps(pinned, p), held), local, nil
+	plan := engine.OwnPlan(o.adapter.Less, candidates, window, now, engine.Keeps(pinned, p), held)
+	if warner, ok := o.adapter.(engine.Warner); ok {
+		plan.Warnings = warner.Warnings()
+	}
+	if prober, ok := o.adapter.(engine.Prober); ok && foreign == nil {
+		// Not in a run of the migration: a probe would copy the dead in.
+		plan.Warnings = append(plan.Warnings, prober.Probe(ctx, plan.Dead)...)
+	}
+	return plan, local, nil
 }
 
 func (o own) apply(ctx context.Context, plan engine.Plan, grace engine.Grace) (engine.Applied, error) {

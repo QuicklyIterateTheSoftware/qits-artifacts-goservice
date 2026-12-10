@@ -40,7 +40,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/gc` | `/artifacts/api/gc/...` | built; deletes nothing while the upstream is on (`migration.go`) |
 | `internal/purge` | `POST /artifacts/api/applications/{application}/purge` | built; `503` while the upstream is on |
 | `internal/inventory` | `GET /artifacts/api/inventory/files`, `GET /artifacts/api/inventory/digests` | built; the paged lists the node mirrors read (qits-3020); `503` while the upstream is on |
-| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check` | built; the end of the migration, goes with `internal/upstream` |
+| `internal/backfill` | `/artifacts/api/migration/backfill`, `/artifacts/api/migration/check`, `/artifacts/api/migration/release` | built; the end of the migration, goes with `internal/upstream` |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
 A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below
@@ -334,6 +334,10 @@ history table, so the order in which families add files does not matter.
 `main` builds one event bus (qits-eventstream-golib) on the service's own eventstream database
 and runs every listener a family returns from `Family.Listeners`. `internal/releaseorigin` only
 has to return its `eventstream.Listener` (the consumer id is fixed there) and write `Handle`.
+`main` also runs one listener that is no family's: `internal/certificate`
+(`qits-artifacts-goservice.certificates`, on `CertificateIssued` and `CertificateExpiring`). It
+tells the certificate holder (qits-integrations-golib `tlscert`) to fetch, so the service serves a
+new certificate with no restart (qits-3258).
 Delivery is at least once: make `Handle` idempotent. The service publishes no event today.
 
 ## Tests

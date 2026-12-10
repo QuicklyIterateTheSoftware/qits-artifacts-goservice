@@ -7,6 +7,7 @@
 //	GET  /artifacts/api/migration/backfill   the progress of the last run, by data
 //	GET  /artifacts/api/migration/check      the pin check
 //	POST /artifacts/api/migration/check      the same, with the pins in the body
+//	POST /artifacts/api/migration/release    the Java service forgets what is whole here (release.go)
 //
 // Only qits:admin and qits:system may call them. A POST may carry the pins
 // as the GC takes them ({"pins":{...}}); without them the run reads the five
@@ -85,7 +86,7 @@ func Family() app.Family {
 	}
 }
 
-// Register registers the four routes.
+// Register registers the five routes.
 func Register(mux app.Mux, d *app.Deps) {
 	w := workerOf(d)
 	guard := d.Roles(app.RoleAdmin, app.RoleSystem)
@@ -93,6 +94,7 @@ func Register(mux app.Mux, d *app.Deps) {
 	mux.Handle("POST "+backfillPath, guard(http.HandlerFunc(w.serveStart)))
 	mux.Handle("GET "+checkPath, guard(http.HandlerFunc(w.serveCheck)))
 	mux.Handle("POST "+checkPath, guard(http.HandlerFunc(w.serveCheck)))
+	mux.Handle("POST "+releasePath, guard(http.HandlerFunc(w.serveRelease)))
 }
 
 // suppliedPins reads the optional pins of a POST. ok is false when it

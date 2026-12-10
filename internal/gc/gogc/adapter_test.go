@@ -239,6 +239,8 @@ func TestNames(t *testing.T) {
 	if got := FailClosed("m@v1.0.0", "it has no stored go.mod"); got != want {
 		t.Errorf("FailClosed = %q", got)
 	}
+	var _ engine.Warner = a
+	var _ engine.Prober = a
 }
 
 // GoModulesGcAdapterTest.theNewestTwoReleasesStayAndTheOlderOneGoesWithItsContentHash,
@@ -385,7 +387,8 @@ func TestClosureFromAPinnedVersionAndOverTwoSteps(t *testing.T) {
 }
 
 // GoModulesGcAdapterTest.aKeptVersionWithNoGoModKeepsEveryGoIdentity, and
-// the other ways a closure cannot be completed.
+// the other ways a closure cannot be completed. The broken go.mod may
+// require an old version of another module, so nothing Go dies (qits-3560).
 func TestIncompleteClosureKeepsEveryGoIdentity(t *testing.T) {
 	newest := lib + "@v0.20260301.1"
 	for name, c := range map[string]struct {
@@ -428,6 +431,9 @@ func TestIncompleteClosureKeepsEveryGoIdentity(t *testing.T) {
 			f.publish(lib, "v0.20260201.1", goMod(lib), 300)
 			f.publish(lib, "v0.20260301.1", c.newestMod, 200)
 			f.publish(lib, "v0.20260301.1-rc.1", goMod(lib), 250)
+			for i, version := range []string{"v0.20260101.1", "v0.20260201.1", "v0.20260301.1"} {
+				f.publish(consumer, version, goMod(consumer), 400-i)
+			}
 			if c.spoil != nil {
 				for _, path := range f.stored(lib, "v0.20260301.1") {
 					if strings.HasSuffix(path, ".mod") {
@@ -458,7 +464,45 @@ func TestIncompleteClosureKeepsEveryGoIdentity(t *testing.T) {
 			if got := ruleFor(t, plan, lib+"@v0.20260301.1-rc.1"); got != pins.ByManifest {
 				t.Errorf("the pinned version: %q", got)
 			}
+			if got := ruleFor(t, plan, consumer+"@v0.20260101.1"); got != rule {
+				t.Errorf("an old release of another module: %q", got)
+			}
+			warnings := f.a.Warnings()
+			if len(warnings) != 1 {
+				t.Fatalf("warnings %+v", warnings)
+			}
+			w := warnings[0]
+			if w.Type != "go-modules" || w.Repository != repo || w.Identity != newest ||
+				!strings.HasPrefix(w.Problem, c.reason) || w.Action != engine.KeptWholeType("go-modules") {
+				t.Errorf("warning %+v", w)
+			}
 		})
+	}
+}
+
+// qits-3560: a version no rule keeps is never walked. A broken go.mod there
+// is collected as dead, and the probe names it.
+func TestAnUnkeptBrokenVersionIsCollectedWithAWarning(t *testing.T) {
+	f := start(t)
+	f.publish(lib, "v0.20260101.1", goMod(lib), 400)
+	f.publish(lib, "v0.20260201.1", goMod(lib), 300)
+	f.publish(lib, "v0.20260301.1", goMod(lib), 200)
+	for _, path := range f.stored(lib, "v0.20260101.1") {
+		if strings.HasSuffix(path, ".mod") {
+			if err := os.Remove(filepath.Join(f.env.Data, path)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	plan := f.plan(pins.None())
+	wantDead(t, plan, lib+"@v0.20260101.1")
+	if w := f.a.Warnings(); len(w) != 0 {
+		t.Errorf("warnings %+v", w)
+	}
+	probed := f.a.Probe(context.Background(), plan.Dead)
+	if len(probed) != 1 || probed[0].Identity != lib+"@v0.20260101.1" || probed[0].Repository != repo ||
+		!strings.HasPrefix(probed[0].Problem, "its go.mod could not be read: ") || probed[0].Action != engine.CollectedBroken {
+		t.Errorf("probed %+v", probed)
 	}
 }
 

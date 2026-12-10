@@ -240,21 +240,105 @@ func TestAPushersHEADKeepsABlob(t *testing.T) {
 	}
 }
 
-// A manifest that cannot be read ends the sweep before anything is
-// removed: its layers could not be marked.
-func TestSweepFailsClosed(t *testing.T) {
+// A tagged manifest that cannot be read no longer ends the sweep (qits-3560).
+// The tag keeps it, every blob of its image stays that run, because any of
+// them may be its, and another image is swept as usual. The receipt says so.
+func TestSweepWorksAroundAnUnreadableTaggedManifest(t *testing.T) {
 	env, g := start(t, nil, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	img := image(t, layer(t, 1024))
 	mustPush(t, img, host+"/qits/app:1", as(ci))
-	stray := randomBlob(t, 512)
+	stray, elsewhere := randomBlob(t, 512), randomBlob(t, 256)
 	uploadBlob(t, env.URL, "qits/app", ci, stray)
+	uploadBlob(t, env.URL, "qits/other", ci, elsewhere)
 	if err := os.WriteFile(blobPath(env.Data, digestOf(t, img)), []byte("not a manifest"), 0o640); err != nil {
 		t.Fatal(err)
 	}
 	got, err := g.Collect(t.Context(), Collection{})
-	if err == nil || len(got.Blobs) != 0 || !exists(blobFileOf(env, stray.digest)) {
+	if err != nil {
 		t.Fatalf("a sweep over an unreadable manifest: %s %v", dump(got), err)
+	}
+	if !exists(blobFileOf(env, stray.digest)) || exists(blobFileOf(env, elsewhere.digest)) {
+		t.Fatalf("the wrong blobs went: %s", dump(got))
+	}
+	if len(got.Broken) != 1 {
+		t.Fatalf("broken: %s", dump(got.Broken))
+	}
+	b := got.Broken[0]
+	if b.Name != "qits/app" || b.Digest != digestOf(t, img).String() || b.Removed || b.KeptBecause != "the tag 1 names it" || b.Problem == "" {
+		t.Errorf("broken: %s", dump(b))
+	}
+}
+
+// An untagged manifest whose bytes are gone cannot be served and nothing
+// keeps it: the sweep removes its revision link and its row. Its image's
+// blobs stay that run; the next run sweeps the ones nothing names.
+func TestSweepRemovesAnUnreadableManifestNothingKeeps(t *testing.T) {
+	env, g := start(t, nil, nil)
+	ci := env.Idp.CIRun(t)
+	config, layer := randomBlob(t, 64), randomBlob(t, 2048)
+	uploadBlob(t, env.URL, "qits/app", ci, config)
+	uploadBlob(t, env.URL, "qits/app", ci, layer)
+	m := manifestOf(config, layer)
+	if s, body := putManifest(t, env.URL, "qits/app", m.digest, ci, m); s != 201 {
+		t.Fatalf("PUT manifest: %d %s", s, body)
+	}
+	if _, ok := manifestRow(t, env, "app", m.digest); !ok {
+		t.Fatal("no row for the pushed manifest")
+	}
+	if err := os.Remove(blobFileOf(env, m.digest)); err != nil {
+		t.Fatal(err)
+	}
+	revision := env.Data + "/oci/docker/registry/v2/repositories/qits/app/_manifests/revisions/sha256/" + strings.TrimPrefix(m.digest, "sha256:")
+
+	got, err := g.Collect(t.Context(), Collection{})
+	if err != nil {
+		t.Fatalf("sweep: %s %v", dump(got), err)
+	}
+	if len(got.Broken) != 1 || !got.Broken[0].Removed || got.Broken[0].Digest != m.digest {
+		t.Fatalf("broken: %s", dump(got.Broken))
+	}
+	if exists(revision) {
+		t.Error("the revision link stayed")
+	}
+	if _, ok := manifestRow(t, env, "app", m.digest); ok {
+		t.Error("the manifest row stayed")
+	}
+	if !exists(blobFileOf(env, layer.digest)) || !exists(blobFileOf(env, config.digest)) {
+		t.Fatal("the first run took a blob of the image with the broken manifest")
+	}
+
+	again, err := g.Collect(t.Context(), Collection{})
+	if err != nil || len(again.Broken) != 0 {
+		t.Fatalf("second sweep: %s %v", dump(again), err)
+	}
+	if exists(blobFileOf(env, layer.digest)) || exists(blobFileOf(env, config.digest)) {
+		t.Errorf("the second run kept blobs nothing names: %s", dump(again))
+	}
+	if r, err := g.Repair(t.Context()); err != nil || r.Changed() {
+		t.Errorf("repair after the sweep: %+v %v", r, err)
+	}
+}
+
+// A pin of its digest keeps an unreadable manifest that nothing else keeps.
+func TestSweepKeepsAPinnedUnreadableManifest(t *testing.T) {
+	env, g := start(t, nil, nil)
+	ci := env.Idp.CIRun(t)
+	config := randomBlob(t, 64)
+	uploadBlob(t, env.URL, "qits/app", ci, config)
+	m := manifestOf(config)
+	if s, body := putManifest(t, env.URL, "qits/app", m.digest, ci, m); s != 201 {
+		t.Fatalf("PUT manifest: %d %s", s, body)
+	}
+	if err := os.WriteFile(blobFileOf(env, m.digest), []byte("{"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Collect(t.Context(), Collection{KeepBlobs: []string{m.digest}})
+	if err != nil || len(got.Broken) != 1 || got.Broken[0].Removed || got.Broken[0].KeptBecause != "a pin names its digest" {
+		t.Fatalf("sweep: %s %v", dump(got), err)
+	}
+	if !exists(blobFileOf(env, config.digest)) {
+		t.Error("a blob of the image went")
 	}
 }
 

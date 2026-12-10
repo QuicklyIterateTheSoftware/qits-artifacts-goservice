@@ -18,11 +18,14 @@ import (
 //   - its parent pom and the BOMs its own pom imports;
 //   - its non-test pom dependencies, only when it has no SBOM.
 //
-// A reference to something this store does not hold is ignored. A reference
-// the walk cannot read or cannot resolve stops the walk: the answer is then
-// Incomplete, and the caller keeps every Maven identity. One exception: a
-// pom whose bytes are not XML is a dead end. Maven cannot resolve through
-// it, so the walk follows nothing from it and goes on.
+// A reference to something this store does not hold is ignored. A
+// coordinate whose documents the walk cannot read, or whose references it
+// cannot resolve, is broken: its closure is unknown, and it may name
+// anything. The walk notes it (Closed.Broken), follows the edges it did
+// find and goes on, so every broken place is named; the caller then keeps
+// every Maven identity. A pom whose bytes are not XML is a dead end, not
+// broken: Maven cannot resolve through it, so the walk follows nothing
+// from it.
 //
 // This file has no database in it. It reads documents through Documents.
 
@@ -76,17 +79,28 @@ type Closed struct {
 	Reached map[string]string
 	// DeadEnds are the walked coordinates whose pom is not XML.
 	DeadEnds map[string]struct{}
+	// Broken are the places the walk could not read, in the order found.
+	// Referrer is the walked coordinate whose edges are unknown because of
+	// it; it is Coordinate itself, or the coordinate whose parent or BOM
+	// Coordinate is.
+	Broken []Broken
 }
 
-// Incomplete is the answer of a walk that stopped: nothing it found may be
-// used.
+// Broken is one coordinate whose closure is unknown.
+type Broken struct {
+	Incomplete
+	Referrer string
+}
+
+// Incomplete is where the walk could not read, and why. As the answer of
+// From it is a walk that stopped: nothing it found may be used.
 type Incomplete struct {
 	Coordinate, Reason string
 }
 
 // From walks the closure over the seeds. hosted is every
 // groupId:artifactId:version this store holds. Exactly one of the two
-// results is set.
+// results is set; Incomplete only when the walk passed its limit.
 func From(seeds, hosted map[string]struct{}, documents Documents) (*Closed, *Incomplete) {
 	w := &walk{
 		hosted: hosted, hostedArtifacts: map[string]struct{}{}, documents: documents,
@@ -145,6 +159,8 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 			pending = append(pending, seed)
 		}
 	}
+	var broken []Broken
+	brokenAt := map[string]struct{}{}
 	read := 0
 	for len(pending) > 0 {
 		read++
@@ -153,9 +169,15 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 		}
 		referrer := pending[0]
 		pending = pending[1:]
+		// On a stop, the edges found before it still count.
 		edges, stop := w.edgesOf(referrer)
 		if stop != nil {
-			return nil, &Incomplete{stop.coordinate, stop.reason}
+			// One entry per place: a broken parent is read again when it is
+			// walked itself, and fails the same way.
+			if _, known := brokenAt[stop.coordinate]; !known {
+				brokenAt[stop.coordinate] = struct{}{}
+				broken = append(broken, Broken{Incomplete{stop.coordinate, stop.reason}, referrer})
+			}
 		}
 		for _, e := range edges {
 			if !w.isHosted(e.target) || e.target == referrer {
@@ -170,7 +192,7 @@ func (w *walk) run(seeds map[string]struct{}) (*Closed, *Incomplete) {
 			}
 		}
 	}
-	return &Closed{Reached: reached, DeadEnds: w.deadEnds}, nil
+	return &Closed{Reached: reached, DeadEnds: w.deadEnds, Broken: broken}, nil
 }
 
 // edgesOf returns the edges that leave one coordinate.
@@ -178,7 +200,7 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 	var edges []edge
 	m, stop := w.model(coordinate, 0)
 	if stop != nil {
-		return nil, stop
+		return edges, stop
 	}
 	if m == nil {
 		// The pom was read and is not XML: Maven cannot resolve this
@@ -188,12 +210,12 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 	}
 	sbomBytes, hasSBOM, err := w.documents.SBOM(coordinate)
 	if err != nil {
-		return nil, &gap{coordinate, "its SBOM could not be read (" + bounded(err.Error()) + ")"}
+		return edges, &gap{coordinate, "its SBOM could not be read (" + bounded(err.Error()) + ")"}
 	}
 	if hasSBOM {
 		components, err := sbomComponents(sbomBytes)
 		if err != nil {
-			return nil, &gap{coordinate, "its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")"}
+			return edges, &gap{coordinate, "its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")"}
 		}
 		for _, component := range components {
 			edges = append(edges, edge{component, NamedBySBOM + coordinate})
@@ -202,12 +224,12 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 
 	descriptor, hasDescriptor, err := w.documents.Descriptor(coordinate)
 	if err != nil {
-		return nil, &gap{coordinate, "its jar could not be read for " + ExtensionDescriptor + " (" + bounded(err.Error()) + ")"}
+		return edges, &gap{coordinate, "its jar could not be read for " + ExtensionDescriptor + " (" + bounded(err.Error()) + ")"}
 	}
 	if hasDescriptor {
 		deployment, stop := deploymentArtifact(coordinate, descriptor)
 		if stop != nil {
-			return nil, stop
+			return edges, stop
 		}
 		if deployment != "" {
 			edges = append(edges, edge{deployment, DeploymentOf + coordinate})
@@ -220,7 +242,7 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 	for _, imported := range m.pom.imports() {
 		target, stop := w.coordinateOf(m, imported, "imported BOM", 0)
 		if stop != nil {
-			return nil, stop
+			return edges, stop
 		}
 		if target != "" {
 			edges = append(edges, edge{target, ImportedBy + coordinate})
@@ -230,7 +252,7 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *gap) {
 		for _, dependency := range m.pom.dependencies {
 			target, stop := w.coordinateOf(m, dependency, "dependency", 0)
 			if stop != nil {
-				return nil, stop
+				return edges, stop
 			}
 			if target != "" {
 				edges = append(edges, edge{target, DependencyOf + coordinate + WhichHasNoSBOM})
@@ -527,4 +549,34 @@ func join(groupID, artifactID, version string) string {
 		return ""
 	}
 	return groupID + ":" + artifactID + ":" + version
+}
+
+// Probe reads the documents of one stored coordinate that the walk did not
+// reach, and answers why it is broken, or "" when it is not. A missing
+// document is absent, not broken; a pom that is not XML is a dead end. A
+// reference it cannot resolve is no finding here: nothing reads through a
+// coordinate nothing keeps.
+func Probe(documents Documents, coordinate string) string {
+	data, found, err := documents.Pom(coordinate)
+	if err != nil {
+		return "its pom could not be read (" + bounded(err.Error()) + ")"
+	}
+	if found {
+		if _, unsure := parsePom(data); unsure != "" {
+			return "its pom could not be read (" + bounded(unsure) + ")"
+		}
+	}
+	sbomBytes, hasSBOM, err := documents.SBOM(coordinate)
+	if err != nil {
+		return "its SBOM could not be read (" + bounded(err.Error()) + ")"
+	}
+	if hasSBOM {
+		if _, err := sbomComponents(sbomBytes); err != nil {
+			return "its SBOM does not parse as CycloneDX JSON (" + bounded(err.Error()) + ")"
+		}
+	}
+	if _, _, err := documents.Descriptor(coordinate); err != nil {
+		return "its jar could not be read for " + ExtensionDescriptor + " (" + bounded(err.Error()) + ")"
+	}
+	return ""
 }

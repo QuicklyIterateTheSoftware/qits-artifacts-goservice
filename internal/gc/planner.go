@@ -71,6 +71,7 @@ func (r *run) plan(ctx context.Context, supplied *pins.Supplied) (planReport, er
 	outcomes := map[string]typeOutcome{}
 	typePlans := make([]typePlan, 0, len(types))
 	sweep := sweepPlan{BlobIDs: []string{}}
+	var warnings []engine.Warning
 	for _, t := range types {
 		out := r.outcomeOf(ctx, t, claiming[t.Key], p)
 		outcomes[t.Key] = out
@@ -80,6 +81,7 @@ func (r *run) plan(ctx context.Context, supplied *pins.Supplied) (planReport, er
 				line.Dead = append(line.Dead, dead.Identity)
 			}
 			line.Kept = out.plan.Kept
+			warnings = append(warnings, out.plan.Warnings...)
 			// The type's own figure: the grace window not applied.
 			structural := out.plan.Figures("", nil)
 			line.BlobsReleased = structural.Released
@@ -125,6 +127,7 @@ func (r *run) plan(ctx context.Context, supplied *pins.Supplied) (planReport, er
 		Repositories:  perRepository,
 		Sweep:         sweep,
 		Untouchable:   found.pool(),
+		Warnings:      warnings,
 	}, nil
 }
 

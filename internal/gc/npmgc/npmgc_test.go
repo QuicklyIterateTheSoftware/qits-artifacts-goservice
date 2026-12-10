@@ -322,9 +322,10 @@ func TestStrategyAndNote(t *testing.T) {
 		t.Error(Strategy)
 	}
 	if !strings.HasPrefix(Note, "npm-packages collects a published version only when nothing kept still needs it (qits-740). Kept, in order: a version a manifest on some repository's main pins — lockfiles reached through") ||
-		!strings.HasSuffix(Note, "If the closure cannot be completed, nothing npm is collected that run. See NpmPackagesGcAdapter for why releases were kept forever from 2026-09-05 until then.") {
+		!strings.HasSuffix(Note, "also one that nothing keeps and that is collected. See NpmPackagesGcAdapter for why releases were kept forever from 2026-09-05 until then.") {
 		t.Error(Note)
 	}
+	var _ engine.Prober = New(nil, settings.Settings{})
 	same(t, "fail closed", failClosed("a@1", "why"), "npm collects nothing this run: a@1: why. A partial closure is never a deletion, so every npm identity is kept")
 	same(t, "dist-tag", keptByDistTag("main"), "the main dist-tag names this version")
 }
@@ -424,15 +425,20 @@ func reflectEqualTimes(a, b *time.Time) bool {
 func TestAClosureThatCannotBeFinishedDeletesNothing(t *testing.T) {
 	// A kept version depends on a stored package through a spec the rule
 	// cannot read. So nothing says which version it installs, and nothing
-	// says what is safe to delete. Every identity stays, a prerelease too,
-	// and every line names the version and the reason. A manifest pin still
-	// reports itself first.
+	// says what is safe to delete. Every identity stays, a prerelease and
+	// another package too, and every line names the version and the
+	// reason. A manifest pin still reports itself first, and the adapter
+	// warns (qits-3560).
+	const other = "@qits/other"
 	f := start(t)
 	f.version(appName, "1.0.0", daysAgo(400), dependencies(ui, "file:../ui"))
 	f.version(ui, "1.0.0", daysAgo(400))
 	f.version(ui, "2.0.0", daysAgo(400))
 	f.version(ui, "3.0.0", daysAgo(400))
 	f.version(ui, "4.0.0-main.gab854a1", daysAgo(400))
+	f.version(other, "1.0.0", daysAgo(400))
+	f.version(other, "2.0.0", daysAgo(400))
+	f.version(other, "3.0.0", daysAgo(400))
 
 	plan := f.plan(referencing(ui + "@2.0.0"))
 
@@ -442,7 +448,58 @@ func TestAClosureThatCannotBeFinishedDeletesNothing(t *testing.T) {
 	same(t, "rule", ruleFor(t, plan, ui+"@1.0.0"), want)
 	same(t, "rule", ruleFor(t, plan, ui+"@4.0.0-main.gab854a1"), want)
 	same(t, "rule", ruleFor(t, plan, ui+"@3.0.0"), want) // also what the newest-2 rule would have kept
+	same(t, "rule", ruleFor(t, plan, other+"@1.0.0"), want)
 	same(t, "rule", ruleFor(t, plan, ui+"@2.0.0"), pins.ByManifest)
+	warnings := f.a.Warnings()
+	if len(warnings) != 1 {
+		t.Fatalf("warnings %+v", warnings)
+	}
+	same(t, "warning", warnings[0].Identity, appName+"@1.0.0")
+	same(t, "type", warnings[0].Type, "npm-packages")
+	same(t, "repository", warnings[0].Repository, "npm")
+	same(t, "problem", warnings[0].Problem, "its dependencies entry "+ui+"@file:../ui is not a range or dist-tag this rule can resolve")
+	same(t, "action", warnings[0].Action, engine.KeptWholeType("npm-packages"))
+}
+
+// qits-3560: a kept version whose manifest is damaged may need an old
+// version of another package, so nothing npm dies.
+func TestADamagedKeptManifestDeletesNothing(t *testing.T) {
+	const other = "@qits/other"
+	f := start(t)
+	f.version(ui, "1.0.0", daysAgo(400))
+	f.version(ui, "2.0.0", daysAgo(400))
+	f.version(ui, "3.0.0", daysAgo(400))
+	f.version(other, "1.0.0", daysAgo(400))
+	f.version(other, "2.0.0", daysAgo(400))
+	f.version(other, "3.0.0", daysAgo(400))
+	f.exec("update npm_version set manifest_json = '' where package_name = $1 and version = $2", ui, "3.0.0")
+	plan := f.plan(pins.None())
+	same(t, "dead", dead(plan), []string{})
+	if rule := ruleFor(t, plan, other+"@1.0.0"); !strings.HasPrefix(rule, "npm collects nothing this run: "+ui+"@3.0.0: ") {
+		t.Errorf("rule %q", rule)
+	}
+	if w := f.a.Warnings(); len(w) != 1 || w[0].Identity != ui+"@3.0.0" {
+		t.Errorf("warnings %+v", w)
+	}
+}
+
+// qits-3560: a version no rule keeps is never walked. A damaged manifest
+// there is collected as dead, and the probe names it.
+func TestAnUnkeptDamagedManifestIsCollectedWithAWarning(t *testing.T) {
+	f := start(t)
+	f.version(ui, "1.0.0", daysAgo(400))
+	f.version(ui, "2.0.0", daysAgo(400))
+	f.version(ui, "3.0.0", daysAgo(400))
+	f.exec("update npm_version set manifest_json = '' where package_name = $1 and version = $2", ui, "1.0.0")
+	plan := f.plan(pins.None())
+	same(t, "dead", dead(plan), []string{ui + "@1.0.0"})
+	if w := f.a.Warnings(); len(w) != 0 {
+		t.Errorf("warnings %+v", w)
+	}
+	probed := f.a.Probe(context.Background(), plan.Dead)
+	if len(probed) != 1 || probed[0].Identity != ui+"@1.0.0" || probed[0].Action != engine.CollectedBroken {
+		t.Errorf("probed %+v", probed)
+	}
 }
 
 // noPrereleaseSurvivesAZeroWindowNotEvenTheOnePublishedAMomentAgo

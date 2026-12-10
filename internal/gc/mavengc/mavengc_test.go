@@ -411,25 +411,63 @@ func TestAdapter(t *testing.T) {
 			is(t, "the probe", ruleFor(t, plan, g+":qits-probe:1"), engine.KeptRelease+"; "+NotXML)
 			is(t, "3.0.0", ruleFor(t, plan, coordinate+"3.0.0"), engine.KeptRelease)
 		}},
-		{"aPomWhoseBytesCannotBeReadCondemnsNothingMavenThatRun", func(t *testing.T, f *fixture) {
-			// Fail closed: the newest release's pom has a row and no
-			// bytes. Nothing says what it names, so nothing dies, and every
-			// line names the coordinate and why.
+		{"aKeptPomWhoseBytesCannotBeReadCondemnsNothingMavenThatRun", func(t *testing.T, f *fixture) {
+			// Fail closed: the newest release's pom has a row and no bytes.
+			// It may name an old qits-lib that nothing else keeps, so
+			// nothing maven dies, every line names the coordinate and why,
+			// and the adapter warns.
 			for _, version := range []string{"1.0.0", "2.0.0", "3.0.0", "3.1.0"} {
 				f.release(version, "pom")
 			}
 			f.loseFile(releasePath("3.1.0", "pom"))
 			f.snapshot("4.0.0", "20260601.101010", "1", "pom")
 			f.snapshot("4.0.0", "20260802.123456", "2", "pom")
-			_, plan := f.plan(pins.None())
+			for _, version := range []string{"1.0.0", "2.0.0", "3.0.0"} {
+				f.deploy("qits-lib", version, "")
+			}
+			a, plan := f.plan(pins.None())
 			equal(t, "dead", dead(plan), []string{})
 			rule := ruleFor(t, plan, coordinate+"1.0.0")
 			if !strings.HasPrefix(rule, "maven collects nothing this run: the keep closure could not be completed at "+coordinate+"3.1.0 — its pom could not be read (") ||
 				!strings.HasSuffix(rule, "). A partial closure is never a deletion, so every maven identity is kept") {
 				t.Errorf("rule %q", rule)
 			}
+			is(t, "the other artifact's old release", ruleFor(t, plan, g+":qits-lib:1.0.0"), rule)
 			is(t, "a superseded snapshot set", ruleFor(t, plan, coordinate+"4.0.0-20260601.101010-1"), rule)
 			is(t, "the newest snapshot set", ruleFor(t, plan, coordinate+"4.0.0-20260802.123456-2"), KeptResolvableSnapshot)
+			warnings := a.Warnings()
+			if len(warnings) != 1 {
+				t.Fatalf("warnings %+v", warnings)
+			}
+			w := warnings[0]
+			if w.Type != "maven-packages" || w.Repository != "maven" || w.Identity != coordinate+"3.1.0" ||
+				!strings.HasPrefix(w.Problem, "its pom could not be read (") || w.Action != engine.KeptWholeType("maven-packages") {
+				t.Errorf("warning %+v", w)
+			}
+			if probed := a.Probe(context.Background(), plan.Dead); len(probed) != 0 {
+				t.Errorf("probed %+v", probed)
+			}
+		}},
+		{"anUnkeptPomWhoseBytesCannotBeReadIsCollectedAsDeadWithAWarning", func(t *testing.T, f *fixture) {
+			// No rule keeps 1.0.0, so the walk never reaches it: it dies
+			// whole, and the probe names it.
+			for _, version := range []string{"1.0.0", "2.0.0", "3.0.0"} {
+				f.release(version, "pom", "jar")
+			}
+			f.loseFile(releasePath("1.0.0", "pom"))
+			a, plan := f.plan(pins.None())
+			equal(t, "dead", dead(plan), []string{coordinate + "1.0.0"})
+			if len(a.Warnings()) != 0 {
+				t.Errorf("warnings %+v", a.Warnings())
+			}
+			probed := a.Probe(context.Background(), plan.Dead)
+			if len(probed) != 1 || probed[0].Identity != coordinate+"1.0.0" || probed[0].Repository != "maven" ||
+				!strings.HasPrefix(probed[0].Problem, "its pom could not be read (") || probed[0].Action != engine.CollectedBroken {
+				t.Errorf("probed %+v", probed)
+			}
+			applied := f.apply(a, plan, nothingYoung())
+			equal(t, "deleted", named(applied.Deleted), []string{coordinate + "1.0.0"})
+			f.expect(releasePath("1.0.0", "jar"), false)
 		}},
 		{"theDeploymentArtifactAKeptExtensionJarNamesIsKeptAndAnUnkeptOnesGoesWithIt", func(t *testing.T, f *fixture) {
 			// qits-2800, with real files and a real jar: only the runtime
@@ -445,17 +483,19 @@ func TestAdapter(t *testing.T) {
 			is(t, "of a newest", ruleFor(t, plan, deployment+"3.0.0"), DeploymentOf+coordinate+"3.0.0")
 			equal(t, "dead", dead(plan), []string{deployment + "0.9.0", coordinate + "0.9.0"})
 		}},
-		{"aJarWhoseBytesCannotBeReadCondemnsNothingMavenThatRun", func(t *testing.T, f *fixture) {
+		{"aKeptJarWhoseBytesCannotBeReadCondemnsNothingMavenThatRun", func(t *testing.T, f *fixture) {
 			for _, version := range []string{"1.0.0", "2.0.0", "3.0.0"} {
 				f.release(version, "pom")
 			}
 			f.release("3.0.0", "jar")
 			f.loseFile(releasePath("3.0.0", "jar"))
-			_, plan := f.plan(pins.None())
+			a, plan := f.plan(pins.None())
 			equal(t, "dead", dead(plan), []string{})
-			rule := ruleFor(t, plan, coordinate+"1.0.0")
-			if !strings.HasPrefix(rule, "maven collects nothing this run: the keep closure could not be completed at "+coordinate+"3.0.0 — its jar could not be read for META-INF/quarkus-extension.properties (") {
+			if rule := ruleFor(t, plan, coordinate+"1.0.0"); !strings.HasPrefix(rule, "maven collects nothing this run: the keep closure could not be completed at "+coordinate+"3.0.0 — its jar could not be read for META-INF/quarkus-extension.properties (") {
 				t.Errorf("rule %q", rule)
+			}
+			if w := a.Warnings(); len(w) != 1 || !strings.HasPrefix(w[0].Problem, "its jar could not be read for META-INF/quarkus-extension.properties (") {
+				t.Errorf("warnings %+v", w)
 			}
 		}},
 		{"aRowWhosePathThisLayoutCannotReadIsNeverCollected", func(t *testing.T, f *fixture) {
@@ -766,10 +806,10 @@ func TestAdapterBeyondJava(t *testing.T) {
 		whole := extensionJar(t, g+"\\:x\\:1")
 		f.file(directory+"cut/1/cut-1.jar", whole[:len(whole)-30])
 		f.file(directory+"cut/1/cut-1.pom", pomXML(""))
-		_, plan = f.plan(pins.None())
+		a, plan := f.plan(pins.None())
 		equal(t, "dead", dead(plan), []string{})
-		if rule := ruleFor(t, plan, coordinate+"1.0.0"); !strings.Contains(rule, "could not be completed at "+g+":cut:1 — its jar could not be read for META-INF/quarkus-extension.properties (") {
-			t.Errorf("rule %q", rule)
+		if w := a.Warnings(); len(w) != 1 || w[0].Identity != g+":cut:1" || !strings.HasPrefix(w[0].Problem, "its jar could not be read for META-INF/quarkus-extension.properties (") {
+			t.Errorf("warnings %+v", w)
 		}
 	})
 	t.Run("a version the Java order fails on refuses the type", func(t *testing.T) {
@@ -819,8 +859,10 @@ func TestSnapshotOrder(t *testing.T) {
 
 func TestStrategyAndNote(t *testing.T) {
 	if Strategy != "MavenPackagesGcStrategy" || !strings.HasPrefix(Note, "maven-packages keeps a release while something kept still needs it: ") ||
-		!strings.HasSuffix(Note, "and every line says why. See MavenPackagesGcAdapter.") {
+		!strings.HasSuffix(Note, "each broken coordinate is listed under warnings, also one that nothing keeps and that is collected. See MavenPackagesGcAdapter.") {
 		t.Error(Strategy, Note)
 	}
 	var _ engine.Adapter = New(nil, settings.Settings{})
+	var _ engine.Warner = New(nil, settings.Settings{})
+	var _ engine.Prober = New(nil, settings.Settings{})
 }

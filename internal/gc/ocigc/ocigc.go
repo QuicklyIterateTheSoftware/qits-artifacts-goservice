@@ -611,7 +611,26 @@ func (a *Adapter) Delete(ctx context.Context, plan engine.Plan, grace engine.Gra
 	for _, b := range collected.Blobs {
 		applied.Freed = append(applied.Freed, engine.OCIBlob(hexOf(b.Digest), b.SizeBytes, time.Time{}))
 	}
+	applied.Warnings = warningsOf(collected.Broken)
 	return applied, collectErr
+}
+
+// warningsOf makes one warning per manifest the store's sweep could not read.
+func warningsOf(broken []oci.BrokenManifest) []engine.Warning {
+	out := []engine.Warning{}
+	for _, b := range broken {
+		repository, image, _ := strings.Cut(b.Name, "/")
+		action := "kept, because " + b.KeptBecause
+		if b.Removed {
+			action = "its revision link was removed: no tag, index, pin or young push keeps it, and it cannot be served"
+		}
+		out = append(out, engine.Warning{
+			Type: repositories.OCIImages.Wire(), Repository: repository, Identity: image + "@" + b.Digest,
+			Problem: "the manifest cannot be read: " + b.Problem,
+			Action:  action + "; every blob of " + b.Name + " is kept this run",
+		})
+	}
+	return out
 }
 
 func findTag(im *image, tag string) (oci.Tag, bool) {

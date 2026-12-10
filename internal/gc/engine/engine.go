@@ -155,6 +155,26 @@ type Plan struct {
 	// Retained are the keys of the blobs that stay whatever dies: those of
 	// the kept identities, and those the type holds outside its candidates.
 	Retained map[string]struct{}
+	// Warnings are the broken identities the type found (Warner, Prober).
+	Warnings []Warning
+}
+
+// Warning is one broken identity the GC found: a document it could not
+// read, and what it did about it.
+type Warning struct {
+	Type       string `json:"type"`
+	Repository string `json:"repository"`
+	Identity   string `json:"identity"`
+	// Problem is what was wrong.
+	Problem string `json:"problem"`
+	// Action is what the GC did: what it kept, or what it removed.
+	Action string `json:"action"`
+}
+
+// Warner is an adapter that warns about broken identities. Its PinnedBy
+// notes each; Warnings answers them for the last PinnedBy.
+type Warner interface {
+	Warnings() []Warning
 }
 
 // Grace is the grace window of one run: nothing stamped after StartsAt is
@@ -200,6 +220,8 @@ type Applied struct {
 	// StillReferenced counts things the store kept because something still
 	// names them.
 	AlreadyGone, StillReferenced int
+	// Warnings are the broken items the delete worked around.
+	Warnings []Warning
 }
 
 // Adapter is one repository type's facts (GcTypeAdapter).
@@ -382,4 +404,21 @@ func (p Plan) Figures(repository string, grace *Grace) Figures {
 	byID(out.Sweepable)
 	byID(out.Withheld)
 	return out
+}
+
+// KeptWholeType is the action of a warning for a broken identity that the
+// keep closure reaches or keeps: its closure is unknown and may name any
+// identity of the type, so the type deletes nothing that run.
+func KeptWholeType(wire string) string {
+	return "kept every " + wire + " identity this run: the closure of a kept identity is unknown, and it may name anything"
+}
+
+// CollectedBroken is the action of a warning for a broken identity that no
+// rule keeps: it is dead, and goes like any other.
+const CollectedBroken = "no rule keeps it, so it is collected as dead"
+
+// Prober is an adapter that can tell whether a dead identity is broken. The
+// identity goes all the same; the probe only names it in a warning.
+type Prober interface {
+	Probe(ctx context.Context, dead []Dead) []Warning
 }

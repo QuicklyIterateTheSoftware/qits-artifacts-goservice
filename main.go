@@ -17,6 +17,7 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	internalcert "qits.wohlben.eu/qits-artifacts-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/families"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
@@ -31,6 +32,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
+	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
 )
 
@@ -55,11 +57,11 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	if err != nil {
 		return err
 	}
-	certificate, err := certificateFromEnv(cfg)
+	tokens, err := auth.FromEnv()
 	if err != nil {
 		return err
 	}
-	tokens, err := auth.FromEnv()
+	certificate, err := certificateFromEnv(cfg, tokens)
 	if err != nil {
 		return err
 	}
@@ -142,6 +144,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 			listeners = append(listeners, f.Listeners(d)...)
 		}
 	}
+	if certificate != nil {
+		listeners = append(listeners, internalcert.Listener(certificate))
+	}
 	bus, err := eventstream.New(eventstream.Options{
 		Tokens:        tokens,
 		Client:        httpx.NewClient(nil),
@@ -171,6 +176,14 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	probes.AddReadiness("database", pool.Ping)
 	probes.AddReadiness("eventstream database", esdb.Ping)
 	probes.AddReadiness("volume", volume.Ping)
+	if certificate != nil {
+		probes.AddReadiness("public-certificate", func(context.Context) error {
+			if !certificate.Ready() {
+				return errors.New("no public certificate yet")
+			}
+			return nil
+		})
+	}
 
 	// The gate is always on, on both ports. There is no setting that turns
 	// it off.
@@ -219,15 +232,17 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	return tlsserve.Serve(ctx, handler, opts)
 }
 
-// certificateFromEnv is the certificate the deployer hands over for
-// `tls: wildcard` (QITS_TLS_CERT_FILE, QITS_TLS_KEY_FILE), or nil: none set,
-// or TLS turned off with QITS_INGRESS_TLS_ENABLED=false. Without it the
-// service serves 8080 only; the gate stays on.
-func certificateFromEnv(cfg config.Config) (*tlsserve.Files, error) {
+// certificateFromEnv holds the certificate in memory (qits-3258): the one
+// the deployer hands over for `tls: wildcard` (QITS_TLS_CERT_FILE,
+// QITS_TLS_KEY_FILE), then each new one from qits-certificates, fetched with
+// the service's own bearer. tlsserve runs the holder's fetch loop. Nil: no
+// file named, or TLS turned off with QITS_INGRESS_TLS_ENABLED=false. Without
+// it the service serves 8080 only; the gate stays on.
+func certificateFromEnv(cfg config.Config, tokens tlscert.TokenSource) (*tlscert.Holder, error) {
 	if !cfg.Ingress.TLS {
 		return nil, nil
 	}
-	return tlsserve.FileSourceFromEnv()
+	return internalcert.FromEnv(tlscert.Options{Tokens: tokens})
 }
 
 // tempSweepInterval is how often leftover temp files are looked for again.

@@ -216,6 +216,23 @@
             "strings": [],
             "listFilteredTo": null
           }
+        },
+        {
+          "operationId": "releaseMigration",
+          "method": "POST",
+          "path": "/artifacts/api/migration/release",
+          "query": {
+            "dryRun": "true",
+            "type": "daemon-binaries"
+          },
+          "status": 200,
+          "file": "a-backfill-run-that-copied-everything-the-gc-keeps/releaseMigration.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
         }
       ]
     },

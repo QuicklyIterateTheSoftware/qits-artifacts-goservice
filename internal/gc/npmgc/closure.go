@@ -30,9 +30,11 @@ import (
 // "Internal" means "stored here": a dependency on a package this store does
 // not hold is ignored, whatever its spec.
 //
-// The closure is a keep set, so a partial one would be a deletion. Every way
-// of not knowing stops the walk with Incomplete, and the caller then keeps
-// every npm identity of the run.
+// The closure is a keep set, so a partial one would be a deletion. A version
+// whose documents cannot be read or resolved is broken: its closure is
+// unknown. The walk notes it (Result.Broken), follows the edges it did find
+// and goes on, so every broken version is named. Then, as on a walk past
+// its limit (Incomplete), the caller keeps every npm identity of the run.
 
 const (
 	// MaxCoordinatesRead bounds the walk. It guards against a bug, not the
@@ -71,19 +73,25 @@ type Documents interface {
 	DistTag(packageName, tag string) (version string, ok bool)
 }
 
-// Incomplete: the walk stopped at Coordinate for Reason. Nothing it found
-// may be trusted.
+// Incomplete: the walk could not read Coordinate, for Reason. As the answer
+// of Closure: the walk stopped, and nothing it found may be trusted.
 type Incomplete struct{ Coordinate, Reason string }
+
+// Result is what a walk that finished found.
+type Result struct {
+	// Reached maps every stored version an edge reached to the sentence of
+	// the first edge that did. A seed is in it only when another version's
+	// edge reached it too.
+	Reached map[string]string
+	// Broken are the versions the walk could not read, in the order found.
+	Broken []Incomplete
+}
 
 // Closure walks from the seeds. hosted is every "name@version" this store
 // holds, in a fixed order (when two stored versions have the same
-// precedence, the first one wins, as in Java).
-//
-// reached maps every stored version an edge reached to the sentence of the
-// first edge that did. A seed is in it only when another version's edge
-// reached it too. gap is not nil when the walk could not finish; reached is
-// nil then.
-func Closure(seeds, hosted []string, documents Documents) (reached map[string]string, gap *Incomplete) {
+// precedence, the first one wins, as in Java). gap is not nil when the walk
+// passed its limit; the Result is empty then.
+func Closure(seeds, hosted []string, documents Documents) (Result, *Incomplete) {
 	w := walk{hosted: map[string]struct{}{}, documents: documents, byPackage: map[string][]hostedVersion{}}
 	for _, coordinate := range hosted {
 		if _, seen := w.hosted[coordinate]; seen {
@@ -131,8 +139,9 @@ type walk struct {
 	byPackage map[string][]hostedVersion
 }
 
-func (w *walk) run(seeds []string) (map[string]string, *Incomplete) {
+func (w *walk) run(seeds []string) (Result, *Incomplete) {
 	reached := map[string]string{}
+	var broken []Incomplete
 	visited := map[string]struct{}{}
 	var pending []string
 	// Sorted, so two runs over one store walk in one order and name the same
@@ -150,13 +159,14 @@ func (w *walk) run(seeds []string) (map[string]string, *Incomplete) {
 	}
 	for read := 0; len(pending) > 0; {
 		if read++; read > MaxCoordinatesRead {
-			return nil, &Incomplete{pending[0], "the walk passed " + strconv.Itoa(MaxCoordinatesRead) + " versions"}
+			return Result{}, &Incomplete{pending[0], "the walk passed " + strconv.Itoa(MaxCoordinatesRead) + " versions"}
 		}
 		referrer := pending[0]
 		pending = pending[1:]
+		// On a break, the edges found before it still count.
 		edges, gap := w.edgesOf(referrer)
 		if gap != nil {
-			return nil, gap
+			broken = append(broken, *gap)
 		}
 		for _, e := range edges {
 			if _, in := w.hosted[e.target]; !in || e.target == referrer {
@@ -171,12 +181,12 @@ func (w *walk) run(seeds []string) (map[string]string, *Incomplete) {
 			}
 		}
 	}
-	return reached, nil
+	return Result{Reached: reached, Broken: broken}, nil
 }
 
 func (w *walk) edgesOf(coordinate string) ([]edge, *Incomplete) {
-	gap := func(reason string) ([]edge, *Incomplete) { return nil, &Incomplete{coordinate, reason} }
 	var edges []edge
+	gap := func(reason string) ([]edge, *Incomplete) { return edges, &Incomplete{coordinate, reason} }
 
 	manifestBytes, err := w.documents.Manifest(coordinate)
 	if err != nil {
@@ -229,8 +239,8 @@ func (w *walk) edgesOf(coordinate string) ([]edge, *Incomplete) {
 var tagName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
 
 // resolve returns the stored version one manifest entry resolves to, or ""
-// when it names nothing stored here. reason is set (the walk must stop) when
-// the entry is on a stored package and its spec cannot be read.
+// when it names nothing stored here. reason is set (the version is broken)
+// when the entry is on a stored package and its spec cannot be read.
 func (w *walk) resolve(field, name string, value *node) (target, reason string) {
 	packageName := name
 	spec, text := "", value != nil && value.kind == kindString
@@ -503,4 +513,16 @@ func readNode(dec *json.Decoder) (*node, error) {
 		}
 	}
 	return &node{kind: kindOther}, nil
+}
+
+// Probe reads the documents of one stored version that the walk did not
+// reach, and answers why it is broken, or "" when it is not. A spec it
+// cannot resolve is no finding here: nothing installs through a version
+// nothing keeps.
+func Probe(documents Documents, coordinate string) string {
+	w := walk{hosted: map[string]struct{}{}, documents: documents, byPackage: map[string][]hostedVersion{}}
+	if _, gap := w.edgesOf(coordinate); gap != nil {
+		return gap.Reason
+	}
+	return ""
 }

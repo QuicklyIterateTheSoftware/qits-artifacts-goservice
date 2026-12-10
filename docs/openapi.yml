@@ -1070,6 +1070,49 @@ paths:
       - SecurityScheme:
         - qits:admin
         - qits:system
+  /artifacts/api/migration/release:
+    post:
+      operationId: releaseMigration
+      description: "Makes the old Java service forget what this store holds whole, so its disk space comes back. For each type it pages the Java census; an item is sent to the Java forget only when this store holds the same identity and every blob the census lists, with its digest and size. Items not here or not whole are counted and listed, never forgotten. The default is a dry run, which sends nothing. One release runs at a time."
+      parameters:
+      - description: "A type to release; repeat it for more. Default: every type of the census."
+        name: type
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            enum: [oci-images, maven-packages, npm-packages, go-modules, docs, daemon-binaries, sboms, ci-baselines]
+        style: form
+        explode: true
+      - description: "true (default): check and count, send nothing to the forget."
+        name: dryRun
+        in: query
+        schema:
+          type: boolean
+          default: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseReport"
+        "400":
+          description: Bad Request
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: The upstream is off, or a release runs already
+      summary: Release the Java copies
+      tags:
+      - Migration
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:system
   /artifacts/api/release-origins:
     get:
       operationId: listReleaseOrigins
@@ -2089,6 +2132,21 @@ components:
           type: string
         rule:
           type: string
+    GcWarning:
+      type: object
+      properties:
+        type:
+          type: string
+        repository:
+          type: string
+        identity:
+          type: string
+        problem:
+          description: What was wrong.
+          type: string
+        action:
+          description: What the GC did about it.
+          type: string
     GcPinSource:
       type: object
       properties:
@@ -2149,6 +2207,11 @@ components:
           $ref: "#/components/schemas/GcSweepPlan"
         untouchable:
           $ref: "#/components/schemas/GcUntouchablePool"
+        warnings:
+          description: The broken items the plan works around instead of refusing a type. Absent when there are none.
+          type: array
+          items:
+            $ref: "#/components/schemas/GcWarning"
     GcPlanSummary:
       type: object
       properties:
@@ -2293,6 +2356,11 @@ components:
           $ref: "#/components/schemas/GcUntouchablePool"
         runId:
           type: string
+        warnings:
+          description: The broken items the run found. Each says what was wrong and what the GC did (kept the whole type, collected the dead item, or kept an image's blobs). Absent when there are none.
+          type: array
+          items:
+            $ref: "#/components/schemas/GcWarning"
     GcTypeConfiguration:
       type: object
       properties:
@@ -2574,6 +2642,104 @@ components:
         identity:
           type: string
         rule:
+          type: string
+        reason:
+          type: string
+    ReleaseReport:
+      type: object
+      properties:
+        startedAt:
+          $ref: "#/components/schemas/Instant"
+        finishedAt:
+          $ref: "#/components/schemas/Instant"
+        dryRun:
+          type: boolean
+        upstream:
+          type: string
+          enum: ["on", "off"]
+        census:
+          type: integer
+        verified:
+          type: integer
+        forgotten:
+          type: integer
+        unknown:
+          type: integer
+        failed:
+          type: integer
+        notCopied:
+          type: integer
+        incomplete:
+          type: integer
+        blobsUnlinked:
+          type: integer
+          format: int64
+        bytesUnlinked:
+          type: integer
+          format: int64
+        disk:
+          type: object
+          nullable: true
+          description: The disk figures of the last forget answer of the Java service.
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseType"
+    ReleaseType:
+      type: object
+      properties:
+        type:
+          type: string
+        error:
+          type: string
+          nullable: true
+        census:
+          type: integer
+        verified:
+          type: integer
+        forgotten:
+          type: integer
+        unknown:
+          type: integer
+        failed:
+          type: integer
+        notCopied:
+          type: integer
+        incomplete:
+          type: integer
+        blobsUnlinked:
+          type: integer
+          format: int64
+        bytesUnlinked:
+          type: integer
+          format: int64
+        disk:
+          type: object
+          nullable: true
+        failedItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseItem"
+        unknownItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseItem"
+        notCopiedItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseItem"
+        incompleteItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseItem"
+    ReleaseItem:
+      type: object
+      properties:
+        type:
+          type: string
+        repository:
+          type: string
+        identity:
           type: string
         reason:
           type: string

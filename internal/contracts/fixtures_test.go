@@ -531,8 +531,6 @@ func TestFixturesRecordedRequestBodies(t *testing.T) {
 		"a registry with unpinned identities|sweepGc":                                 []byte(fxGcPins),
 		"a repository with unpinned identities|planGcRepositoriesWithSuppliedPins":    []byte(fxGcPins),
 		"an application with published artifacts|purgeApplication":                    []byte(fxPurgeBody),
-		stBackfillDone + "|checkMigrationWithPins":                                    []byte(fxGcPins),
-		stBackfillStopped + "|checkMigrationWithPins":                                 []byte(fxGcPins),
 	}
 	seen := 0
 	for _, state := range fxReadIndex(t).States {
@@ -988,10 +986,9 @@ func TestFixturesStatesAndParams(t *testing.T) {
 			t.Errorf("%s: the set-up returns %v, the index records %v", state.Name, got, want)
 		}
 	}
-	// The Java service's 54, the two backfill states and the three
-	// inventory states of this service.
-	if len(index.States) != 59 {
-		t.Errorf("the index has %d states, want 59", len(index.States))
+	// The Java service's 54 and the two inventory states of this service.
+	if len(index.States) != 56 {
+		t.Errorf("the index has %d states, want 56", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

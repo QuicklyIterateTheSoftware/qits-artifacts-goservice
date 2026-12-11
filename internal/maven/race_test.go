@@ -67,7 +67,7 @@ func race(t *testing.T, s *service, path string, bodies []string) []int {
 // Two processes deploy different bytes to one release path at once:
 // exactly one wins, the others are told 403, and the file is the winner's.
 func TestTwoWritersOnOneReleasePath(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	path := "eu/wohlben/qits/raced/1.0.0/raced-1.0.0.jar"
 	bodies := make([]string, 16)
 	for i := range bodies {
@@ -107,7 +107,7 @@ func TestTwoWritersOnOneReleasePath(t *testing.T) {
 
 // The same bytes from two processes at once: every deploy is a success.
 func TestTwoWritersWithTheSameBytes(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	path := "eu/wohlben/qits/raced/1.0.0/raced-1.0.0.pom"
 	bodies := make([]string, 12)
 	for i := range bodies {
@@ -127,7 +127,7 @@ func TestTwoWritersWithTheSameBytes(t *testing.T) {
 // Two processes overwrite one literal -SNAPSHOT file at once: every deploy
 // is a success, and the file on the volume is the one the row names.
 func TestTwoWritersOnOneSnapshotFile(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	path := "eu/wohlben/qits/raced/1.0-SNAPSHOT/raced-1.0-SNAPSHOT.jar"
 	for round := range 5 {
 		bodies := make([]string, 12)
@@ -154,7 +154,7 @@ func TestTwoWritersOnOneSnapshotFile(t *testing.T) {
 // A delete and a deploy of the same release at once, from two processes:
 // afterwards the file is either gone with its row, or there with its row.
 func TestADeleteRacesADeploy(t *testing.T) {
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	ctx := context.Background()
 	path := "eu/wohlben/qits/raced/2.0.0/raced-2.0.0.jar"
 	other := secondProcess(t, s)

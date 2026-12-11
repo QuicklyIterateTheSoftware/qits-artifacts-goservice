@@ -75,8 +75,6 @@ func keptByDistTag(tag string) string {
 type Adapter struct {
 	d *app.Deps
 	s settings.Settings
-	// foreign is set only in a run of the migration (migrating.go).
-	foreign *engine.Foreign
 	// warnings are the broken versions of the last PinnedBy, and read the
 	// documents it read.
 	warnings []engine.Warning
@@ -90,7 +88,7 @@ func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
 // (engine.Prober). They go all the same.
 func (a *Adapter) Probe(_ context.Context, dead []engine.Dead) []engine.Warning {
 	out := []engine.Warning{}
-	if a.read == nil || a.foreign != nil {
+	if a.read == nil {
 		return out
 	}
 	for _, d := range dead {
@@ -145,8 +143,7 @@ func candidateOf(v npm.Version) engine.Candidate {
 }
 
 // Shell is the identity of a version as Enumerate names it, with no blobs
-// and no times: also for a version the old Java store holds (the
-// migration, engine.Foreign).
+// and no times.
 func Shell(repository, packageName, version string) engine.Candidate {
 	parsed, semver := parseVersion(version)
 	return engine.Candidate{
@@ -211,9 +208,6 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 			}
 		}
 	}
-	// The migration: the dist-tags of the old store, after the local ones,
-	// so a tag that was moved here stays where it points.
-	a.foreignTags(candidates, tagged, tagsByPackage)
 	tagOf := func(c engine.Candidate) (string, bool) {
 		tag, ok := tagged[c.Group+"@"+versionPart(c.Identity)]
 		return tag, ok
@@ -243,10 +237,6 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	a.read = documents
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store
-	}
-	if err := documents.migration.failed(); err != nil {
-		// The old store could not be read: nothing is known about the type.
-		return nil, err
 	}
 
 	a.warnings = []engine.Warning{}
@@ -296,8 +286,6 @@ type storeDocuments struct {
 	repositoryOf  map[string]string
 	tagsByPackage map[string]map[string]string
 	sboms         map[string]sbom.Entry
-	// The migration (migrating.go): nil outside it.
-	migration *migration
 }
 
 // tooLarge has the text of the Java exception: the reason sentence quotes it.
@@ -309,9 +297,6 @@ func tooLarge(what string) error {
 // when the walk reaches the version.
 func (a *Adapter) documents(ctx context.Context, repositoryOf map[string]string, tagsByPackage map[string]map[string]string) (*storeDocuments, error) {
 	docs := &storeDocuments{ctx: ctx, d: a.d, repositoryOf: repositoryOf, tagsByPackage: tagsByPackage, sboms: map[string]sbom.Entry{}}
-	if a.foreign != nil && a.foreign.Fetch != nil {
-		docs.migration = &migration{foreign: a.foreign, done: map[string]bool{}}
-	}
 	if err := docs.loadSBOMs(); err != nil {
 		return nil, err
 	}
@@ -349,9 +334,6 @@ func (s *storeDocuments) Manifest(coordinate string) ([]byte, error) {
 	if !ok {
 		return nil, nil
 	}
-	if err := s.complete(coordinate); err != nil {
-		return nil, err
-	}
 	manifest, err := npm.Manifest(s.ctx, s.d.DB, repository, packagePart(coordinate), versionPart(coordinate))
 	if errors.Is(err, npm.ErrNoSuchVersion) {
 		return nil, nil
@@ -369,9 +351,6 @@ func (s *storeDocuments) Manifest(coordinate string) ([]byte, error) {
 }
 
 func (s *storeDocuments) SBOM(coordinate string) ([]byte, error) {
-	if err := s.complete(coordinate); err != nil {
-		return nil, err
-	}
 	entry, ok := s.sboms[coordinate]
 	if !ok {
 		return nil, nil

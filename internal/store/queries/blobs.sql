@@ -5,12 +5,6 @@
 INSERT INTO blobs_record (id, repository, blob_id, mediatype, size_bytes, created_at, source, meta)
 VALUES ($1, $2, $3, $4, $5, $6, 'publish', $7);
 
--- name: BlobsImportRecord :execrows
--- A record of the Java service. The same record again changes nothing.
-INSERT INTO blobs_record (id, repository, blob_id, mediatype, size_bytes, created_at, accessed_at, source, meta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'upstream', $8)
-ON CONFLICT (repository, blob_id, created_at) WHERE source = 'upstream' DO NOTHING;
-
 -- name: BlobsListRecords :many
 -- Every record of a repository, newest first, with the file's row when the
 -- bytes are here.
@@ -40,13 +34,3 @@ DELETE FROM blobs_record WHERE repository = $1 AND blob_id = $2;
 -- name: BlobsHashStored :one
 -- Whether any file with these bytes is stored, in any repository.
 SELECT EXISTS (SELECT 1 FROM stored_file WHERE sha256 = $1)::boolean AS stored;
-
--- name: BlobsFileAccess :many
--- When each blob file of a repository was last read here.
-SELECT sha256, accessed_at FROM stored_file
-WHERE repository = $1 AND accessed_at IS NOT NULL;
-
--- name: BlobsHasUpstreamRecord :one
--- Whether a record of the Java service is here for the blob (blobs.Import).
-SELECT EXISTS (SELECT 1 FROM blobs_record
-               WHERE repository = $1 AND blob_id = $2 AND source = 'upstream')::boolean AS present;

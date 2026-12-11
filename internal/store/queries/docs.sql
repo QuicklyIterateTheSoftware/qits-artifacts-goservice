@@ -30,12 +30,6 @@ SELECT sqlc.arg(repository), sqlc.arg(name), sqlc.arg(version),
        unnest(sqlc.arg(paths)::text[]), unnest(sqlc.arg(media_types)::text[]),
        unnest(sqlc.arg(sizes)::bigint[]), unnest(sqlc.arg(sha256s)::text[]);
 
--- name: DocsInsertUnstoredFiles :exec
--- The file list of a version taken from the Java service: no bytes yet.
-INSERT INTO docs_file (repository, name, version, path, media_type)
-SELECT sqlc.arg(repository), sqlc.arg(name), sqlc.arg(version),
-       unnest(sqlc.arg(paths)::text[]), unnest(sqlc.arg(media_types)::text[]);
-
 -- name: DocsInsertStoredFiles :exec
 -- The stored_file rows of all files of one published version at once.
 INSERT INTO stored_file (path, repository, size_bytes, sha256, content_type, published_by, source)
@@ -51,11 +45,6 @@ ORDER BY path COLLATE "C";
 
 -- name: DocsGetFile :one
 SELECT path, media_type, size_bytes, sha256 FROM docs_file
-WHERE repository = $1 AND name = $2 AND version = $3 AND path = $4;
-
--- name: DocsMarkFileStored :execrows
--- A file's bytes arrived from the Java service.
-UPDATE docs_file SET size_bytes = $5, sha256 = $6, media_type = $7
 WHERE repository = $1 AND name = $2 AND version = $3 AND path = $4;
 
 -- name: DocsTouchSite :exec

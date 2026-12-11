@@ -12,14 +12,9 @@
 // answers "does this version exist" and "which is the newest", and that is
 // the registry's fact, not the ledger's (a version without a hash answers
 // 200 with "contentHash": null). Without a provider for an ecosystem this
-// package cannot know which versions are stored here: it then answers from
-// the Java service while the upstream is on, and with a 500 when it is off.
+// package cannot know which versions are stored here: it then answers 500.
 // It never answers 404 in that case, because a client reads 404 as "not
 // published, publish now".
-//
-// During the migration the Java service is asked on a local miss (the hash
-// of a version copied from Java lives only in Java's ledger). A hash read
-// there is copied into this ledger. Every call to d.Upstream is in askJava.
 //
 // Nothing here is on the volume: the ledger is metadata only.
 package contenthash
@@ -28,15 +23,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
-	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Mount is the family's path prefix. Everything below it that is not the
@@ -119,30 +111,12 @@ func (e *ConflictError) Error() string {
 // nil (a retried upload stays green), another value is a *ConflictError.
 // Two processes may record the same version at once: the primary key
 // decides, and the loser compares with the winner's row.
-//
-// While the upstream is on and this ledger has no row, the Java service is
-// asked first with who's credential, and its hash, if any, is the stored
-// value. So a hash that lives only in the Java ledger still gives the
-// conflict. A Java failure other than "not found" is returned and nothing is
-// written: answer 5xx, do not treat it as "no hash".
-func Record(ctx context.Context, d *app.Deps, who upstream.Caller, e Entry) error {
+func Record(ctx context.Context, d *app.Deps, e Entry) error {
 	if !Valid(e.Value) {
 		return ErrMalformed
 	}
 	if e.Repository == "" {
 		e.Repository = RepositoryOf(e.Ecosystem)
-	}
-	if _, found, err := Lookup(ctx, d.DB, e.Repository, e.Ecosystem, e.Name, e.Version); err != nil {
-		return err
-	} else if !found && e.Repository == RepositoryOf(e.Ecosystem) {
-		// The Java route reads only the three fixed repositories.
-		got, err := askJava(upstream.Bounded(ctx), d, who, e.Ecosystem, e.Name, e.Version)
-		if err != nil {
-			return fmt.Errorf("contenthash: asking the Java service for %s@%s: %w", e.Name, e.Version, err)
-		}
-		if err := adopt(ctx, d.DB, e.Ecosystem, e.Name, got); err != nil {
-			return err
-		}
 	}
 	q := store.New(d.DB)
 	key := store.ContenthashGetParams{Repository: e.Repository, Ecosystem: e.Ecosystem, PackageName: e.Name, Version: e.Version}
@@ -172,7 +146,7 @@ func Record(ctx context.Context, d *app.Deps, who upstream.Caller, e Entry) erro
 	return fmt.Errorf("contenthash: the row of %s@%s keeps changing", e.Name, e.Version)
 }
 
-// Lookup reads this ledger only (never the Java service). found is false
+// Lookup reads the ledger. found is false
 // when no hash is recorded for the version.
 func Lookup(ctx context.Context, db store.DBTX, repository, ecosystem, name, version string) (value string, found bool, err error) {
 	value, err = store.New(db).ContenthashGet(ctx, store.ContenthashGetParams{
@@ -283,71 +257,4 @@ func registryOf(ecosystem string) Registry {
 	registriesMu.RLock()
 	defer registriesMu.RUnlock()
 	return registries[ecosystem]
-}
-
-// javaAnswer is the 200 body of the Java route.
-type javaAnswer struct {
-	Version     string  `json:"version"`
-	ContentHash *string `json:"contentHash"`
-}
-
-// askJava reads one version (or Newest) from the Java service. It returns
-// nil, nil when the upstream is off or Java does not have it. Any other
-// failure is an error: the caller must not read it as "absent".
-func askJava(ctx context.Context, d *app.Deps, who upstream.Caller, ecosystem, name, version string) (*javaAnswer, error) {
-	if !d.Upstream.Enabled() {
-		return nil, nil
-	}
-	var got javaAnswer
-	err := d.Upstream.GetJSON(ctx, who, Mount+"/"+ecosystem+"/"+escapeName(name)+"/-/"+url.PathEscape(version), 0, &got)
-	switch {
-	case errors.Is(err, upstream.ErrNotFound), errors.Is(err, upstream.ErrOff):
-		return nil, nil
-	case err != nil:
-		return nil, err
-	case got.Version == "":
-		return nil, fmt.Errorf("%w: the content-hash answer names no version", upstream.ErrBroken)
-	}
-	return &got, nil
-}
-
-// escapeName writes a name as path segments: the slashes stay, each segment
-// is percent-encoded.
-func escapeName(name string) string {
-	parts := strings.Split(name, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	return strings.Join(parts, "/")
-}
-
-// adopt copies a hash read from the Java service into this ledger, unless a
-// row is there. A value that is not Valid is not copied.
-func adopt(ctx context.Context, db store.DBTX, ecosystem, name string, got *javaAnswer) error {
-	if got == nil || got.ContentHash == nil || !Valid(*got.ContentHash) {
-		return nil
-	}
-	_, err := store.New(db).ContenthashInsert(ctx, store.ContenthashInsertParams{
-		Repository: RepositoryOf(ecosystem), Ecosystem: ecosystem, PackageName: name, Version: got.Version, Value: *got.ContentHash,
-	})
-	return err
-}
-
-// Adopt copies the hash that the Java service records for one version into
-// this ledger, unless a row is there. A family calls it when it copies a
-// version from the Java service without a client read (a backfill).
-//
-// Nothing to copy is nil: the upstream is off, Java has no such version, or
-// Java has no hash for it. A Java failure other than "not found" is
-// returned: call again later.
-func Adopt(ctx context.Context, d *app.Deps, who upstream.Caller, ecosystem, name, version string) error {
-	if _, found, err := Lookup(ctx, d.DB, RepositoryOf(ecosystem), ecosystem, name, version); err != nil || found {
-		return err
-	}
-	got, err := askJava(ctx, d, who, ecosystem, name, version)
-	if err != nil || got == nil {
-		return err
-	}
-	got.Version = version
-	return adopt(ctx, d.DB, ecosystem, name, got)
 }

@@ -34,7 +34,7 @@ func TestRealNpmPublishAndInstall(t *testing.T) {
 	if npm == "" {
 		t.Skip("npm is not installed")
 	}
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	registry := c.env.URL + Mount + "/npm/"
 	home, cache, pkg, consumer := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	write := func(path, content string) {

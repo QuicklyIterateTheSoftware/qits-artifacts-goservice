@@ -21,7 +21,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-eventstream-golib"
+	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )

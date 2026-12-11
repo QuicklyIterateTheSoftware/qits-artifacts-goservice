@@ -9,24 +9,19 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
-// view is one package as a client sees it: the versions and tags here, and
-// with the upstream on those of the Java service that are not here. Both
+// view is one package as a client sees it: its versions and tags. Both
 // lists are in byte order.
 type view struct {
 	versions []viewVersion
 	tags     []viewTag
-	// java: part of the view came from the Java service.
-	java bool
 }
 
 type viewVersion struct {
 	version  string
 	manifest node // the stored manifest, an object
-	// shasum and integrity are set in dist. For a Java version they are the
-	// values its packument carries already.
+	// shasum and integrity are set in dist.
 	shasum, integrity string
 }
 
@@ -46,9 +41,8 @@ func (v *view) tagsJSON() []byte {
 	return []byte(node{kind: kObject, obj: tags}.compact())
 }
 
-// load builds the view of a package. java is the package in the Java
-// service, or nil.
-func (h *registry) load(ctx context.Context, repository string, pkg packageName, java *javaPackage) (*view, error) {
+// load builds the view of a package.
+func (h *registry) load(ctx context.Context, repository string, pkg packageName) (*view, error) {
 	q := h.d.Queries()
 	rows, err := q.NpmListVersions(ctx, store.NpmListVersionsParams{Repository: repository, PackageName: pkg.full})
 	if err != nil {
@@ -69,60 +63,7 @@ func (h *registry) load(ctx context.Context, repository string, pkg packageName,
 	for _, t := range tags {
 		v.tags = append(v.tags, viewTag{t.Tag, t.Version})
 	}
-	if java == nil {
-		return v, nil
-	}
-
-	// The Java service's versions that are not here. A version deleted here
-	// (a tombstone) stays hidden.
-	hidden := map[string]bool{}
-	if java.versions.len() > 0 {
-		stones, err := q.NpmListTombstones(ctx, store.NpmListTombstonesParams{Repository: repository, PackageName: pkg.full})
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range stones {
-			hidden[s] = true
-		}
-	}
-	local := len(v.versions)
-	for _, version := range java.versions.keys {
-		manifest, ok := java.version(version)
-		if !ok || hidden[version] || v.hasAmong(local, version) {
-			continue
-		}
-		e := viewVersion{version: version, manifest: manifest}
-		if dist, ok := manifest.member("dist"); ok {
-			e.shasum, _ = dist.text("shasum")
-			e.integrity, _ = dist.text("integrity")
-		}
-		v.versions = append(v.versions, e)
-		v.java = true
-	}
-	slices.SortFunc(v.versions, func(a, b viewVersion) int { return strings.Compare(a.version, b.version) })
-
-	// The Java service's tags that are not set here and name a version of
-	// the view.
-	set := map[string]bool{}
-	for _, t := range v.tags {
-		set[t.tag] = true
-	}
-	for _, tag := range java.tags.keys {
-		version, ok := java.tag(tag)
-		if !ok || set[tag] || !v.has(version) {
-			continue
-		}
-		v.tags = append(v.tags, viewTag{tag, version})
-		v.java = true
-	}
-	slices.SortFunc(v.tags, func(a, b viewTag) int { return strings.Compare(a.tag, b.tag) })
 	return v, nil
-}
-
-// hasAmong looks in the first n versions (the local ones, sorted).
-func (v *view) hasAmong(n int, version string) bool {
-	_, found := slices.BinarySearchFunc(v.versions[:n], version, func(e viewVersion, t string) int { return strings.Compare(e.version, t) })
-	return found
 }
 
 // packumentJSON is the hosted packument of the Java service: four keys, in
@@ -212,7 +153,7 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository,
 	if err != nil {
 		return err
 	}
-	v, err := h.view(w, r, repository, pkg)
+	v, err := h.load(r.Context(), repository, pkg)
 	if err != nil {
 		return err
 	}
@@ -220,35 +161,6 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository,
 		// npm reads this as "not published yet" and goes on to publish.
 		return refuse(http.StatusNotFound, "no such package: "+pkg.full)
 	}
-	if v.java {
-		w.Header().Set(upstream.Header, "java")
-	}
 	sendJSON(w, http.StatusOK, packumentJSON(pkg, v, base))
 	return nil
-}
-
-// view is the package for a read: with the upstream on, merged with the
-// Java packument. When the Java service fails (upstream.Outage), the view
-// is this store alone, if it holds a version; else the read fails, since
-// "could not ask" must not read as "not published". A view of this store
-// alone is marked on w (upstream.MarkLocalOnly).
-func (h *registry) view(w http.ResponseWriter, r *http.Request, repository string, pkg packageName) (*view, error) {
-	java, err := h.readJavaPackument(upstream.Listing(r.Context()), upstream.CallerOf(r), repository, pkg)
-	if err == nil {
-		return h.load(r.Context(), repository, pkg, java)
-	}
-	failed := javaError(err, "the versions of "+pkg.full+" that it holds are not known")
-	if !upstream.Outage(err) {
-		return nil, failed
-	}
-	v, lerr := h.load(r.Context(), repository, pkg, nil)
-	if lerr != nil {
-		return nil, lerr
-	}
-	if len(v.versions) == 0 {
-		return nil, failed
-	}
-	h.d.Log.Warn("npm: the Java artifact service failed; the packument lists this store only", "package", pkg.full, "error", err)
-	upstream.MarkLocalOnly(w)
-	return v, nil
 }

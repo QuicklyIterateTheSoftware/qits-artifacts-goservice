@@ -76,9 +76,6 @@ func (h *handlers) listDocsSites(w http.ResponseWriter, r *http.Request, repo st
 		}
 		list = append(list, site)
 	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionDocsSites(w, r, versions, list)
-	}
 	return list, nil
 }
 
@@ -112,9 +109,6 @@ func (h *handlers) listDocsVersions(w http.ResponseWriter, r *http.Request, repo
 			}
 		}
 		list = append(list, row)
-	}
-	if h.d.Upstream.Enabled() { // upstream
-		return h.unionDocsVersions(w, r, versions, list)
 	}
 	return list, nil
 }

@@ -2,18 +2,13 @@ package server_test
 
 // A WORKED FAMILY, kept compiling and tested: the pattern AGENTS.md shows.
 // It is not part of the service. It serves /artifacts/example/<repository>/<name>:
-// PUT by a CI run (first writer wins), GET and HEAD by any caller, with a
-// copy from the Java service on a local miss.
+// PUT by a CI run (first writer wins), GET and HEAD by any caller.
 
 import (
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
@@ -22,7 +17,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 const exampleMount = "/artifacts/example"
@@ -61,19 +55,6 @@ func (h *example) put(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Immutable: a file that lives only in the Java store counts as present.
-	if _, err := d.Files.Get(r.Context(), path); errors.Is(err, files.ErrNotFound) {
-		there, _, err := d.Upstream.Exists(r.Context(), upstream.CallerOf(r), r.URL.EscapedPath())
-		if err != nil {
-			upstream.WriteError(w, err) // fail closed: not "absent"
-			return
-		}
-		if there {
-			httpkit.Close(w)
-			httpkit.Message(w, http.StatusForbidden, "already published")
-			return
-		}
-	}
 	// Stream to a temp file on the volume: hashed, capped, with the idle timeout.
 	temp, err := d.Volume.Stage(r.Context(), httpkit.Upload(w, r, d.Config.UploadIdleTimeout), blobfs.WriteOptions{MaxBytes: exampleCap})
 	var tooLarge *blobfs.TooLargeError
@@ -111,16 +92,7 @@ func (h *example) get(w http.ResponseWriter, r *http.Request) {
 	}
 	f, row, err := d.Files.Open(r.Context(), path)
 	if errors.Is(err, files.ErrNotFound) {
-		// A local miss: stream it from the Java service and keep what was served.
-		err := d.Upstream.Relay(w, r, r.URL.EscapedPath(), blobfs.WriteOptions{MaxBytes: exampleCap}, nil, func(got *upstream.Fetched) error {
-			_, _, err := d.Files.Publish(r.Context(), got.Temp, files.New{
-				Path: path, Repository: repo, ContentType: got.Header.Get("Content-Type"), Source: files.SourceUpstream,
-			}, nil)
-			return err
-		})
-		if err != nil && !errors.Is(err, upstream.ErrServed) {
-			upstream.WriteError(w, err) // off or 404 there: a plain 404 here
-		}
+		httpkit.Message(w, http.StatusNotFound, "No such file: "+repo+"/"+r.PathValue("name"))
 		return
 	}
 	if err != nil {
@@ -135,31 +107,8 @@ func (h *example) get(w http.ResponseWriter, r *http.Request) {
 	_ = httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, d.Config.DownloadStallTimeout)
 }
 
-// java is a Java service that holds one file.
-type java struct {
-	gets, heads atomic.Int32
-	credential  atomic.Value
-}
-
-func (j *java) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	j.credential.Store(r.Header.Get("Authorization"))
-	if r.URL.Path != exampleMount+"/daemons/old.bin" {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-old")
-	if r.Method == http.MethodHead {
-		j.heads.Add(1)
-		w.Header().Set("Content-Length", "13")
-		return
-	}
-	j.gets.Add(1)
-	_, _ = io.WriteString(w, "from the java")
-}
-
 func TestExampleFamily(t *testing.T) {
-	old := &java{}
-	env := testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), exampleFamily()}, Java: old})
+	env := testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), exampleFamily()}})
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 	send := func(method, path, bearer, body string) (*http.Response, string) {
 		req, _ := http.NewRequest(method, env.URL+exampleMount+path, strings.NewReader(body))
@@ -189,7 +138,7 @@ func TestExampleFamily(t *testing.T) {
 	}
 	// Serve from the volume.
 	res, body := send("GET", "/daemons/new.bin", agent, "")
-	if res.StatusCode != 200 || body != "one" || res.Header.Get("Content-Type") != "application/x-new" || res.Header.Get("Content-Length") != "3" || res.Header.Get(upstream.Header) != "" {
+	if res.StatusCode != 200 || body != "one" || res.Header.Get("Content-Type") != "application/x-new" || res.Header.Get("Content-Length") != "3" {
 		t.Errorf("read: %d %q %v", res.StatusCode, body, res.Header)
 	}
 	if res, body := send("HEAD", "/daemons/new.bin", agent, ""); res.StatusCode != 200 || body != "" || res.Header.Get("Content-Length") != "3" {
@@ -200,52 +149,8 @@ func TestExampleFamily(t *testing.T) {
 		t.Errorf("row: %+v %v", row, err)
 	}
 
-	// A file only the Java service has: present for a publish, copied on a read.
-	if res, _ := send("PUT", "/daemons/old.bin", ci, "mine"); res.StatusCode != 403 || old.heads.Load() != 1 {
-		t.Errorf("a publish over a file of the Java store: %d (HEADs %d)", res.StatusCode, old.heads.Load())
-	}
-	res, body = send("GET", "/daemons/old.bin", agent, "")
-	if res.StatusCode != 200 || body != "from the java" || res.Header.Get(upstream.Header) != "java" {
-		t.Fatalf("copy on read: %d %q", res.StatusCode, body)
-	}
-	// The service's own bearer goes there, never the caller's.
-	if got := old.credential.Load(); got != "Bearer "+env.Idp.Own(t) || got == "Bearer "+agent {
-		t.Errorf("the Java service did not get the service's own bearer: %v", got)
-	}
-	// The second read is local. (The row is committed after the first
-	// answer's last byte: wait for it.)
-	for range 200 {
-		if _, err := env.Deps.Files.Get(t.Context(), "daemons/daemons/old.bin"); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	res, body = send("GET", "/daemons/old.bin", agent, "")
-	if res.StatusCode != 200 || body != "from the java" || res.Header.Get(upstream.Header) != "" || old.gets.Load() != 1 {
-		t.Errorf("the second read: %d %q upstream=%q (GETs %d)", res.StatusCode, body, res.Header.Get(upstream.Header), old.gets.Load())
-	}
-	if row, err := env.Deps.Files.Get(t.Context(), "daemons/daemons/old.bin"); err != nil || row.Source != files.SourceUpstream || *row.ContentType != "application/x-old" {
-		t.Errorf("the copied row: %+v %v", row, err)
-	}
-	// Absent here and there: a plain 404.
+	// Absent: a plain 404.
 	if res, _ := send("GET", "/daemons/none.bin", agent, ""); res.StatusCode != 404 {
-		t.Errorf("absent everywhere: %d", res.StatusCode)
-	}
-}
-
-// With no Java origin the same family runs alone: a miss is a 404.
-func TestExampleFamilyWithoutUpstream(t *testing.T) {
-	env := testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), exampleFamily()}})
-	req := httptest.NewRequest("GET", exampleMount+"/daemons/none.bin", nil)
-	req.Header.Set("Authorization", "Bearer "+env.Idp.Agent(t))
-	w := httptest.NewRecorder()
-	env.Handler.ServeHTTP(w, req)
-	if w.Code != 404 {
-		t.Errorf("a miss with the upstream off: %d %s", w.Code, w.Body)
-	}
-	put, _ := http.NewRequest("PUT", env.URL+exampleMount+"/daemons/a.bin", strings.NewReader("a"))
-	put.Header.Set("Authorization", "Bearer "+env.Idp.CIRun(t))
-	if res, body := env.Do(t, put); res.StatusCode != 201 {
-		t.Errorf("a publish with the upstream off: %d %s", res.StatusCode, body)
+		t.Errorf("absent: %d", res.StatusCode)
 	}
 }

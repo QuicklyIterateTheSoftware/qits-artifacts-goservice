@@ -13,19 +13,6 @@ ON CONFLICT (package_type, package_name, version) DO UPDATE SET
                                             excluded.release_request_qualified_id),
     repository_name = coalesce(release_origin.repository_name, excluded.repository_name);
 
--- name: ReleaseOriginCopy :exec
--- Stores one row read from the Java service (temporary, for the migration).
--- A local value wins over Java's; a null column is filled; recorded_at
--- becomes the older of the two, which is Java's first recording.
-INSERT INTO release_origin (package_type, package_name, version,
-    release_request_qualified_id, repository_name, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (package_type, package_name, version) DO UPDATE SET
-    release_request_qualified_id = coalesce(release_origin.release_request_qualified_id,
-                                            excluded.release_request_qualified_id),
-    repository_name = coalesce(release_origin.repository_name, excluded.repository_name),
-    recorded_at = least(release_origin.recorded_at, excluded.recorded_at);
-
 -- name: ReleaseOriginGet :one
 SELECT * FROM release_origin
 WHERE package_type = $1 AND package_name = $2 AND version = $3;

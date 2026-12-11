@@ -27,7 +27,7 @@ type Entry struct {
 	// StoredAt is when the bytes arrived on this volume (the GC grace
 	// window). Zero from Versions and Find, which do not read the file row.
 	StoredAt time.Time
-	// Source is "publish" or "upstream" (copied from the Java service).
+	// Source is "publish" or "upstream" (copied from the retired Java service).
 	Source string
 }
 
@@ -50,7 +50,7 @@ func List(ctx context.Context, db store.DBTX, repository string) ([]Entry, error
 }
 
 // Versions returns the documents of one package in the seeded repository,
-// newest first. Only what is stored here: the Java service is not asked.
+// newest first.
 func Versions(ctx context.Context, db store.DBTX, packageType, packageName string) ([]Entry, error) {
 	rows, err := store.New(db).SbomListVersions(ctx, store.SbomListVersionsParams{Repository: Repository, PackageType: packageType, PackageName: packageName})
 	if err != nil {

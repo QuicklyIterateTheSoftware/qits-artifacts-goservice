@@ -38,15 +38,14 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 const api = "/artifacts/api/repositories/"
 
 // start runs the explorer with every family it reads, behind the real gate
-// and guard. java, when set, is the Java service the upstream points at.
-func start(t testing.TB, java http.Handler) *testkit.Env {
+// and guard.
+func start(t testing.TB) *testkit.Env {
 	t.Helper()
 	return testkit.Start(t, testkit.Options{
 		Families: []app.Family{
 			repositories.Family(), maven.Family(), npm.Family(), gomod.Family(), oci.Family(), docs.Family(),
 			sbom.Family(), daemons.Family(), contenthash.Family(), blobs.Family(), explorer.Family(),
 		},
-		Java: java,
 	})
 }
 

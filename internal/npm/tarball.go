@@ -49,7 +49,7 @@ func (h *registry) tarball(w http.ResponseWriter, r *http.Request, repository, r
 	ctx := r.Context()
 	row, err := h.d.Queries().NpmGetVersion(ctx, store.NpmGetVersionParams{Repository: repository, PackageName: pkg.full, Version: version})
 	if isNoRows(err) {
-		return h.tarballMiss(w, r, repository, pkg, version)
+		return refuse(http.StatusNotFound, "no such version: "+pkg.full+"@"+version)
 	}
 	if err != nil {
 		return err
@@ -74,4 +74,9 @@ func (h *registry) tarball(w http.ResponseWriter, r *http.Request, repository, r
 		h.d.Log.Debug("npm: a tarball download stopped", "path", row.TarballPath, "error", err)
 	}
 	return nil
+}
+
+// tarballOptions are the cap and the digests of a staged tarball.
+func (h *registry) tarballOptions() blobfs.WriteOptions {
+	return blobfs.WriteOptions{MaxBytes: h.d.Config.Limits.NPMPublish, Hashes: []blobfs.Algorithm{blobfs.SHA1, blobfs.SHA512}}
 }

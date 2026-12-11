@@ -33,12 +33,11 @@ type service struct {
 	ci, agent string
 }
 
-// start runs the service. java, when not nil, is the Java service to copy from.
-func start(t *testing.T, java http.Handler, configure func(*config.Config)) *service {
+// start runs the service.
+func start(t *testing.T, configure func(*config.Config)) *service {
 	t.Helper()
 	env := testkit.Start(t, testkit.Options{
 		Families: []app.Family{repositories.Family(), maven.Family()},
-		Java:     java,
 		Config:   configure,
 	})
 	return &service{Env: env, t: t, ci: env.Idp.CIRun(t), agent: env.Idp.Agent(t)}

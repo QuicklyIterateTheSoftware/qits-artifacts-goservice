@@ -98,8 +98,7 @@ func candidateOf(v docs.Version, blobs []engine.Blob) engine.Candidate {
 }
 
 // Shell is the identity of a version as Enumerate names it, with no blobs
-// and no times: also for a version the old Java store holds (the
-// migration, engine.Foreign).
+// and no times.
 func Shell(repository, name, version string) engine.Candidate {
 	return engine.Candidate{
 		Repository: repository,

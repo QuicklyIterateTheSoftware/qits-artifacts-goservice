@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,14 +21,13 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-func start(t *testing.T, java http.Handler, cfg func(*config.Config)) *testkit.Env {
+func start(t *testing.T, cfg func(*config.Config)) *testkit.Env {
 	t.Helper()
-	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Java: java, Config: cfg})
+	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family(), Family()}, Config: cfg})
 }
 
 // send makes one request; chunked sends the body without a declared length.
@@ -113,7 +111,7 @@ func TestGoldenMasters(t *testing.T) {
 		for _, op := range state.Operations {
 			operations++
 			t.Run(state.Slug+"/"+op.OperationID, func(t *testing.T) {
-				env := start(t, nil, nil)
+				env := start(t, nil)
 				ci := env.Idp.CIRun(t)
 				for _, s := range seed {
 					if res, out := send(t, env, "PUT", Mount+"/"+s[0]+"/"+s[1], ci, []byte(s[2]), false); res.StatusCode != 201 {
@@ -159,7 +157,7 @@ func TestGoldenMasters(t *testing.T) {
 }
 
 func TestPublishAndRead(t *testing.T) {
-	env := start(t, nil, func(c *config.Config) { c.Limits.Daemon = 64; c.Limits.Body = 1000 })
+	env := start(t, func(c *config.Config) { c.Limits.Daemon = 64; c.Limits.Body = 1000 })
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 	ctx := t.Context()
 	binary := "#!/bin/sh\necho <daemon> & co\n"
@@ -346,7 +344,7 @@ func TestRepositoryRowMissing(t *testing.T) {
 // Many publishers of one version at once: one wins, the others get the 409
 // that names the winner's digest, and the file is the winner's.
 func TestTwoWritersOverHTTP(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	const writers = 8
 	var wg sync.WaitGroup
@@ -392,7 +390,7 @@ func TestTwoWritersOverHTTP(t *testing.T) {
 // Two processes on one volume and one database (a deploy): each has its own
 // view of the volume. Both store the same version at once.
 func TestTwoProcesses(t *testing.T) {
-	env := start(t, nil, nil)
+	env := start(t, nil)
 	ctx := t.Context()
 	otherVolume, err := blobfs.Open(env.Data)
 	if err != nil {
@@ -433,174 +431,5 @@ func TestTwoProcesses(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(filepath.Join(env.Data, ".tmp")); len(left) != 0 {
 		t.Errorf("temp files left: %v", left)
-	}
-}
-
-// java is a Java service that holds one daemon binary.
-type java struct {
-	gets, heads, lists atomic.Int32
-	// mode: "" serves; "down" answers 500; "short" sends less than it declares.
-	mode atomic.Value
-	// explorer is the status of the explorer listing; 0 serves it.
-	explorer atomic.Int32
-}
-
-const (
-	javaBinary      = "the binary of the java store\n"
-	javaPublishedAt = "2026-03-04T05:06:07.123456Z"
-)
-
-func (j *java) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	mode, _ := j.mode.Load().(string)
-	if mode == "down" {
-		http.Error(w, "boom", 500)
-		return
-	}
-	switch r.URL.Path {
-	case Mount + "/old/1.0":
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("ETag", `"`+sha(javaBinary)+`"`)
-		w.Header().Set("Docker-Content-Digest", "sha256:"+sha(javaBinary))
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		w.Header().Set("Content-Length", "29")
-		if r.Method == http.MethodHead {
-			j.heads.Add(1)
-			return
-		}
-		j.gets.Add(1)
-		if mode == "short" {
-			_, _ = io.WriteString(w, "the bin")
-			return
-		}
-		_, _ = io.WriteString(w, javaBinary)
-	case "/artifacts/api/repositories/daemons/daemons/old/versions":
-		j.lists.Add(1)
-		if s := j.explorer.Load(); s != 0 {
-			w.WriteHeader(int(s))
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"versions":[{"version":"1.0","digest":"sha256:`+sha(javaBinary)+`","sizeBytes":29,"publishedAt":"`+javaPublishedAt+`","accessedAt":null}]}`)
-	default:
-		http.NotFound(w, r)
-	}
-}
-
-// waitFor polls until the copy of a relayed binary is stored (the row is
-// written after the answer's last byte).
-func waitFor(t *testing.T, env *testkit.Env, name, version string) (Entry, bool) {
-	t.Helper()
-	for range 200 {
-		if e, ok, _ := Find(t.Context(), env.Pool, Repository, name, version); ok {
-			return e, true
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return Entry{}, false
-}
-
-func TestUpstream(t *testing.T) {
-	old := &java{}
-	env := start(t, old, nil)
-	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
-	ctx := t.Context()
-	digest := sha(javaBinary)
-	stored := func() bool {
-		_, ok, _ := Find(ctx, env.Pool, Repository, "old", "1.0")
-		return ok
-	}
-
-	// Absent here and there: the family's own 404.
-	if res, out := send(t, env, "GET", Mount+"/none/1.0", agent, nil, false); res.StatusCode != 404 || out != "no such daemon binary: none version 1.0" {
-		t.Errorf("absent everywhere: %d %q", res.StatusCode, out)
-	}
-	// The Java service is down: 502, never a 404, and a publish is refused.
-	old.mode.Store("down")
-	for _, method := range []string{"GET", "HEAD"} {
-		if res, out := send(t, env, method, Mount+"/old/1.0", agent, nil, false); res.StatusCode != 502 || (method == "GET" && out != "the Java artifact service could not answer this request") {
-			t.Errorf("%s with the Java service down: %d %q", method, res.StatusCode, out)
-		}
-	}
-	if res, out := send(t, env, "PUT", Mount+"/old/1.0", ci, []byte("mine"), false); res.StatusCode != 502 || res.Header.Get("Content-Type") != "text/plain; charset=utf-8" {
-		t.Errorf("a publish with the Java service down: %d %q", res.StatusCode, out)
-	}
-	if stored() {
-		t.Fatal("a publish went through while the Java service could not tell")
-	}
-	// A broken body leaves nothing.
-	old.mode.Store("short")
-	send(t, env, "GET", Mount+"/old/1.0", agent, nil, false)
-	time.Sleep(100 * time.Millisecond)
-	if stored() {
-		t.Fatal("a broken body was stored")
-	}
-	if left, _ := os.ReadDir(filepath.Join(env.Data, ".tmp")); len(left) != 0 {
-		t.Errorf("temp files left after a broken body: %v", left)
-	}
-	old.mode.Store("")
-
-	// HEAD of a Java-only version: the Java headers, nothing stored.
-	res, _ := send(t, env, "HEAD", Mount+"/old/1.0", agent, nil, false)
-	if res.StatusCode != 200 || res.Header.Get("Docker-Content-Digest") != "sha256:"+digest || res.Header.Get("Content-Length") != "29" || res.Header.Get(upstream.Header) != "java" {
-		t.Errorf("HEAD of a Java-only version: %d %v", res.StatusCode, res.Header)
-	}
-	// A publish over a Java-only version: 409 with the Java digest.
-	res, out := send(t, env, "PUT", Mount+"/old/1.0", ci, []byte("mine"), false)
-	if res.StatusCode != 409 || out != "version 1.0 of old is already published (sha256:"+digest+"); daemon versions are immutable — publish a new version" {
-		t.Errorf("a publish over a Java-only version: %d %q", res.StatusCode, out)
-	}
-	if stored() {
-		t.Fatal("HEAD or a refused publish stored something")
-	}
-
-	// A reader whom the Java explorer refuses gets the bytes, but nothing
-	// is stored: the publish time is not known.
-	old.explorer.Store(403)
-	res, out = send(t, env, "GET", Mount+"/old/1.0", agent, nil, false)
-	if res.StatusCode != 200 || out != javaBinary {
-		t.Fatalf("a read without the publish time: %d %q", res.StatusCode, out)
-	}
-	for old.lists.Load() == 0 {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(50 * time.Millisecond)
-	if stored() {
-		t.Fatal("a copy was stored without its publish time")
-	}
-	old.explorer.Store(0)
-
-	// Miss, then copy: served from the Java service and stored.
-	gets := old.gets.Load()
-	res, out = send(t, env, "GET", Mount+"/old/1.0", agent, nil, false)
-	if res.StatusCode != 200 || out != javaBinary || res.Header.Get(upstream.Header) != "java" || res.Header.Get("ETag") != `"`+digest+`"` {
-		t.Fatalf("copy on read: %d %q %v", res.StatusCode, out, res.Header)
-	}
-	e, ok := waitFor(t, env, "old", "1.0")
-	want, _ := time.Parse(time.RFC3339Nano, javaPublishedAt)
-	if !ok || e.Source != "upstream" || e.SHA256 != digest || !e.PublishedAt.Equal(want) {
-		t.Fatalf("the copied row: %+v (want published at %v)", e, want)
-	}
-	if row, err := env.Deps.Files.Get(ctx, e.Path); err != nil || row.Source != files.SourceUpstream || row.PublishedBy != nil {
-		t.Errorf("the copied stored_file row: %+v %v", row, err)
-	}
-	// The second read is local.
-	res, out = send(t, env, "GET", Mount+"/old/1.0", agent, nil, false)
-	if res.StatusCode != 200 || out != javaBinary || res.Header.Get(upstream.Header) != "" || old.gets.Load() != gets+1 ||
-		res.Header.Get("Docker-Content-Digest") != "sha256:"+digest {
-		t.Errorf("the second read: %d %q %v (GETs %d)", res.StatusCode, out, res.Header, old.gets.Load()-gets)
-	}
-	// And the publish rule now answers from here.
-	heads := old.heads.Load()
-	if res, _ := send(t, env, "PUT", Mount+"/old/1.0", ci, []byte("mine"), false); res.StatusCode != 409 || old.heads.Load() != heads {
-		t.Errorf("a publish over the copy: %d (asked the Java service %d times)", res.StatusCode, old.heads.Load()-heads)
-	}
-	// A new version is published here; the Java service is only asked.
-	if res, out := send(t, env, "PUT", Mount+"/old/2.0", ci, []byte("new"), false); res.StatusCode != 201 {
-		t.Errorf("a new version with the upstream on: %d %s", res.StatusCode, out)
-	}
-	// The newest by publish time is the new one, not the old copy.
-	versions, _ := Versions(ctx, env.Pool, Repository, "old")
-	if len(versions) != 2 || versions[0].Version != "2.0" {
-		t.Errorf("the copy became the latest: %+v", versions)
 	}
 }

@@ -82,10 +82,10 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 			}
 		}
 	}
-	// The Java service's 50, the five migration APIs (internal/backfill) and
-	// the two inventories of the node mirrors (internal/inventory).
-	if operations != 57 {
-		t.Errorf("the document has %d operations; want the Java service's 50, the 5 of the migration and the 2 inventories", operations)
+	// The Java service's 50 and the two inventories of the node mirrors
+	// (internal/inventory).
+	if operations != 52 {
+		t.Errorf("the document has %d operations; want the Java service's 50 and the 2 inventories", operations)
 	}
 	sort.Strings(rec.patterns)
 	for _, pattern := range rec.patterns {

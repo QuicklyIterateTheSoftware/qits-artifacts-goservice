@@ -39,8 +39,6 @@ func FailClosed(identity, reason string) string {
 type Adapter struct {
 	d *app.Deps
 	s settings.Settings
-	// foreign is set only in a run of the migration (qits-3560).
-	foreign *engine.Foreign
 	// warnings are the broken versions of the last PinnedBy; documents
 	// reads what it read.
 	warnings  []engine.Warning
@@ -54,7 +52,7 @@ func (a *Adapter) Warnings() []engine.Warning { return a.warnings }
 // They go all the same.
 func (a *Adapter) Probe(ctx context.Context, dead []engine.Dead) []engine.Warning {
 	out := []engine.Warning{}
-	if a.documents == nil || a.foreign != nil {
+	if a.documents == nil {
 		return out
 	}
 	for _, d := range dead {
@@ -70,11 +68,6 @@ func (a *Adapter) Probe(ctx context.Context, dead []engine.Dead) []engine.Warnin
 	}
 	return out
 }
-
-// Migrate takes the old store's identities for this run (engine.Migrating).
-// The keep closure then copies a version the old Java store holds before it
-// reads its go.mod. It goes away with internal/upstream.
-func (a *Adapter) Migrate(f *engine.Foreign) { a.foreign = f }
 
 // New makes the adapter of one run.
 func New(d *app.Deps, s settings.Settings) *Adapter { return &Adapter{d: d, s: s} }
@@ -123,8 +116,7 @@ func candidateOf(v gomod.StoredVersion) engine.Candidate {
 }
 
 // Shell is the identity of a version as Enumerate names it, with no blobs
-// and no times: also for a version the old Java store holds (the
-// migration, engine.Foreign).
+// and no times.
 func Shell(repository, module, version string) engine.Candidate {
 	return engine.Candidate{
 		Repository: repository,
@@ -209,35 +201,13 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	if err := load(); err != nil {
 		return nil, err
 	}
-	// The migration: a version the old store holds is copied here before
-	// its go.mod is read.
 	repositoryOf := map[string]string{}
 	for _, c := range candidates {
 		if _, has := repositoryOf[c.Identity]; !has {
 			repositoryOf[c.Identity] = c.Repository
 		}
 	}
-	fetched := map[string]bool{}
-	var fetchFailed error
-	complete := func(identity string) error {
-		key := engine.Key{Repository: repositoryOf[identity], Identity: identity}
-		if a.foreign == nil || a.foreign.Fetch == nil || fetched[identity] || !a.foreign.Holds(key) {
-			return fetchFailed
-		}
-		fetched[identity] = true
-		err := a.foreign.Fetch(ctx, key)
-		if err == nil {
-			err = load()
-		}
-		if err != nil && fetchFailed == nil {
-			fetchFailed = fmt.Errorf("the keep closure of go stops at %s, which the old store holds: %w", identity, err)
-		}
-		return fetchFailed
-	}
 	documents := DocumentsFunc(func(identity string) ([]byte, bool, error) {
-		if err := complete(identity); err != nil {
-			return nil, true, err
-		}
 		f, ok := mods[identity]
 		if !ok {
 			return nil, false, nil
@@ -247,10 +217,6 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	})
 	reached, broken := From(seeds, hosted, documents)
 	a.documents, a.warnings = documents, []engine.Warning{}
-	if fetchFailed != nil {
-		// The old store could not be read: nothing is known about the type.
-		return nil, fetchFailed
-	}
 
 	if err := ctx.Err(); err != nil {
 		return nil, err // a cancelled read is no finding about the store

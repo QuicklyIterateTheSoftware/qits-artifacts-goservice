@@ -43,9 +43,6 @@ type summaryJSON struct {
 // 20 queries. No figure is cached: two processes serve one store.
 func (h *handlers) summary(w http.ResponseWriter, r *http.Request) {
 	out, err := h.localSummary(r)
-	if err == nil && h.d.Upstream.Enabled() { // upstream
-		out, err = h.unionSummary(w, r, out)
-	}
 	h.finish(w, "summing the store", out, err)
 }
 

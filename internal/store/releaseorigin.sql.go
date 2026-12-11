@@ -11,41 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const releaseOriginCopy = `-- name: ReleaseOriginCopy :exec
-INSERT INTO release_origin (package_type, package_name, version,
-    release_request_qualified_id, repository_name, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (package_type, package_name, version) DO UPDATE SET
-    release_request_qualified_id = coalesce(release_origin.release_request_qualified_id,
-                                            excluded.release_request_qualified_id),
-    repository_name = coalesce(release_origin.repository_name, excluded.repository_name),
-    recorded_at = least(release_origin.recorded_at, excluded.recorded_at)
-`
-
-type ReleaseOriginCopyParams struct {
-	PackageType               string
-	PackageName               string
-	Version                   string
-	ReleaseRequestQualifiedID *string
-	RepositoryName            *string
-	RecordedAt                pgtype.Timestamptz
-}
-
-// Stores one row read from the Java service (temporary, for the migration).
-// A local value wins over Java's; a null column is filled; recorded_at
-// becomes the older of the two, which is Java's first recording.
-func (q *Queries) ReleaseOriginCopy(ctx context.Context, arg ReleaseOriginCopyParams) error {
-	_, err := q.db.Exec(ctx, releaseOriginCopy,
-		arg.PackageType,
-		arg.PackageName,
-		arg.Version,
-		arg.ReleaseRequestQualifiedID,
-		arg.RepositoryName,
-		arg.RecordedAt,
-	)
-	return err
-}
-
 const releaseOriginGet = `-- name: ReleaseOriginGet :one
 SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at FROM release_origin
 WHERE package_type = $1 AND package_name = $2 AND version = $3

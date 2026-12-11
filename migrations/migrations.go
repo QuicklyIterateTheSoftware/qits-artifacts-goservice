@@ -49,6 +49,8 @@ var Blocks = []Block{
 	{"releaseorigin", 1100, 1199, "schema_migrations_releaseorigin"},
 	{"gc", 1200, 1299, "schema_migrations_gc"},
 	{"purge", 1300, 1399, "schema_migrations_purge"},
+	// The retired migration from the Java service. Its code is gone; V1401
+	// drops its tables.
 	{"backfill", 1400, 1499, "schema_migrations_backfill"},
 }
 

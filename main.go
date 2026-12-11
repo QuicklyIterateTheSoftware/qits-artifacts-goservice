@@ -1,7 +1,6 @@
 // Command qits-artifacts-goservice is the platform's artifact registry in
 // Go: Maven, npm, Go modules, OCI images, docs, SBOMs and daemon binaries as
-// files on a volume, with their metadata in Postgres. It replaces the Java
-// qits-artifacts-service (qits-3560).
+// files on a volume, with their metadata in Postgres.
 package main
 
 import (
@@ -24,7 +23,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/server"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 	"qits.wohlben.eu/qits-artifacts-goservice/migrations"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
@@ -120,21 +118,16 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	sweepTemp(volume, cfg.TempMaxAge, log)
 	go every(ctx, tempSweepInterval, func() { sweepTemp(volume, cfg.TempMaxAge, log) })
 
-	java, err := upstream.New(upstream.Options{Origin: cfg.JavaOrigin, Domain: cfg.Domain, Tokens: tokens, Store: volume, Log: log})
-	if err != nil {
-		return err
-	}
 	validator := auth.NewValidator()
 	d := &app.Deps{
-		Config:   cfg,
-		DB:       pool,
-		Volume:   volume,
-		Files:    &files.Files{Volume: volume, DB: pool},
-		Upstream: java,
-		Auth:     validator,
-		Guard:    &ingress.PublishGuard{Validator: validator, Log: log},
-		Tokens:   tokens,
-		Log:      log,
+		Config: cfg,
+		DB:     pool,
+		Volume: volume,
+		Files:  &files.Files{Volume: volume, DB: pool},
+		Auth:   validator,
+		Guard:  &ingress.PublishGuard{Validator: validator, Log: log},
+		Tokens: tokens,
+		Log:    log,
 	}
 	all := families.All()
 
@@ -225,7 +218,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 		opts.Source, opts.TLSListener, opts.ShutdownDelay, secure = certificate, tl, 0, tl.Addr()
 	}
 	log.Info("qits-artifacts-goservice listening", "addr", plain.Addr().String(), "tls", secure != nil,
-		"volume", cfg.DataDir, "upstream", java.Enabled())
+		"volume", cfg.DataDir)
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}

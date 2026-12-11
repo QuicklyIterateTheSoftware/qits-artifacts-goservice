@@ -96,7 +96,7 @@ func newFootprints(manifests []store.OciManifest, refs []store.OciManifestRef) *
 }
 
 // of returns the blobs a manifest reaches, itself included. A child of an
-// index that has no row of its own (not pushed, or not copied yet) counts
+// index that has no row of its own (not pushed) counts
 // for nothing, as in the Java service.
 func (f *footprints) of(dgst string) map[string]int64 {
 	if got, ok := f.memo[dgst]; ok {

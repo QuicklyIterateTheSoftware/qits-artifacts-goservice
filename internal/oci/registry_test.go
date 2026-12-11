@@ -18,7 +18,7 @@ import (
 // A CI run pushes and anyone with a credential pulls, through the whole
 // gate. The rows say who pushed.
 func TestPushAndPull(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host := hostOf(env.URL)
 	ci, agent := env.Idp.CIRun(t), env.Idp.Agent(t)
 
@@ -82,7 +82,7 @@ func TestPushAndPull(t *testing.T) {
 // docker's flow: the 401 names /token, the client trades a Basic credential
 // there for a bearer, and pushes with it.
 func TestLoginFlow(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	env.Idp.GrantRoles = []string{testkit.RoleCIRun}
 	host := hostOf(env.URL)
 
@@ -113,7 +113,7 @@ func TestLoginFlow(t *testing.T) {
 
 // Only qits:ci-run pushes. Everyone else is refused before anything is stored.
 func TestOnlyACIRunPushes(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	host := hostOf(env.URL)
 	img := image(t, layer(t, 1024))
 	for name, token := range map[string]string{"agent": env.Idp.Agent(t), "admin": env.Idp.Admin(t), "system": env.Idp.System(t)} {
@@ -137,7 +137,7 @@ func TestOnlyACIRunPushes(t *testing.T) {
 
 // A tag may move. The old manifest stays reachable by digest.
 func TestATagMoves(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	first, second := image(t, layer(t, 512)), image(t, layer(t, 512))
 	mustPush(t, first, host+"/qits/app:main", as(ci))
@@ -160,7 +160,7 @@ func TestATagMoves(t *testing.T) {
 // An index (buildkit pushes one per build): children by digest, then the
 // index by tag. The footprint of the index is the union of its children.
 func TestIndex(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	shared := layer(t, 2048)
 	amd, arm := image(t, shared, layer(t, 1024)), image(t, shared, layer(t, 1024))
@@ -189,7 +189,7 @@ func TestIndex(t *testing.T) {
 // Where this registry answers as the Java service did, and not as
 // distribution alone would.
 func TestAdapters(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	host, ci, agent := hostOf(env.URL), env.Idp.CIRun(t), env.Idp.Agent(t)
 	img := image(t, layer(t, 1024))
 	mustPush(t, img, host+"/qits/contract-image:2100.1.0", as(ci))
@@ -321,7 +321,7 @@ func TestAdapters(t *testing.T) {
 // The caps of the Java service: 4M per manifest, 1G per layer (smaller
 // here). The refusal is the registry's envelope, and nothing is stored.
 func TestCaps(t *testing.T) {
-	env, _ := start(t, nil, func(c *config.Config) {
+	env, _ := start(t, func(c *config.Config) {
 		c.Limits.OCIManifest = 2048
 		c.Limits.OCILayer = 64 << 10
 	})
@@ -378,7 +378,7 @@ func TestCaps(t *testing.T) {
 // A cross-repository mount: the source must be an image of an OCI
 // repository. A miss is a plain session start, never an error.
 func TestMount(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	host, ci := hostOf(env.URL), env.Idp.CIRun(t)
 	l := layer(t, 4096)
 	mustPush(t, image(t, l), host+"/qits/base:1", as(ci))
@@ -408,7 +408,7 @@ func dump(v any) string { b, _ := json.Marshal(v); return string(b) }
 // guard stands before the writing ones. (These lines were in the route
 // table of internal/server while this family was a stub.)
 func TestEveryRouteIsServed(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	agent, ci := env.Idp.Agent(t), env.Idp.CIRun(t)
 	blob := "sha256:" + strings.Repeat("a", 64)
 	for _, c := range []struct {

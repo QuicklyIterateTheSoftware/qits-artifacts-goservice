@@ -12,8 +12,7 @@ import (
 // with a row that names no repository, is not in the map. packageType is
 // compared in lower case, as the listener stores it.
 //
-// It reads this store only: the Java service is not asked. The purge uses
-// it, and treats a version that is not in the map as "no publisher known".
+// The purge uses it, and treats a version that is not in the map as "no publisher known".
 func Publishers(ctx context.Context, db store.DBTX, packageType, packageName string) (map[string]string, error) {
 	rows, err := store.New(db).ReleaseOriginList(ctx, store.ReleaseOriginListParams{
 		PackageType: strings.ToLower(packageType), PackageName: packageName,

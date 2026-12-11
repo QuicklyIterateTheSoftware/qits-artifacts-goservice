@@ -24,7 +24,7 @@ func TestTheRealMavenClient(t *testing.T) {
 	if err != nil {
 		t.Skip("mvn is not on PATH")
 	}
-	s := start(t, nil, nil)
+	s := start(t, nil)
 	work := t.TempDir()
 
 	var jar bytes.Buffer

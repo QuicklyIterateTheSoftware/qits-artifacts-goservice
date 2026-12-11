@@ -19,7 +19,7 @@ import (
 const immutableSentence = " — published versions are immutable; bump the version"
 
 func TestRoutesOutsideTheRegistry(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	c.mustPublish(doc("left-pad", "1.0.0"))
 
 	// Ping: {} for an npm repository; the query is ignored.
@@ -90,7 +90,7 @@ func TestRoutesOutsideTheRegistry(t *testing.T) {
 }
 
 func TestOnlyACIRunPublishes(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	body := doc("guarded", "1.0.0").String()
 	cases := []struct {
 		name, bearer string
@@ -122,7 +122,7 @@ func TestOnlyACIRunPublishes(t *testing.T) {
 }
 
 func TestPublishChecks(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	tarball := contractTarball("p", "1.0.0")
 	good := doc("p", "1.0.0")
 	attachment := `"_attachments":{` + good.attachmentJSON() + `}`
@@ -221,7 +221,7 @@ func assertNoFiles(t *testing.T, data string) {
 }
 
 func TestRepublishIsRefused(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	first := doc("@qits/immutable", "1.0.0")
 	c.mustPublish(first)
 	want := "cannot publish over the existing @qits/immutable@1.0.0" + immutableSentence
@@ -243,7 +243,7 @@ func TestRepublishIsRefused(t *testing.T) {
 }
 
 func TestScopedNamesAndAttachmentKeys(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	const name = "@qits/Story-Package"
 	// npm keys the attachment by the full name; the unscoped key and a lone
 	// attachment under any key are taken too.
@@ -298,7 +298,7 @@ func TestScopedNamesAndAttachmentKeys(t *testing.T) {
 }
 
 func TestPackumentShape(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	d := doc("shape", "1.0.0")
 	d.extra = `"dependencies":{"left-pad":"^1.0.0"},"big":123456789012345678901234567890,"ratio":1.10,"readme":"é <&>  "`
 	c.mustPublish(d)
@@ -350,7 +350,7 @@ func TestPackumentShape(t *testing.T) {
 }
 
 func TestTarball(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	d := doc("tar", "1.0.0")
 	c.mustPublish(d)
 	sum := sha256.Sum256(d.tarball)
@@ -388,7 +388,7 @@ func TestTarball(t *testing.T) {
 }
 
 func TestLatestOnlyMovesForward(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	const name = "@qits/forward"
 	c.mustPublish(doc(name, "2026.801.63140"))
 	// A bare publish of a lower version: 403, and the whole version is undone.
@@ -437,7 +437,7 @@ func TestLatestOnlyMovesForward(t *testing.T) {
 }
 
 func TestDistTagRoutes(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	const name = "tags"
 	if res, body := c.get("/npm/-/package/tags/dist-tags"); res.StatusCode != 404 || errorOf(t, res, body) != "no such package: tags" {
 		t.Errorf("tags of an unknown package: %d %s", res.StatusCode, body)
@@ -496,7 +496,7 @@ func TestDistTagRoutes(t *testing.T) {
 // The two kinds of 413: the route's cap answers in the family's shape; the
 // global ceiling answers with no body.
 func TestPublishSizeLimits(t *testing.T) {
-	c := newClient(t, start(t, nil, func(cfg *config.Config) {
+	c := newClient(t, start(t, func(cfg *config.Config) {
 		cfg.Limits.NPMPublish = 8 << 10
 		cfg.Limits.Body = 64 << 10
 	}))
@@ -547,7 +547,7 @@ func TestPublishSizeLimits(t *testing.T) {
 
 // Several versions in one document are not atomic: each commits on its own.
 func TestSeveralVersionsInOneDocument(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	a, b := doc("multi", "1.0.0"), doc("multi", "2.0.0")
 	body := `{"name":"multi","dist-tags":{"latest":"2.0.0","old":"1.0.0"},"versions":{"1.0.0":` + a.versionJSON() + `,"2.0.0":` + b.versionJSON() +
 		`,"3.0.0":"broken"},"_attachments":{` + a.attachmentJSON() + `,` + b.attachmentJSON() + `}}`
@@ -575,7 +575,7 @@ func TestSeveralVersionsInOneDocument(t *testing.T) {
 }
 
 func TestContentHash(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	ctx := t.Context()
 	recorded := func(version string) string {
 		value, _, err := contenthash.Lookup(ctx, c.env.Pool, "npm", contenthash.NPM, "contract-package", version)
@@ -641,7 +641,7 @@ func TestContentHash(t *testing.T) {
 
 // A deleted version leaves a tombstone: only the same bytes restore it.
 func TestDeleteAndTombstone(t *testing.T) {
-	c := newClient(t, start(t, nil, nil))
+	c := newClient(t, start(t, nil))
 	ctx := t.Context()
 	const name = "@qits/swept"
 	one, two := doc(name, "1.0.0"), doc(name, "2.0.0")

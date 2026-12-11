@@ -103,9 +103,9 @@ func operationFamilies(t *testing.T) map[string]string {
 // TestConsumerPacts verifies the pacts the consumers PUBLISHED for the
 // provider .config/qits/release.yml names: every deployed and rollback
 // version of each consumer, fetched with the qits CLI (or read from
-// QITS_DEPLOYED_PACTS_DIR). While both services run, that provider is the
-// Java service, qits-artifacts-service: the consumers wrote their pacts for
-// it, and this service must satisfy them unchanged.
+// QITS_DEPLOYED_PACTS_DIR). That provider is this repository,
+// qits-artifacts-goservice, since the Java qits-artifacts-service was retired
+// (qits-3560).
 //
 // One sub-test per interaction, grouped by the family that serves it:
 //

@@ -2,9 +2,8 @@
 # ci/src/main/resources/release-archetypes/go-service.yml). QA vets and tests every module, checks
 # the sqlc code, and builds the image; a release pushes the image with its SBOM.
 #
-# THE NAMES HERE ARE FOR THE TIME BESIDE THE JAVA SERVICE. They are decided again at the cutover
-# (qits-3560): the application then becomes qits-artifacts, and the API document
-# @apidocs/qits-artifacts.
+# The application keeps this repository's name, qits-artifacts-goservice: qits-ci's release check
+# accepts the application or qits-<host>, and the host is `registry`, not `artifacts`.
 archetype: go-service
 
 artifacts:
@@ -12,13 +11,13 @@ artifacts:
   # The API document: the Java service's, which this service must serve unchanged.
   - { type: docs, name: "@apidocs/qits-artifacts-goservice", path: docs/openapi.yml }
 
-# The contracts (internal/contracts; AGENTS.md "Contract states"). While both services run:
-# `application` is this repository, so the golden masters are published a second time under this
-# name, and `provider` is the Java repository, whose consumers' pacts this service verifies
-# unchanged. Both are decided again at the cutover.
+# The contracts (internal/contracts; AGENTS.md "Contract states"). `application` is this
+# repository, so the golden masters are qits-artifacts-goservice-golden-masters. `provider` is this
+# repository too: the Java qits-artifacts-service is retired (qits-3560), and the consumers publish
+# their pacts for qits-artifacts-goservice.
 contracts:
   application: qits-artifacts-goservice
-  provider: qits-artifacts-service
+  provider: qits-artifacts-goservice
   golden-masters: { from: golden-masters/, packages: [maven, npm, go] }
   entities: docs/entities.json
   database: docs/database/
@@ -28,7 +27,6 @@ contracts:
     qits-events-service: { packages: [maven] }
     # The public certificate held in memory (qits-3258).
     qits-certificates-service: { packages: [maven] }
-    qits-artifacts-service: { packages: [maven] }
     # The five pin sources of the GC (internal/gc/pins).
     qits-deployments-service: { packages: [maven] }
     qits-ci-service: { packages: [maven] }

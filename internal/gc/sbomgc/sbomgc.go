@@ -100,8 +100,7 @@ func (a *Adapter) Enumerate(ctx context.Context) ([]engine.Candidate, error) {
 }
 
 // Shell is the identity of a document as Enumerate names it, with no blobs
-// and no times: also for a document the old Java store holds (the
-// migration, engine.Foreign).
+// and no times.
 func Shell(repository, packageType, packageName, version string) engine.Candidate {
 	return engine.Candidate{
 		Repository: repository,

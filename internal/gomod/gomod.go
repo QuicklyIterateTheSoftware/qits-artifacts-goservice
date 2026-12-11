@@ -24,16 +24,7 @@
 //     on one volume and one database therefore see each other: a .mod and a
 //     mismatched .zip sent at once end as one 201 and one 400.
 //   - @v/list and @latest are built from rows on each read. Nothing is cached.
-//
-// # During the migration
-//
-// With the Java service configured (Deps.Upstream), a read of a version that
-// is not visible here copies the whole version from it (mod, zip, the .info
-// or its time) and then serves it from the volume.
-// @v/list and @latest are the union of both stores. A publish of a version
-// that only the Java store has copies it first, so the immutability rule
-// compares against the real bytes. Every call to the upstream is in
-// upstream.go.
+
 package gomod
 
 import (

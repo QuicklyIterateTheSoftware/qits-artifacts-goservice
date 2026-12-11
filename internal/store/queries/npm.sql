@@ -81,11 +81,6 @@ SELECT version FROM npm_dist_tag WHERE repository = $1 AND package_name = $2 AND
 INSERT INTO npm_dist_tag (repository, package_name, tag, version) VALUES ($1, $2, $3, $4)
 ON CONFLICT (repository, package_name, tag) DO UPDATE SET version = EXCLUDED.version, updated_at = now();
 
--- name: NpmInsertDistTagIfAbsent :exec
--- For a tag copied from the Java service: a tag set here stays.
-INSERT INTO npm_dist_tag (repository, package_name, tag, version) VALUES ($1, $2, $3, $4)
-ON CONFLICT (repository, package_name, tag) DO NOTHING;
-
 -- name: NpmTagsNaming :many
 -- The tags of a package that name one version.
 SELECT tag FROM npm_dist_tag
@@ -98,9 +93,6 @@ DELETE FROM npm_dist_tag WHERE repository = $1 AND package_name = $2 AND tag = $
 -- name: NpmGetTombstone :one
 SELECT tarball_sha256, collected_at FROM npm_version_tombstone
 WHERE repository = $1 AND package_name = $2 AND version = $3;
-
--- name: NpmListTombstones :many
-SELECT version FROM npm_version_tombstone WHERE repository = $1 AND package_name = $2;
 
 -- name: NpmInsertTombstone :exec
 INSERT INTO npm_version_tombstone (repository, package_name, version, tarball_sha256) VALUES ($1, $2, $3, $4)

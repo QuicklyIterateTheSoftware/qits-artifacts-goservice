@@ -8,30 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type BackfillItem struct {
-	RunID      int64
-	Type       string
-	Repository string
-	Identity   string
-	Rule       string
-	State      string
-	Bytes      int64
-	Error      string
-	Attempts   int32
-	UpdatedAt  pgtype.Timestamptz
-}
-
-type BackfillRun struct {
-	ID         int64
-	State      string
-	Pins       []byte
-	StartedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	FinishedAt pgtype.Timestamptz
-	Passes     int32
-	Note       string
-}
-
 type BlobsRecord struct {
 	ID         string
 	Repository string

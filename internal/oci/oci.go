@@ -11,7 +11,6 @@
 //	                                 answers that differ from distribution's
 //	caps and timeouts (upload.go)    1G per layer, 4M per manifest, idle timeout
 //	push watcher (manifest.go)       a stored manifest gets its rows
-//	copy on read (copyonread.go)     a miss is fetched from the Java service
 //	store lock (lock.go)             a manifest PUT waits for a running sweep
 //	handlers.App                     distribution
 //

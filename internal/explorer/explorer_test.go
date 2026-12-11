@@ -67,10 +67,10 @@ func stock(t *testing.T, env *testkit.Env) *stocked {
 	return s
 }
 
-// Every list of a stocked store, with the upstream off: the whole body, key
+// Every list of a stocked store: the whole body, key
 // order included.
 func TestLists(t *testing.T) {
-	env := start(t, nil)
+	env := start(t)
 	s := stock(t, env)
 	shared := len("the shared layer")
 	app := s.i1.size() + s.i2.size() - shared
@@ -157,7 +157,7 @@ func TestLists(t *testing.T) {
 // A repository that is not there, one of another type, and names nobody
 // published.
 func TestRefusalsAndEmptyLists(t *testing.T) {
-	env := start(t, nil)
+	env := start(t)
 	for _, c := range []struct {
 		path   string
 		status int
@@ -227,7 +227,7 @@ func TestRefusalsAndEmptyLists(t *testing.T) {
 // Who may read: the four read roles, on every route. No credential is 401
 // (the gate), another role 403.
 func TestRoles(t *testing.T) {
-	env := start(t, nil)
+	env := start(t)
 	routes := []string{
 		api + "qits/images", api + "qits/images/x/tags", api + "qits/images/x/y/tags", api + "qits/images/x/manifests", api + "qits/images/x/y/manifests",
 		api + "npm/packages", api + "npm/packages/x/versions", api + "npm/packages/@s/x/versions",
@@ -265,7 +265,7 @@ func TestRoles(t *testing.T) {
 
 // The filters of the tag and manifest lists.
 func TestFilters(t *testing.T) {
-	env := start(t, nil)
+	env := start(t)
 	s := stock(t, env)
 
 	for _, c := range []struct{ query, message string }{
@@ -374,7 +374,7 @@ func TestFilters(t *testing.T) {
 
 // The store summary of a stocked store.
 func TestSummary(t *testing.T) {
-	env := start(t, nil)
+	env := start(t)
 	want(t, env, "/artifacts/api/store/summary", `{"ociPerImageSumBytes":0,"ociUnionBytes":0,"ociMirrorBytes":0,"orphanBytes":0,`+
 		`"npmPublishedBytes":0,"npmProxyTarballBytes":0,"npmProxyPackumentBytes":0,"mavenPublishedBytes":0,"mavenProxyBytes":0,`+
 		`"daemonBinaryBytes":0,"docsBytes":0,"sbomBytes":0,"goModuleBytes":0,"diskTotalBytes":0}`)

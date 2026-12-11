@@ -18,7 +18,7 @@ import (
 // While one of them sweeps (the store lock is held exclusively), a manifest
 // PUT on the other one waits. Pulls and blob uploads do not wait.
 func TestASweepPausesManifestPUTsOfTheOtherProcess(t *testing.T) {
-	env, first := start(t, nil, nil)
+	env, first := start(t, nil)
 	otherURL, _ := second(t, env)
 	ci := env.Idp.CIRun(t)
 	mustPush(t, image(t, layer(t, 1024)), hostOf(env.URL)+"/qits/base:1", as(ci))
@@ -65,7 +65,7 @@ func TestASweepPausesManifestPUTsOfTheOtherProcess(t *testing.T) {
 
 // A writer that cannot get the lock in time is told to retry; nothing hangs.
 func TestAManifestPUTGivesUpOnALongSweep(t *testing.T) {
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config, l := randomBlob(t, 200), randomBlob(t, 2048)
 	uploadBlob(t, env.URL, "qits/app", ci, config)
@@ -97,7 +97,7 @@ func TestSweepAndPushesInTwoProcesses(t *testing.T) {
 		grace time.Duration
 	}{{"no grace period", 0}, {"with a grace period", time.Hour}} {
 		t.Run(c.name, func(t *testing.T) {
-			env, first := start(t, nil, nil)
+			env, first := start(t, nil)
 			otherURL, _ := second(t, env)
 			ci := env.Idp.CIRun(t)
 			urls := []string{env.URL, otherURL}
@@ -189,7 +189,7 @@ func TestSweepAndPushesInTwoProcesses(t *testing.T) {
 // So a chunked upload goes on in another process: the other one of a
 // deploy, or the new one after a restart.
 func TestAChunkedUploadGoesOnInAnotherProcess(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	b := randomBlob(t, 300<<10)
 	location := startUpload(t, env.URL, "qits/app", ci)

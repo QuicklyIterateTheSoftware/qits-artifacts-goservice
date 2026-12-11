@@ -41,7 +41,7 @@ func second(t testing.TB, env *testkit.Env) (url string, g *Registry) {
 }
 
 // instance is the whole service, gate included, on the volume at dataDir,
-// with env's database, idp and upstream.
+// with env's database and idp.
 func instance(t testing.TB, env *testkit.Env, dataDir string) (http.Handler, *Registry) {
 	t.Helper()
 	volume, err := blobfs.Open(dataDir)
@@ -51,8 +51,8 @@ func instance(t testing.TB, env *testkit.Env, dataDir string) (http.Handler, *Re
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	d := &app.Deps{
 		Config: env.Deps.Config, DB: env.Pool, Volume: volume,
-		Files: &files.Files{Volume: volume, DB: env.Pool}, Upstream: env.Deps.Upstream,
-		Auth: env.Deps.Auth, Guard: &ingress.PublishGuard{Validator: env.Deps.Auth, Log: log}, Log: log,
+		Files: &files.Files{Volume: volume, DB: env.Pool},
+		Auth:  env.Deps.Auth, Guard: &ingress.PublishGuard{Validator: env.Deps.Auth, Log: log}, Log: log,
 	}
 	d.Config.DataDir = dataDir
 	g, err := For(d)

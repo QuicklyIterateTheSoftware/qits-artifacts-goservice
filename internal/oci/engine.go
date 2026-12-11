@@ -25,7 +25,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // Root is the OCI engine's directory on the volume: /data/oci. It is the
@@ -80,7 +79,6 @@ type Registry struct {
 	limits config.Limits
 	idle   time.Duration // upload idle timeout
 	stall  time.Duration // download stall timeout
-	up     *upstream.Client
 	log    *slog.Logger
 	now    func() time.Time
 
@@ -156,7 +154,7 @@ func open(d *app.Deps) (*Registry, error) {
 	g := &Registry{
 		volume: d.Volume, db: db, limits: d.Config.Limits,
 		idle: d.Config.UploadIdleTimeout, stall: d.Config.DownloadStallTimeout,
-		up: d.Upstream, log: log, now: d.Clock, dir: dir,
+		log: log, now: d.Clock, dir: dir,
 	}
 	cfg := &configuration.Configuration{}
 	cfg.Storage = configuration.Storage{

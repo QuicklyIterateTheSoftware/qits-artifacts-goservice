@@ -26,8 +26,6 @@ import (
 //   - the monolithic upload: a POST with ?digest= is the whole blob
 //     (monolithic, below). Distribution alone opens a session and leaves
 //     the body unread.
-//
-// These requests never ask the Java service: a publish does not go upstream.
 func (g *Registry) upload(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
 	if r.Method == http.MethodPost {
@@ -89,7 +87,7 @@ func (g *Registry) upload(w http.ResponseWriter, r *http.Request, rt route) {
 //
 // The body is staged on the volume first, with the cap and the idle
 // timeout, and is hashed there. Only a body that hashes to the digest goes
-// into the store, through the same writer as a copied blob (storeBlob). A
+// into the store, through distribution's blob writer (storeBlob). A
 // refused upload leaves nothing; the Java service kept wrong bytes under
 // their real digest, which no client could see. Like every blob upload it
 // takes no store lock (lock.go).

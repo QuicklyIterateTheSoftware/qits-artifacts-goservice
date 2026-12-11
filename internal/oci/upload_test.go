@@ -21,7 +21,7 @@ func uploadSessions(data, name string) int {
 // A POST with ?digest= and a body is the whole blob: 201, as in the Java
 // service, and the blob is in the store.
 func TestMonolithicUpload(t *testing.T) {
-	env, _ := start(t, nil, nil)
+	env, _ := start(t, nil)
 	ci := env.Idp.CIRun(t)
 	config, layer := blobOf([]byte(`{"architecture":"amd64","os":"linux"}`)), randomBlob(t, 64<<10)
 
@@ -75,7 +75,7 @@ func TestMonolithicUpload(t *testing.T) {
 
 // What a monolithic upload refuses, and that a refusal stores nothing.
 func TestMonolithicUploadRefusals(t *testing.T) {
-	env, _ := start(t, nil, func(c *config.Config) { c.Limits.OCILayer = 64 << 10 })
+	env, _ := start(t, func(c *config.Config) { c.Limits.OCILayer = 64 << 10 })
 	ci := env.Idp.CIRun(t)
 	b, claimed := randomBlob(t, 4096), randomBlob(t, 16)
 	nothingStored := func(what string) {

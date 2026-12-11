@@ -24,12 +24,6 @@
 // reads no family table. Its two queries (queries/explorer.sql) read the
 // shared stored_file table only. No request walks the volume.
 //
-// # The migration
-//
-// While the Java service is the upstream, every route shows what is here
-// together with what is still only there: union.go. Delete that file and the
-// lines marked "upstream" with the proxy.
-//
 // # Differences from the Java service
 //
 //   - The same bytes at two paths are two files here. "Counted once" means
@@ -44,7 +38,7 @@
 //     The Java service counted bytes shared by two repositories of one type
 //     once. The seeded store has one repository per type.
 //   - A Maven file whose path is not <group>/<artifact>/<version>/<file> is
-//     not listed (only a copy from the Java service can be one).
+//     not listed (only a copy from the retired Java service made one).
 //   - Lists are in byte order where the Java service used the database's
 //     collation.
 package explorer

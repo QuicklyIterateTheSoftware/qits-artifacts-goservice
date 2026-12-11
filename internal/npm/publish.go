@@ -14,7 +14,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 // ContentHashHeader carries the publisher's content hash of the version.
@@ -192,13 +191,6 @@ func (h *registry) publish(w http.ResponseWriter, r *http.Request, repository, r
 		}
 	}
 
-	// A version that only the Java service holds counts as published, and
-	// its latest tag counts for the forward rule: read it before any write.
-	java, err := h.javaPackument(ctx, upstream.CallerOf(r), repository, pkg,
-		"it is not known whether "+pkg.full+" is published there; nothing was published")
-	if err != nil {
-		return err
-	}
 	publisher := ""
 	if claims := ingress.Publisher(ctx); claims != nil {
 		publisher = claims.Subject
@@ -208,9 +200,9 @@ func (h *registry) publish(w http.ResponseWriter, r *http.Request, repository, r
 	for _, version := range versions.obj.keys {
 		v := newVersion{
 			repository: repository, pkg: pkg, version: version, manifest: versions.obj.vals[version],
-			tags: tagsNaming(root, version), contentHash: contentHash, publisher: publisher, who: upstream.CallerOf(r),
+			tags: tagsNaming(root, version), contentHash: contentHash, publisher: publisher,
 		}
-		if err := h.publishOne(ctx, v, attachments, java); err != nil {
+		if err := h.publishOne(ctx, v, attachments); err != nil {
 			return err
 		}
 	}
@@ -247,11 +239,10 @@ type newVersion struct {
 	tags        []string
 	contentHash string
 	publisher   string
-	who         upstream.Caller
 }
 
 // publishOne checks and stores one version of a publish document.
-func (h *registry) publishOne(ctx context.Context, v newVersion, attachments node, java *javaPackage) error {
+func (h *registry) publishOne(ctx context.Context, v newVersion, attachments node) error {
 	name := v.pkg.full + "@" + v.version
 	if v.manifest.kind != kObject {
 		return refuse(http.StatusBadRequest, "the manifest for "+v.version+" is not a JSON object")
@@ -279,7 +270,7 @@ func (h *registry) publishOne(ctx context.Context, v newVersion, attachments nod
 	}
 	path, err := tarballPath(v.repository, v.pkg, v.version)
 	if err != nil {
-		// The Java service takes any version text; a file name cannot.
+		// A version text that a file name cannot hold.
 		return refuse(http.StatusBadRequest, "cannot publish "+name+": the version cannot be part of the tarball's file name "+
 			strconv.Quote(v.pkg.tarballFile(v.version)))
 	}
@@ -316,10 +307,6 @@ func (h *registry) publishOne(ctx context.Context, v newVersion, attachments nod
 			}
 		case !isNoRows(err):
 			return err
-		default:
-			if _, held := java.version(v.version); held {
-				return immutable // it lives in the Java store
-			}
 		}
 		inserted, err := q.NpmInsertVersion(ctx, store.NpmInsertVersionParams{
 			Repository: v.repository, PackageName: v.pkg.full, Version: v.version, TarballPath: path,
@@ -332,7 +319,7 @@ func (h *registry) publishOne(ctx context.Context, v newVersion, attachments nod
 			return immutable
 		}
 		for _, tag := range v.tags {
-			if err := moveTag(ctx, q, v.repository, v.pkg.full, tag, v.version, java); err != nil {
+			if err := moveTag(ctx, q, v.repository, v.pkg.full, tag, v.version); err != nil {
 				return err
 			}
 		}
@@ -351,7 +338,7 @@ func (h *registry) publishOne(ctx context.Context, v newVersion, attachments nod
 	}
 	// The first content hash of a version wins. Another value is a 409, and
 	// as in the Java service the version stays published.
-	err = contenthash.Record(ctx, h.d, v.who, contenthash.Entry{
+	err = contenthash.Record(ctx, h.d, contenthash.Entry{
 		Repository: v.repository, Ecosystem: contenthash.NPM, Name: v.pkg.full, Version: v.version, Value: v.contentHash,
 	})
 	var conflict *contenthash.ConflictError
@@ -359,7 +346,7 @@ func (h *registry) publishOne(ctx context.Context, v newVersion, attachments nod
 	case errors.As(err, &conflict):
 		return refuse(http.StatusConflict, conflict.Error())
 	case err != nil:
-		return javaError(err, name+" is published, its content hash is not recorded")
+		return err
 	}
 	return nil
 }

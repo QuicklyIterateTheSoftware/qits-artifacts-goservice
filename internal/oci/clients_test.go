@@ -24,7 +24,7 @@ func TestDocker(t *testing.T) {
 	if out, err := exec.Command("docker", "info").CombinedOutput(); err != nil {
 		t.Skipf("the docker daemon does not answer: %s", out)
 	}
-	env, g := start(t, nil, nil)
+	env, g := start(t, nil)
 	env.Idp.GrantRoles = []string{testkit.RoleCIRun}
 	host := hostOf(env.URL)
 	config := t.TempDir()

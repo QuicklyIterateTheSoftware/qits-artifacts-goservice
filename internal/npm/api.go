@@ -15,8 +15,7 @@ import (
 
 // The Go API of the npm store, for the families that read or clean it: the
 // explorer (lists), the GC and the purge (candidates, keep closure, Delete)
-// and the content-hash reads. All of it reads the local store only; none of
-// it asks the Java service.
+// and the content-hash reads.
 
 // Package is one package of a repository.
 type Package struct {
@@ -39,15 +38,15 @@ type Version struct {
 	Integrity   string // sha512-<base64>
 	Shasum      string // SHA-1, hex
 	// PublishedAt is when the version row was written (the explorer's
-	// publishedAt). For a version copied from the Java service it is the
-	// time of the copy.
+	// publishedAt). For a version copied from the retired Java service it
+	// is the time of the copy.
 	PublishedAt time.Time
 	// StoredAt is when the bytes arrived (the GC's grace window).
 	StoredAt time.Time
 	// AccessedAt is the last tarball GET or HEAD, written at most once an
 	// hour; nil when never read.
 	AccessedAt *time.Time
-	// Source is "publish" or "upstream" (copied from the Java service).
+	// Source is "publish" or "upstream" (copied from the retired Java service).
 	Source string
 	// PublishedBy is the publisher's token subject; "" for a copy.
 	PublishedBy string

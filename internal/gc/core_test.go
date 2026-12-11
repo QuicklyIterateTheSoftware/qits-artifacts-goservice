@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,7 +18,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -500,78 +498,46 @@ func TestASecondSweepIsRefusedWhileOneRuns(t *testing.T) {
 	release()
 }
 
-// THE MIGRATION RULE: while the Java service is the upstream, a sweep
-// deletes a dead identity only when the old store's census does not name
-// it. A census that fails keeps the whole type. Maven, npm, Go and SBOMs
-// keep everything. The plan says the same and is executable.
-func TestWhileTheJavaServiceIsTheUpstreamOnlyWhatItDoesNotHoldIsDeleted(t *testing.T) {
-	var asked []string
-	java := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != upstream.CensusPath {
-			http.NotFound(w, r)
-			return
-		}
-		q := r.URL.Query()
-		asked = append(asked, q.Get("type")+" "+q.Get("cursor"))
-		if q.Get("limit") != "500" {
-			http.Error(w, "limit", http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch q.Get("type") + " " + q.Get("cursor") {
-		case "docs ":
-			_, _ = w.Write([]byte(`{"items":[{"type":"docs","repository":"docs","identity":"site@0","blobs":[]}],"nextCursor":"c1"}`))
-		case "docs c1":
-			_, _ = w.Write([]byte(`{"items":[{"type":"docs","repository":"docs","identity":"site@1","blobs":[{"digest":"sha256:aa","size":3}]}],"nextCursor":null}`))
-		default:
-			http.Error(w, "census broken", http.StatusServiceUnavailable)
-		}
-	})
+// Every type is judged by its own rule, the closure types too: a sweep
+// deletes each dead identity it planned, and no type keeps its dead.
+func TestEveryTypeDeletesItsDead(t *testing.T) {
 	old := time.Now().Add(-48 * time.Hour)
 	dead := func(repository, identity, key string) engine.Dead {
 		return engine.Dead{Identity: engine.Identity{Repository: repository, Identity: identity, Rule: "dead"}, StampedAt: old,
 			Blobs: []engine.Blob{{Key: key, ID: strings.Repeat(key, 32), Size: 3, StoredAt: old}}}
 	}
-	var docsGiven, daemonsGiven, mavenGiven []engine.Plan
-	env, _ := start(t, testkit.Options{Java: java}, nil, func(d *app.Deps, s settings.Settings) []strategy {
-		return []strategy{
-			fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, given: &docsGiven, planned: engine.Plan{
-				Dead: []engine.Dead{dead("docs", "site@1", "aa"), dead("docs", "site@2", "bb")}}},
-			fakeStrategy{t: repositories.DaemonBinaries, class: "DaemonBinariesGcStrategy", pinned: true, given: &daemonsGiven, planned: engine.Plan{
-				Dead: []engine.Dead{dead("daemons", "d@1", "cc")}}},
-			fakeStrategy{t: repositories.MavenPackages, class: "MavenGcStrategy", pinned: true, given: &mavenGiven, planned: engine.Plan{
-				Dead: []engine.Dead{dead("maven", "g:a:1", "dd")}}},
-		}
-	})
-	if MigrationBlock(env.Deps) == "" {
-		t.Fatal("the purge's migration rule is off with an upstream")
+	given := map[string]*[]engine.Plan{}
+	var fakes []strategy
+	for _, c := range []struct {
+		t        repositories.Type
+		class    string
+		identity string
+		key      string
+	}{
+		{repositories.Docs, "DocsGcStrategy", "site@1", "aa"},
+		{repositories.DaemonBinaries, "DaemonBinariesGcStrategy", "d@1", "cc"},
+		{repositories.MavenPackages, "MavenGcStrategy", "g:a:1", "dd"},
+		{repositories.NPMPackages, "NpmGcStrategy", "p@1.0.0", "ee"},
+		{repositories.GoModules, "GoModulesGcStrategy", "m@v1.0.0", "ff"},
+		{repositories.SBOMs, "SbomGcStrategy", "maven/g:a@1", "11"},
+	} {
+		plans := &[]engine.Plan{}
+		given[c.t.Wire()] = plans
+		fakes = append(fakes, fakeStrategy{t: c.t, class: c.class, pinned: true, given: plans, planned: engine.Plan{
+			Dead: []engine.Dead{dead(c.t.Wire(), c.identity, c.key)}}})
 	}
+	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return fakes })
 
 	plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.System(t), suppliedPins))
 	if !plan.Executable || len(plan.PinFailures) != 0 {
 		t.Fatalf("plan: executable %v, %v", plan.Executable, plan.PinFailures)
 	}
-	byType := map[string]typePlan{}
 	for _, line := range plan.Types {
-		byType[line.Type] = line
-	}
-	docs := byType[repositories.Docs.Wire()]
-	if len(docs.Dead) != 1 || docs.Dead[0].Identity != "site@2" || len(docs.Kept) != 1 ||
-		docs.Kept[0].Identity != "site@1" || docs.Kept[0].Rule != heldByOldStore || docs.BlobsSweepable != 1 {
-		t.Errorf("plan docs: %+v", docs)
-	}
-	daemons := byType[repositories.DaemonBinaries.Wire()]
-	if daemons.Error == nil || !strings.Contains(*daemons.Error, "census of daemon-binaries could not be read") || len(daemons.Dead) != 0 {
-		t.Errorf("plan daemons: %+v", daemons)
-	}
-	maven := byType[repositories.MavenPackages.Wire()]
-	if len(maven.Dead) != 0 || len(maven.Kept) != 1 || maven.Kept[0].Rule != closureWaits {
-		t.Errorf("plan maven: %+v", maven)
-	}
-	// Only the types with dead identities and no closure read the census.
-	for _, a := range asked {
-		if !strings.HasPrefix(a, "docs ") && !strings.HasPrefix(a, "daemon-binaries ") {
-			t.Errorf("a census read of another type: %q", a)
+		if given[line.Type] == nil {
+			continue
+		}
+		if line.Error != nil || len(line.Dead) != 1 || len(line.Kept) != 0 {
+			t.Errorf("plan %s: %+v", line.Type, line)
 		}
 	}
 
@@ -579,20 +545,9 @@ func TestWhileTheJavaServiceIsTheUpstreamOnlyWhatItDoesNotHoldIsDeleted(t *testi
 	if sweep.Aborted != nil {
 		t.Fatalf("the sweep aborted: %s", *sweep.Aborted)
 	}
-	if len(docsGiven) != 1 || len(docsGiven[0].Dead) != 1 || docsGiven[0].Dead[0].Identity.Identity != "site@2" {
-		t.Errorf("docs apply: %+v", docsGiven)
-	} else if _, kept := docsGiven[0].Retained["aa"]; !kept {
-		t.Errorf("the blob of the held identity is not retained: %+v", docsGiven[0].Retained)
-	}
-	if len(daemonsGiven) != 0 {
-		t.Errorf("daemons applied with a failed census: %+v", daemonsGiven)
-	}
-	if len(mavenGiven) == 1 && len(mavenGiven[0].Dead) != 0 {
-		t.Errorf("maven deleted while the upstream is on: %+v", mavenGiven)
-	}
-	for _, line := range sweep.Types {
-		if line.Type == repositories.DaemonBinaries.Wire() && (line.Error == nil || !strings.Contains(*line.Error, "census of daemon-binaries")) {
-			t.Errorf("sweep daemons: %+v", line)
+	for wire, plans := range given {
+		if len(*plans) != 1 || len((*plans)[0].Dead) != 1 {
+			t.Errorf("%s apply: %+v", wire, *plans)
 		}
 	}
 }

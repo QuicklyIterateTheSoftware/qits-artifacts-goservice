@@ -16,10 +16,8 @@ import (
 	v2 "github.com/distribution/distribution/v3/registry/api/v2"
 	"github.com/gorilla/mux"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/upstream"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 )
 
@@ -143,38 +141,16 @@ func pusher(r *http.Request) bool {
 	return c != nil && c.HasRole(ingress.RoleCIRun)
 }
 
-// upstreamError answers a failed read from the Java service. A read that
-// misses here while the Java service cannot be asked is not a 404: the
-// caller must not take the image for absent.
-func (g *Registry) upstreamError(w http.ResponseWriter, r *http.Request, err error) {
-	g.log.Warn("oci: a local miss could not be answered by the Java service", "path", r.URL.Path, "error", err)
-	var se *upstream.StatusError
-	var tooLarge *blobfs.TooLargeError
-	switch {
-	case errors.As(err, &se) && se.Status == http.StatusUnauthorized:
-		writeError(w, se.Status, "UNAUTHORIZED", "the Java artifact service refused this credential", nil)
-	case errors.As(err, &se) && se.Status == http.StatusForbidden:
-		writeError(w, se.Status, "DENIED", "the Java artifact service refused this credential", nil)
-	case errors.As(err, &tooLarge):
-		writeError(w, http.StatusBadGateway, "SIZE_INVALID", "the Java artifact service holds this under a size this registry does not take", nil)
-	default:
-		writeError(w, http.StatusBadGateway, "UNAVAILABLE", "this registry has no copy yet, and the Java artifact service could not answer", nil)
-	}
-}
-
 // --- tags ---
 
-// tagPage is one page of the Java service's tag list.
+// tagPage is the answer of the tag list.
 type tagPage struct {
 	Name string   `json:"name"`
 	Tags []string `json:"tags"`
 }
 
-// upstreamTagPage is the page size asked of the Java service (its maximum).
-const upstreamTagPage = 1000
-
-// listTags answers GET /v2/<name>/tags/list: the tags in the store, joined
-// with the Java service's while it is the upstream. An image nobody pushed
+// listTags answers GET /v2/<name>/tags/list: the tags in the store. An
+// image nobody pushed
 // answers 200 with an empty list (a pact of qits-maintenance reads it so);
 // distribution alone would answer 404 NAME_UNKNOWN.
 func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
@@ -200,45 +176,6 @@ func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
 			return
 		}
 		for _, t := range local {
-			set[t] = struct{}{}
-		}
-	}
-	if g.up.Enabled() {
-		held := len(set)
-		theirs := map[string]struct{}{}
-		listing := upstream.Listing(ctx)
-		last := ""
-		for range 1000 { // a bound, not a rule: a million tags
-			var page tagPage
-			path := "/v2/" + rt.name + "/tags/list?n=" + strconv.Itoa(upstreamTagPage)
-			if last != "" {
-				path += "&last=" + url.QueryEscape(last)
-			}
-			err := g.up.GetJSON(listing, upstream.CallerOf(r), path, 4<<20, &page)
-			if errors.Is(err, upstream.ErrNotFound) || errors.Is(err, upstream.ErrOff) {
-				break
-			}
-			if err != nil && held > 0 && upstream.Outage(err) {
-				// The Java service failed: the tags held here alone.
-				g.log.Warn("oci: the Java service failed; the tag list names this store's tags only", "name", rt.name, "error", err)
-				upstream.MarkLocalOnly(w)
-				clear(theirs)
-				break
-			}
-			if err != nil {
-				// Half a list would read as "these are all the tags".
-				g.upstreamError(w, r, err)
-				return
-			}
-			for _, t := range page.Tags {
-				theirs[t] = struct{}{}
-			}
-			if len(page.Tags) < upstreamTagPage {
-				break
-			}
-			last = page.Tags[len(page.Tags)-1]
-		}
-		for t := range theirs {
 			set[t] = struct{}{}
 		}
 	}

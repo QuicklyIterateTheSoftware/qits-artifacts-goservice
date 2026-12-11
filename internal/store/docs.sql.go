@@ -248,32 +248,6 @@ func (q *Queries) DocsInsertStoredFiles(ctx context.Context, arg DocsInsertStore
 	return err
 }
 
-const docsInsertUnstoredFiles = `-- name: DocsInsertUnstoredFiles :exec
-INSERT INTO docs_file (repository, name, version, path, media_type)
-SELECT $1, $2, $3,
-       unnest($4::text[]), unnest($5::text[])
-`
-
-type DocsInsertUnstoredFilesParams struct {
-	Repository string
-	Name       string
-	Version    string
-	Paths      []string
-	MediaTypes []string
-}
-
-// The file list of a version taken from the Java service: no bytes yet.
-func (q *Queries) DocsInsertUnstoredFiles(ctx context.Context, arg DocsInsertUnstoredFilesParams) error {
-	_, err := q.db.Exec(ctx, docsInsertUnstoredFiles,
-		arg.Repository,
-		arg.Name,
-		arg.Version,
-		arg.Paths,
-		arg.MediaTypes,
-	)
-	return err
-}
-
 const docsListAllVersions = `-- name: DocsListAllVersions :many
 SELECT repository, name, version, file_count, total_bytes, published_at, accessed_at, published_by, source, stored_at, meta FROM docs_site
 WHERE repository = $1
@@ -400,38 +374,6 @@ func (q *Queries) DocsListSiteVersions(ctx context.Context, arg DocsListSiteVers
 		return nil, err
 	}
 	return items, nil
-}
-
-const docsMarkFileStored = `-- name: DocsMarkFileStored :execrows
-UPDATE docs_file SET size_bytes = $5, sha256 = $6, media_type = $7
-WHERE repository = $1 AND name = $2 AND version = $3 AND path = $4
-`
-
-type DocsMarkFileStoredParams struct {
-	Repository string
-	Name       string
-	Version    string
-	Path       string
-	SizeBytes  *int64
-	Sha256     *string
-	MediaType  string
-}
-
-// A file's bytes arrived from the Java service.
-func (q *Queries) DocsMarkFileStored(ctx context.Context, arg DocsMarkFileStoredParams) (int64, error) {
-	result, err := q.db.Exec(ctx, docsMarkFileStored,
-		arg.Repository,
-		arg.Name,
-		arg.Version,
-		arg.Path,
-		arg.SizeBytes,
-		arg.Sha256,
-		arg.MediaType,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const docsStoredTotals = `-- name: DocsStoredTotals :many

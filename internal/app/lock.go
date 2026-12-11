@@ -41,7 +41,8 @@ func Lock(ctx context.Context, pool Acquirer, name string) (release func(), ok b
 // one of them, so no client string can reach a lock of the one-key form:
 // Lock, the OCI store lock, the migrator.
 const (
-	LockClassOCITag     = 1
+	// 1 was the OCI tag lock, which only held off the copy from the Java
+	// service.
 	LockClassNPMPackage = 2
 	LockClassPath       = 3 // files: one stored_file path
 )

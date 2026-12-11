@@ -53,23 +53,3 @@ func Dir(repository, name, version string) (string, error) {
 	segments := append(strings.Split(name, "/"), "-", version)
 	return repositories.Path(repositories.Docs, repository, segments...)
 }
-
-// wirePath is a version's path on the Java service, for a call that does not
-// come from a request path. Each name segment is escaped on its own, so the
-// slashes of a nested name stay slashes.
-func wirePath(repository, name, version string) string {
-	parts := strings.Split(name, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	return Mount + "/" + url.PathEscape(repository) + "/" + strings.Join(parts, "/") + "/-/" + url.PathEscape(version)
-}
-
-// wireFilePath is one file's path on the Java service.
-func wireFilePath(repository, name, version, file string) string {
-	parts := strings.Split(file, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	return wirePath(repository, name, version) + "/" + strings.Join(parts, "/")
-}

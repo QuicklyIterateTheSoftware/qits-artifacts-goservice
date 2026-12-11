@@ -26,7 +26,7 @@ type Entry struct {
 	// StoredAt is when the bytes arrived on this volume (the GC grace
 	// window). Zero from Versions and Find, which do not read the file row.
 	StoredAt time.Time
-	// Source is "publish" or "upstream" (copied from the Java service).
+	// Source is "publish" or "upstream" (copied from the retired Java service).
 	Source string
 }
 

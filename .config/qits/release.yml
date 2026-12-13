@@ -27,9 +27,9 @@ contracts:
     qits-events-service: { packages: [maven] }
     # The public certificate held in memory (qits-3258).
     qits-certificates-service: { packages: [maven] }
-    # The five pin sources of the GC (internal/gc/pins).
+    # The four pin sources of the GC (internal/gc/pins); qits-ci's daemon pin
+    # went with qits-ci (qits-3878).
     qits-deployments-service: { packages: [maven] }
-    qits-ci-service: { packages: [maven] }
     qits-maintenance-service: { packages: [maven] }
     qits-workspaces-goservice: { packages: [maven] }
     qits-projects-service: { packages: [maven] }

@@ -13,16 +13,16 @@ import (
 )
 
 // FAIL CLOSED, ONE PIN SOURCE AT A TIME, on a store with dead identities.
-// Each of the five sources fails alone, once as a supplied member that is
+// Each of the four sources fails alone, once as a supplied member that is
 // missing and once as an HTTP reader whose service answers 503. Every time:
 // the sweep answers 200 with "aborted" and deletes nothing, and the plan
-// says executable:false. With all five answering, the same store is swept.
+// says executable:false. With all four answering, the same store is swept.
+// The retired qits-ci daemon is no source (qits-3878).
 func TestEachPinSourceAloneFailsTheWholeRun(t *testing.T) {
-	// The five pin services, as one stub: <base>/<service>/api/...
+	// The four pin services, as one stub: <base>/<service>/api/...
 	documents := map[string]string{
 		"/deployments/api/pins": `{"pins":[{"applicationName":"app","shas":["2026.1.1"]}]}`,
-		"/ci/api/daemon":        `{"daemonName":"ci-daemon","daemonVersion":"2026.1.1","previousDaemonVersion":"","source":"adopted"}`,
-		"/maintenance/api/pins": `{"generatedAt":"2026-09-04T20:00:00Z","repositories":[],"pins":[{"ecosystem":"maven","name":"eu.wohlben.qits:lib","version":"2026.1.1"},` +
+		"/maintenance/api/pins": `{"generatedAt":"2026-09-04T20:00:00Z","repositories":[],"pins":[{"ecosystem":"daemon","name":"ci-daemon","version":"2026.1.1"},{"ecosystem":"maven","name":"eu.wohlben.qits:lib","version":"2026.1.1"},` +
 			`{"ecosystem":"npm","name":"pkg","version":"2026.1.1"},{"ecosystem":"go","name":"` + goLib + `","version":"v0.1.0"}]}`,
 		"/workspaces/api/pins": `{"generatedAt":"2026-09-05T06:00:00Z","pins":[]}`,
 		"/projects/api/pins":   `{"generatedAt":"2026-09-05T06:00:00Z","pins":[]}`,
@@ -41,7 +41,6 @@ func TestEachPinSourceAloneFailsTheWholeRun(t *testing.T) {
 	defer stub.Close()
 	env := realStore(t, testkit.Options{}, func(s *settings.Settings) {
 		s.Deployments.BaseURL = stub.URL + "/deployments/api"
-		s.CI.BaseURL = stub.URL + "/ci/api"
 		s.Maintenance.BaseURL = stub.URL + "/maintenance/api"
 		s.Workspaces.BaseURL = stub.URL + "/workspaces/api"
 		s.Projects.BaseURL = stub.URL + "/projects/api"
@@ -80,7 +79,6 @@ func TestEachPinSourceAloneFailsTheWholeRun(t *testing.T) {
 
 	members := []struct{ member, service, path string }{
 		{"deployments", "qits-platform-deployments", "/deployments/api/pins"},
-		{"ciDaemon", "qits-ci", "/ci/api/daemon"},
 		{"dependencies", "qits-platform-maintenance", "/maintenance/api/pins"},
 		{"workspaceLaunches", "qits-workspaces", "/workspaces/api/pins"},
 		{"projectLaunches", "qits-projects", "/projects/api/pins"},
@@ -97,7 +95,7 @@ func TestEachPinSourceAloneFailsTheWholeRun(t *testing.T) {
 		down.Store("")
 	}
 
-	// All five answer: the run reads its pins over HTTP and deletes the dead.
+	// All four answer: the run reads its pins over HTTP and deletes the dead.
 	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", system, ""))
 	if sweep.Aborted != nil {
 		t.Fatalf("with every source answering: %s", *sweep.Aborted)

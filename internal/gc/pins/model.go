@@ -1,7 +1,7 @@
 // Package pins is what the platform still needs from this store: the pins of
 // one GC run (java-surface.md, Part 16 sections 3 and 4).
 //
-// A run reads the five sources once: from the documents in the request
+// A run reads the four sources once: from the documents in the request
 // (supplied mode) or over HTTP (fetch mode), never both. One source that
 // does not answer makes the pins incomplete, and an incomplete run deletes
 // nothing.
@@ -60,7 +60,8 @@ type Source struct {
 type Pins struct {
 	// Deployments: application name -> the image tags its deployments pin.
 	Deployments map[string]Set
-	// DaemonName and DaemonVersions: the CI daemon ladder.
+	// DaemonName and DaemonVersions: the CI daemon ladder. Only a supplied
+	// ciDaemon fills them, and Blobs, since qits-ci retired (qits-3878).
 	DaemonName     string
 	DaemonVersions Set
 	// Blobs: sha256 ids (64 hex) a pin names directly.
@@ -72,8 +73,9 @@ type Pins struct {
 	WorkspaceLaunchImages, ProjectLaunchImages Set
 	// Failures: one sentence per source that did not answer.
 	Failures []string
-	// Sources: the five sources, in the order deployments, ci, maintenance,
-	// workspaces, projects.
+	// Sources: the four sources, in the order deployments, maintenance,
+	// workspaces, projects; a supplied ciDaemon (retired, qits-3878) after
+	// deployments.
 	Sources []Source
 }
 

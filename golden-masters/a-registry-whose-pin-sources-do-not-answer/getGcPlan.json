@@ -28,22 +28,11 @@
     "",
     "",
     "",
-    "",
     ""
   ],
   "pins": [
     {
       "source": "qits-platform-deployments",
-      "url": "",
-      "answered": false,
-      "outcome": "",
-      "readAt": "2026-01-01T00:00:00Z",
-      "tookMillis": 0,
-      "pinCount": 0,
-      "keeps": []
-    },
-    {
-      "source": "qits-ci",
       "url": "",
       "answered": false,
       "outcome": "",

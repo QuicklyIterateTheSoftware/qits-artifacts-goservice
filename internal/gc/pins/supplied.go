@@ -12,7 +12,6 @@ import (
 // (GcSuppliedPins). Each member is the answer of one pin source, unchanged:
 //
 //	{"pins": {"deployments":       <body of GET /deployments/api/pins>,
-//	          "ciDaemon":          <body of GET /ci/api/daemon>,
 //	          "dependencies":      <body of GET /maintenance/api/pins>,
 //	          "workspaceLaunches": <body of GET /workspaces/api/pins>,
 //	          "projectLaunches":   <body of GET /projects/api/pins>}}
@@ -21,6 +20,11 @@ import (
 // pinned": the run then refuses, as it does when a service is out of reach.
 // Other members of "pins" are ignored (an old orchestrator still sends
 // configuredImages).
+//
+// CIDaemon is the exception: qits-ci is retired (qits-3382), so a nil
+// CIDaemon is no source at all, not a failed one (qits-3878). An older
+// orchestrator's "ciDaemon" (the body of the retired GET /ci/api/daemon) is
+// still read when sent.
 type Supplied struct {
 	Deployments, CIDaemon, Dependencies, WorkspaceLaunches, ProjectLaunches json.RawMessage
 }
@@ -63,7 +67,7 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 	}
 	var members map[string]json.RawMessage
 	if !isObject(pins) || json.Unmarshal(pins, &members) != nil {
-		return nil, errors.New("'pins' must be an object holding 'deployments', 'ciDaemon', 'dependencies'," +
+		return nil, errors.New("'pins' must be an object holding 'deployments', 'dependencies'," +
 			" 'workspaceLaunches' and 'projectLaunches'")
 	}
 	member := func(name string) json.RawMessage {

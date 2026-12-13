@@ -141,7 +141,8 @@ func parseDeployments(doc any, origin string) ([]applicationPin, error) {
 	return pins, nil
 }
 
-// parseDaemon reads the answer of GET /ci/api/daemon:
+// parseDaemon reads the answer of the retired GET /ci/api/daemon, as an older
+// orchestrator still supplies it (qits-3878):
 //
 //	{"daemonName":"qits-ci-daemon","daemonVersion":"…","previousDaemonVersion":"…","source":"adopted"}
 //

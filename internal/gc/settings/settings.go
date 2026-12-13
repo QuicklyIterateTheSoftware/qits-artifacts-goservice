@@ -35,7 +35,7 @@ type TypeEntry struct {
 
 // PinSource is one service the GC reads pins from.
 type PinSource struct {
-	// BaseURL is the service's API base, e.g. https://ci.qits.<domain>/ci/api.
+	// BaseURL is the service's API base, e.g. https://projects.qits.<domain>/projects/api.
 	BaseURL string
 	// Timeout is the limit of one read.
 	Timeout time.Duration
@@ -48,8 +48,9 @@ type Settings struct {
 	Grace time.Duration
 	// Types is the configuration per type, by wire name ("oci-images").
 	Types map[string]TypeEntry
-	// The five pin sources.
-	Deployments, CI, Maintenance, Workspaces, Projects PinSource
+	// The four pin sources. qits-ci's daemon pin was the fifth until qits-ci
+	// retired (qits-3878).
+	Deployments, Maintenance, Workspaces, Projects PinSource
 	// GoModulePrefix is the prefix of the platform's own Go modules
 	// (qits.<domain>). The SBOM keep rule maps a Go SBOM to a module with it.
 	// Empty: no Go module counts as present.
@@ -76,7 +77,7 @@ func Defaults(domain string) Settings {
 			"docs": own(), "sboms": own(), "go-modules": own(),
 			"ci-screenshots": {Strategy: Excluded}, "ci-videos": {Strategy: Excluded}, "ci-baselines": {Strategy: Excluded},
 		},
-		Deployments: source("deployments"), CI: source("ci"), Maintenance: source("maintenance"),
+		Deployments: source("deployments"), Maintenance: source("maintenance"),
 		Workspaces: source("workspaces"), Projects: source("projects"),
 	}
 	if domain != "" {
@@ -103,7 +104,7 @@ func FromEnv(domain string) (Settings, error) {
 	for _, p := range []struct {
 		key string
 		at  *PinSource
-	}{{"CD", &s.Deployments}, {"CI", &s.CI}, {"MAINTENANCE", &s.Maintenance}, {"WORKSPACES", &s.Workspaces}, {"PROJECTS", &s.Projects}} {
+	}{{"CD", &s.Deployments}, {"MAINTENANCE", &s.Maintenance}, {"WORKSPACES", &s.Workspaces}, {"PROJECTS", &s.Projects}} {
 		if v := env("QITS_ARTIFACTS_GC_PINS_" + p.key + "_BASE_URL"); v != "" {
 			p.at.BaseURL = strings.TrimRight(v, "/")
 		}

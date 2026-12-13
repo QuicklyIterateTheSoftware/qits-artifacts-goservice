@@ -1370,12 +1370,6 @@
                   }
                 ]
               },
-              "ciDaemon": {
-                "daemonName": "qits-ci-daemon",
-                "daemonVersion": "2026.805.1",
-                "previousDaemonVersion": "",
-                "source": "adopted"
-              },
               "dependencies": {
                 "generatedAt": "2026-09-04T20:00:00Z",
                 "repositories": [
@@ -1541,12 +1535,6 @@
                   }
                 ]
               },
-              "ciDaemon": {
-                "daemonName": "qits-ci-daemon",
-                "daemonVersion": "2026.805.1",
-                "previousDaemonVersion": "",
-                "source": "adopted"
-              },
               "dependencies": {
                 "generatedAt": "2026-09-04T20:00:00Z",
                 "repositories": [
@@ -1627,12 +1615,6 @@
                     ]
                   }
                 ]
-              },
-              "ciDaemon": {
-                "daemonName": "qits-ci-daemon",
-                "daemonVersion": "2026.805.1",
-                "previousDaemonVersion": "",
-                "source": "adopted"
               },
               "dependencies": {
                 "generatedAt": "2026-09-04T20:00:00Z",
@@ -1859,12 +1841,6 @@
                     ]
                   }
                 ]
-              },
-              "ciDaemon": {
-                "daemonName": "qits-ci-daemon",
-                "daemonVersion": "2026.805.1",
-                "previousDaemonVersion": "",
-                "source": "adopted"
               },
               "dependencies": {
                 "generatedAt": "2026-09-04T20:00:00Z",

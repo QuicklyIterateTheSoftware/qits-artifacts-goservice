@@ -40,18 +40,6 @@
       ]
     },
     {
-      "source": "supplied: qits-ci",
-      "url": "",
-      "answered": true,
-      "outcome": "daemon qits-ci-daemon, 1 ladder rungs pinned (source: adopted)",
-      "readAt": "2026-01-01T00:00:00Z",
-      "tookMillis": 0,
-      "pinCount": 0,
-      "keeps": [
-        "qits-ci-daemon@2026.805.1"
-      ]
-    },
-    {
       "source": "supplied: qits-platform-maintenance",
       "url": "",
       "answered": true,

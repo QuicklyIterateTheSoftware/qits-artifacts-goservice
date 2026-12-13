@@ -47,13 +47,13 @@ type Reader struct {
 
 // NewReader builds the reader of one service instance.
 //
-// The five HTTP reads go through the platform's outbound transport (httpx):
+// The four HTTP reads go through the platform's outbound transport (httpx):
 // it adds the platform headers and the service's own bearer from d.Tokens.
 // With no token source the request has no Authorization header; the edge
 // then answers 401 and that source fails the run closed.
 //
 // The transport sends the bearer only to https hosts under the platform
-// domain and to the origins of the five configured base URLs. A base URL is
+// domain and to the origins of the four configured base URLs. A base URL is
 // the operator's setting and names a platform service, so its origin may get
 // the bearer (the Java service sends it to whatever is configured).
 //
@@ -64,7 +64,7 @@ func NewReader(d *app.Deps, s settings.Settings) *Reader {
 	if d.Tokens != nil {
 		transport.Tokens = d.Tokens
 	}
-	for _, source := range []settings.PinSource{s.Deployments, s.CI, s.Maintenance, s.Workspaces, s.Projects} {
+	for _, source := range []settings.PinSource{s.Deployments, s.Maintenance, s.Workspaces, s.Projects} {
 		if u, err := url.Parse(source.BaseURL); err == nil && u.Host != "" {
 			transport.AllowedHosts = append(transport.AllowedHosts, u.Scheme+"://"+u.Host)
 		}
@@ -92,10 +92,15 @@ type origin struct {
 // missing member is a failed source.
 //
 // Read never fails. A source that did not answer is in Pins.Failures and in
-// its Source entry (Answered false), and its keep sets are empty. All five
-// sources are always asked, in the order deployments, ci, maintenance,
+// its Source entry (Answered false), and its keep sets are empty. All four
+// sources are always asked, in the order deployments, maintenance,
 // workspaces, projects: a run that stopped at the first failure would hide
-// the other four.
+// the other three.
+//
+// qits-ci and its daemon are retired (qits-3382): the daemon ladder is no
+// source any more, and is never read over HTTP. A supplied "ciDaemon" an
+// older caller still sends is read as before, in its old place after
+// deployments; an absent one is no source and no failure (qits-3878).
 func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	fetched := func(service string, source settings.PinSource, suffix string) origin {
 		address := source.BaseURL + suffix
@@ -111,13 +116,14 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	var deployments, ci, maintenance, workspaces, projects origin
 	if supplied == nil {
 		deployments = fetched(serviceDeployments, r.settings.Deployments, "/pins")
-		ci = fetched(serviceCI, r.settings.CI, "/daemon")
 		maintenance = fetched(serviceMaintenance, r.settings.Maintenance, "/pins")
 		workspaces = fetched(serviceWorkspaces, r.settings.Workspaces, "/pins")
 		projects = fetched(serviceProjects, r.settings.Projects, "/pins")
 	} else {
 		deployments = given(serviceDeployments, supplied.Deployments, "deployments")
-		ci = given(serviceCI, supplied.CIDaemon, "ciDaemon")
+		if supplied.CIDaemon != nil && !isNull(supplied.CIDaemon) {
+			ci = given(serviceCI, supplied.CIDaemon, "ciDaemon")
+		}
 		maintenance = given(serviceMaintenance, supplied.Dependencies, "dependencies")
 		workspaces = given(serviceWorkspaces, supplied.WorkspaceLaunches, "workspaceLaunches")
 		projects = given(serviceProjects, supplied.ProjectLaunches, "projectLaunches")
@@ -262,6 +268,10 @@ func (r *Reader) foldDependencies(p *Pins, o origin) {
 // The failure sentence is "<source> <kind>: IllegalStateException: <why>".
 // The exception name is the Java service's and is on the wire.
 func (r *Reader) fold(p *Pins, o origin, kind string, into func(doc any) (outcome string, pinCount int, keeps []string, err error)) {
+	if o.document == nil {
+		// A source not asked (the retired ci daemon, not supplied): no entry.
+		return
+	}
 	started := r.clock()
 	entry := Source{Source: o.name, URL: o.url, ReadAt: started, Keeps: []string{}}
 	doc, err := o.document()

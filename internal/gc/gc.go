@@ -143,7 +143,7 @@ func (g *GC) supplied(w http.ResponseWriter, r *http.Request) (*pins.Supplied, b
 		}
 	}
 	httpkit.Message(w, http.StatusBadRequest,
-		`the gc request body must be {"pins":{"deployments":…,"ciDaemon":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…}} or absent: `+err.Error())
+		`the gc request body must be {"pins":{"deployments":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…}} or absent: `+err.Error())
 	return nil, false
 }
 

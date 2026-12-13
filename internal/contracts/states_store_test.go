@@ -11,12 +11,10 @@ import (
 
 // fxGcPins is the pin document that qits-orchestrator supplies to the plan
 // and the sweep: one member per pin source, each in the shape of its
-// source. No pin names the contract daemon. No set-up sends it; it is the
+// source. No ciDaemon: qits-ci is retired (qits-3878). No pin names the contract daemon. No set-up sends it; it is the
 // body of the recorded GC calls.
 const fxGcPins = "{\"pins\":{" +
 	"\"deployments\":{\"pins\":[{\"applicationName\":\"qits-artifacts\",\"shas\":[\"aaaa\",\"bbbb\"]}]}," +
-	"\"ciDaemon\":{\"daemonName\":\"qits-ci-daemon\",\"daemonVersion\":\"2026.805.1\"," +
-	"\"previousDaemonVersion\":\"\",\"source\":\"adopted\"}," +
 	"\"dependencies\":{\"generatedAt\":\"2026-09-04T20:00:00Z\"," +
 	"\"repositories\":[{\"name\":\"qits-githost-service\",\"status\":\"OK\"}]," +
 	"\"pins\":[{\"ecosystem\":\"maven\",\"name\":\"eu.wohlben.qits:qits-blobstore\"," +
@@ -41,7 +39,7 @@ func init() {
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",
-		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1)")
+		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1; four since qits-ci retired)")
 
 	stRegister("a repository with unpinned identities", func() map[string]string {
 		return map[string]string{"daemon": stDaemon, "repository": stRepoDaemons}

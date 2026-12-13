@@ -39,7 +39,7 @@ func TestACallerGoneMidSweepLeavesNoRowWithoutAFile(t *testing.T) {
 			}
 		}
 	}()
-	pins := pinsFor("ci-daemon", "2026.1.1", `{"applicationName":"app","shas":["x"]}`, `{"ecosystem":"npm","name":"other","version":"1.0.0"}`)
+	pins := pinsFor(`{"applicationName":"app","shas":["x"]}`, `{"ecosystem":"npm","name":"other","version":"1.0.0"}`)
 	req, err := http.NewRequestWithContext(ctx, "POST", env.URL+"/artifacts/api/gc/sweep", strings.NewReader(pins))
 	if err != nil {
 		t.Fatal(err)

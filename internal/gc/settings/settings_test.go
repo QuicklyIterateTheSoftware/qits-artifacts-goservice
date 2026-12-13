@@ -51,13 +51,13 @@ func TestDefaultsAndEnv(t *testing.T) {
 	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "excluded")
 	t.Setenv("QITS_ARTIFACTS_GC_BLOB_GRACE_PERIOD", "PT1H")
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_CD_BASE_URL", "http://localhost:1/deployments/api/")
-	t.Setenv("QITS_ARTIFACTS_GC_PINS_CI_TIMEOUT", "PT2S")
+	t.Setenv("QITS_ARTIFACTS_GC_PINS_PROJECTS_TIMEOUT", "PT2S")
 	s, err := FromEnv("example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *s.Types["oci-images"].Window != 30*24*time.Hour || s.Types["docs"].Strategy != Excluded || s.Grace != time.Hour ||
-		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.CI.Timeout != 2*time.Second {
+		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.Projects.Timeout != 2*time.Second {
 		t.Fatalf("env: %+v", s)
 	}
 	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "cache")

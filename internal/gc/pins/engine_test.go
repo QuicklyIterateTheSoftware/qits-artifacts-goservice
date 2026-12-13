@@ -2,8 +2,7 @@ package pins_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -15,26 +14,18 @@ import (
 )
 
 // CiDaemonPinsTest.aPinnedIdentityIsKeptByTheEngineUnderThePinsOwnName: a
-// daemon version that qits-ci pins, read over HTTP, is kept by the one rule
-// with the pin's sentence, however long ago it was read.
+// daemon version that qits-ci pins, as an older orchestrator still supplies
+// it (qits-ci is retired and never read over HTTP, qits-3878), is kept by the
+// one rule with the pin's sentence, however long ago it was read.
 func TestAPinnedIdentityIsKeptByTheEngineUnderThePinsOwnName(t *testing.T) {
-	answers := map[string]string{
-		"/deployments/pins": `{"pins":[{"applicationName":"qits-answering","shas":["2026.1.1"]}]}`,
-		"/ci/daemon":        `{"daemonName":"qits-ci-daemon","daemonVersion":"2026.805.1","previousDaemonVersion":"","source":"adopted"}`,
-		"/maintenance/pins": `{"pins":[{"ecosystem":"maven","name":"eu.wohlben.qits:qits-answering","version":"2026.1.1"}]}`,
-		"/workspaces/pins":  `{"pins":[]}`,
-		"/projects/pins":    `{"pins":[]}`,
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(answers[r.URL.Path]))
-	}))
-	defer server.Close()
-	s := settings.Defaults("example.org")
-	at := func(name string) settings.PinSource {
-		return settings.PinSource{BaseURL: server.URL + "/" + name, Timeout: 5 * time.Second}
-	}
-	s.Deployments, s.CI, s.Maintenance, s.Workspaces, s.Projects = at("deployments"), at("ci"), at("maintenance"), at("workspaces"), at("projects")
-	p := pins.NewReader(&app.Deps{}, s).Read(context.Background(), nil)
+	doc := func(s string) json.RawMessage { return json.RawMessage(s) }
+	p := pins.NewReader(&app.Deps{}, settings.Defaults("example.org")).Read(context.Background(), &pins.Supplied{
+		Deployments:       doc(`{"pins":[{"applicationName":"qits-answering","shas":["2026.1.1"]}]}`),
+		CIDaemon:          doc(`{"daemonName":"qits-ci-daemon","daemonVersion":"2026.805.1","previousDaemonVersion":"","source":"adopted"}`),
+		Dependencies:      doc(`{"pins":[{"ecosystem":"maven","name":"eu.wohlben.qits:qits-answering","version":"2026.1.1"}]}`),
+		WorkspaceLaunches: doc(`{"pins":[]}`),
+		ProjectLaunches:   doc(`{"pins":[]}`),
+	})
 	if !p.Complete() {
 		t.Fatal(p.WhyIncomplete())
 	}

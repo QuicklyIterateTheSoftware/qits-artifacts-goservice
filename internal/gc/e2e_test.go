@@ -301,17 +301,19 @@ func rowsAndFilesAgree(t testing.TB, env *testkit.Env) {
 	}
 }
 
-func pinsFor(daemon, daemonVersion string, deployments, dependencies string) string {
+// pinsFor is a supplied pin set as qits-orchestrator sends it: no ciDaemon
+// since qits-ci retired (qits-3878); a daemon is pinned as a dependency.
+func pinsFor(deployments, dependencies string) string {
 	return `{"pins":{"deployments":{"pins":[` + deployments + `]},` +
-		`"ciDaemon":{"daemonName":"` + daemon + `","daemonVersion":"` + daemonVersion + `","previousDaemonVersion":"","source":"adopted"},` +
 		`"dependencies":{"generatedAt":"2026-09-04T20:00:00Z","repositories":[],"pins":[` + dependencies + `]},` +
 		`"workspaceLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]},"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]}}}`
 }
 
 // e2ePins pin version 1 of everything: the oldest, which nothing else keeps.
-var e2ePins = pinsFor("ci-daemon", "2026.1.1",
+var e2ePins = pinsFor(
 	`{"applicationName":"app","shas":["2026.1.1"]}`,
-	`{"ecosystem":"maven","name":"eu.wohlben.qits:lib","version":"2026.1.1"},`+
+	`{"ecosystem":"daemon","name":"ci-daemon","version":"2026.1.1"},`+
+		`{"ecosystem":"maven","name":"eu.wohlben.qits:lib","version":"2026.1.1"},`+
 		`{"ecosystem":"npm","name":"pkg","version":"2026.1.1"},`+
 		`{"ecosystem":"go","name":"`+goLib+`","version":"v0.1.0"}`)
 

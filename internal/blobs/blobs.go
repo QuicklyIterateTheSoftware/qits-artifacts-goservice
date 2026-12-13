@@ -98,7 +98,7 @@ var profiles = map[string]*profile{
 		maxBytes: 64 * mib,
 	},
 	repositories.CIBaselines.Key: {
-		media:    []string{"application/json", "font/woff2", "image/png", "text/html"},
+		media:    []string{"application/json", "font/woff2", "image/gif", "image/png", "text/html"},
 		required: []string{"git.repository.name", "qits.path"},
 		maxBytes: 64 * mib,
 	},

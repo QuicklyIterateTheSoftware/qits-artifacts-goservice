@@ -19,6 +19,8 @@ func sniff(head []byte, claim string) string {
 	switch {
 	case bytes.HasPrefix(head, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}):
 		return "image/png"
+	case bytes.HasPrefix(head, []byte("GIF87a")), bytes.HasPrefix(head, []byte("GIF89a")):
+		return "image/gif"
 	case bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}):
 		return "image/jpeg"
 	case bytes.HasPrefix(head, []byte{0x1a, 0x45, 0xdf, 0xa3}):

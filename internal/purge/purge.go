@@ -4,7 +4,11 @@
 // qits-deployments calls it when an application is decommissioned. It
 // removes what the application's repositories published, from five
 // families: docs, maven, npm, oci, sbom. It asks no pin, no retention rule
-// and no keep closure: a decommission is an explicit decision.
+// and no keep closure: a decommission is an explicit decision. One keep
+// stands above it (qits-3832): a version that a repository's main, a release
+// not yet on main, or a deployed or rollback release still pins (the
+// maintenance dependency pins) stays, and the log says so. When those pins
+// cannot be read the purge answers 503 and removes nothing.
 //
 // # What matches
 //
@@ -56,6 +60,7 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 )
@@ -193,6 +198,23 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		return
 	}
 
+	// What still builds against a version keeps it (qits-3832): the purge
+	// of qits-idp took @qits/idp-golden-masters 2026.1209.123506 while
+	// qits-landing-app's main pinned it, and the next release could not
+	// build. A package name is shared by an application's successive
+	// repositories, and a decommission decides about the repository, never
+	// about its consumers. Read before the lock, so the wait for it does not
+	// grow by the read; an unanswered source removes nothing.
+	pinned := pins.NewReader(d, set).ReadDependencies(ctx)
+	if !pinned.Complete() {
+		d.Log.Warn("application purge of "+application+" did not start: the dependency pins are unanswered",
+			"why", pinned.WhyIncomplete())
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		message(w, http.StatusServiceUnavailable,
+			"the dependency pins could not be read, so nothing of "+application+" was removed: "+pinned.WhyIncomplete())
+		return
+	}
+
 	release, ok, err := s.lock(ctx, d)
 	if err != nil {
 		d.Fail(w, "taking the sweep lock for a purge", err)
@@ -206,7 +228,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	}
 	defer release()
 
-	p := &run{d: d, targets: newTargets(application, named), grace: set.Grace}
+	p := &run{d: d, targets: newTargets(application, named), grace: set.Grace, pins: pinned}
 	if err := p.all(ctx); err != nil {
 		// What went before the failure stays gone; the next call takes the rest.
 		d.Log.Error("application purge of "+application+" failed part way", "error", err, "removed", len(p.removed))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -424,7 +425,7 @@ func TestOnePurgeOrSweepAtATime(t *testing.T) {
 // the report says only what went. This is a difference from the Java
 // service, which had no grace in the purge and never removed a byte.
 func TestAnImageWithinTheGracePeriodKeepsItsManifests(t *testing.T) {
-	w := start(t, FamilyWith(settings.Defaults(testkit.Domain)))
+	w := start(t, FamilyWith(withDefaultPins(settings.Defaults(testkit.Domain))))
 	w.image("x", v1, "x")
 	w.origin("docker", "qits/x", v1, "x-service")
 	before := w.state()
@@ -485,5 +486,111 @@ func TestABadSettingStopsTheStart(t *testing.T) {
 	}
 	if err := FamilyWith(noGrace()).Start(context.Background(), &app.Deps{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// pinnedBy is the GC settings of noGrace with a maintenance source that
+// answers the given pins.
+func pinnedBy(t testing.TB, pins ...maintenancePin) settings.Settings {
+	s := noGrace()
+	s.Maintenance.BaseURL = maintenance(t, http.StatusOK, pins...)
+	return s
+}
+
+func via(text string) *string { return &text }
+
+// qits-3832: the purge of qits-idp took @qits/idp-golden-masters
+// 2026.1209.123506 while qits-landing-app's main still pinned it as a
+// devDependency, and the landing app's next release could not build. A
+// version a repository's main pins stays, though its publisher is named,
+// and so does its tag; everything else of the application still goes.
+func TestAnNpmDevDependencyAMainStillPinsStays(t *testing.T) {
+	w := start(t, FamilyWith(pinnedBy(t, maintenancePin{
+		// maintenance serves a devDependency of package.json like any other
+		// pin: the row names the manifest, not the dependency kind.
+		Ecosystem: "npm", Name: npmXgm, Version: v1, Repository: "consumer-app", Manifest: "package.json",
+	})))
+	seed(w, seedOptions{})
+	before := w.state()
+
+	equal(t, "the report", w.removed("x", both), []string{
+		"docs docs @changelog/x-service [2100.1.0, 2100.2.0]",
+		"docs docs @changelog/z-thing [2100.1.0]",
+		"docs docs @contracts/x [2100.1.0]",
+		"maven maven eu.wohlben.qits:x-golden-masters [2100.1.0, 2100.2.0]",
+		"maven maven eu.wohlben.qits:x-service-pacts-y-service [2100.1.0]",
+		"oci qits x [2100.1.0, manifest x]",
+		"sbom sboms docker/qits/x [2100.1.0]",
+		"sbom sboms maven/eu.wohlben.qits:x-golden-masters [2100.1.0]",
+	})
+	after := w.state()
+	for _, stays := range lines(w.npmLines(npmXgm, v1),
+		[]string{"row npm-tag " + npmXgm + " latest=" + v1, "row npm-hash " + npmXgm + "@" + v1}) {
+		if !after[stays] {
+			t.Errorf("the pinned version must stand: %s", stays)
+		}
+	}
+	equal(t, "no tombstone for a version that stays", minus(after, before), []string{})
+}
+
+// The other families keep a pinned version the same way: a maven artifact
+// a deployed or rollback release pins (served by maintenance with a refs/tags
+// manifest), an image tag a manifest pins, and the SBOMs that describe
+// them. The artifact-level files stay while a version does.
+func TestAMavenVersionAndAnImageTagStillPinnedStayWithTheirSboms(t *testing.T) {
+	w := start(t, FamilyWith(pinnedBy(t,
+		maintenancePin{Ecosystem: "maven", Name: group + ":" + xgm, Version: v1, Repository: "consumer-service",
+			Manifest: "refs/tags/2100.1.0", Via: via("release 2100.1.0 (deployed or rollback)")},
+		maintenancePin{Ecosystem: "docker", Name: "qits/x", Version: v1, Repository: "consumer-oci", Manifest: "Dockerfile"},
+	)))
+	seed(w, seedOptions{})
+
+	equal(t, "the report", w.removed("x", both), []string{
+		"docs docs @changelog/x-service [2100.1.0, 2100.2.0]",
+		"docs docs @changelog/z-thing [2100.1.0]",
+		"docs docs @contracts/x [2100.1.0]",
+		"maven maven eu.wohlben.qits:x-golden-masters [2100.2.0]",
+		"maven maven eu.wohlben.qits:x-service-pacts-y-service [2100.1.0]",
+		"npm npm @qits/x-golden-masters [2100.1.0]",
+	})
+	after := w.state()
+	for _, stays := range lines(
+		mavenLines(t, mavenPath(group, xgm, v1, ".pom")), mavenLines(t, mavenPath(group, xgm, v1, ".jar")),
+		mavenLines(t, "eu/wohlben/qits/x-golden-masters/maven-metadata.xml.sha1"),
+		[]string{"row maven-hash " + group + ":" + xgm + "@" + v1},
+		ociTag("x", v1, "x"), ociBuild("x", "x"),
+		sbomLines(t, "docker", "qits/x", v1), sbomLines(t, "maven", group+":"+xgm, v1),
+	) {
+		if !after[stays] {
+			t.Errorf("must stand: %s", stays)
+		}
+	}
+}
+
+// When maintenance cannot say what is pinned, nothing is removed: the
+// purge answers 503 with Retry-After, and a later call does the work.
+func TestUnansweredPinsRemoveNothing(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		base func(t testing.TB) string
+	}{
+		{"a 503", func(t testing.TB) string { return maintenance(t, http.StatusServiceUnavailable) }},
+		{"an empty set", func(t testing.TB) string { return maintenance(t, http.StatusOK) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := noGrace()
+			s.Maintenance.BaseURL = c.base(t)
+			w := start(t, FamilyWith(s))
+			seed(w, seedOptions{})
+			before := w.state()
+			res, body := w.purge("x", both)
+			if res.StatusCode != 503 || res.Header.Get("Retry-After") != "30" ||
+				!strings.HasPrefix(body, `{"message":"the dependency pins could not be read, so nothing of x was removed: `) {
+				t.Fatalf("%d Retry-After=%q %s", res.StatusCode, res.Header.Get("Retry-After"), body)
+			}
+			after := w.state()
+			equal(t, "nothing went", minus(before, after), []string{})
+			equal(t, "nothing came", minus(after, before), []string{})
+		})
 	}
 }

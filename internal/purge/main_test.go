@@ -14,9 +14,11 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
@@ -53,10 +55,61 @@ type world struct {
 }
 
 // noGrace is the GC settings with no grace period: a purge takes an image
-// that was pushed a moment ago.
+// that was pushed a moment ago. Its maintenance source answers one pin that
+// names nothing of the seed (see unrelatedPins).
 func noGrace() settings.Settings {
-	s := settings.Defaults(testkit.Domain)
+	s := withDefaultPins(settings.Defaults(testkit.Domain))
 	s.Grace = 0
+	return s
+}
+
+// maintenancePin is one row of GET /maintenance/api/pins.
+type maintenancePin struct {
+	Ecosystem  string  `json:"ecosystem"`
+	Name       string  `json:"name"`
+	Version    string  `json:"version"`
+	Repository string  `json:"repository"`
+	Manifest   string  `json:"manifestPath"`
+	Via        *string `json:"via"`
+}
+
+// maintenance stands in for qits-maintenance: GET <base>/pins answers the
+// pins as the service does, or status when it is not 200. It returns the
+// base URL of the source.
+func maintenance(t testing.TB, status int, pins ...maintenancePin) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/maintenance/api/pins" {
+			http.NotFound(w, r)
+			return
+		}
+		if status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"generatedAt": "2100-01-01T00:00:00Z", "repositories": []any{}, "pins": pins,
+		})
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/maintenance/api"
+}
+
+// unrelatedPins is the shared maintenance source of noGrace: one pin of a
+// package the seed never publishes, because a live platform never answers
+// an empty set and the reader refuses one.
+var unrelatedPins = sync.OnceValue(func() string {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"pins":[{"ecosystem":"maven","name":"com.example:unrelated","version":"1","repository":"elsewhere","manifestPath":"pom.xml","via":null}]}`))
+	}))
+	return server.URL + "/maintenance/api"
+})
+
+// withDefaultPins points the maintenance source at unrelatedPins.
+func withDefaultPins(s settings.Settings) settings.Settings {
+	s.Maintenance.BaseURL = unrelatedPins()
 	return s
 }
 

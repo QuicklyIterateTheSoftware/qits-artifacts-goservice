@@ -9,6 +9,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/docs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
@@ -27,7 +28,9 @@ type run struct {
 	d       *app.Deps
 	targets targets
 	// grace is the GC grace period, for oci.Collect.
-	grace   time.Duration
+	grace time.Duration
+	// pins are the maintenance dependency pins: a version they name stays.
+	pins    *pins.Pins
 	removed []Package
 }
 
@@ -96,7 +99,39 @@ func (p *run) goes(packageType, name, version, publisher string, recorded bool) 
 			p.targets.application, packageType, name, version))
 		return false
 	}
-	return p.targets.repositories[publisher]
+	if !p.targets.repositories[publisher] {
+		return false
+	}
+	if why := p.pinned(packageType, name, version); why != "" {
+		p.d.Log.Warn(fmt.Sprintf("application purge of %s keeps %s %s %s: %s",
+			p.targets.application, packageType, name, version, why))
+		return false
+	}
+	return true
+}
+
+// pinned is the rule sentence of a dependency pin that names the version,
+// or "". The coordinates are spelled as the GC's adapters spell them: maven
+// "g:a:v", npm "name@version", docker "<repository>/<image>:<tag>". An SBOM
+// is asked by the type and name of the package it describes, so the SBOM of
+// a pinned version stays with it.
+func (p *run) pinned(packageType, name, version string) string {
+	if p.pins == nil {
+		return ""
+	}
+	switch packageType {
+	case mavenOrigin:
+		return p.pins.PinsMavenCoordinate(name + ":" + version)
+	case npmOrigin:
+		return p.pins.PinsNpmCoordinate(name + "@" + version)
+	case dockerOrigin:
+		return p.pins.PinsManifestImage(name, version)
+	case "daemon":
+		return p.pins.PinsCarriedDaemon(name + "@" + version)
+	case "go":
+		return p.pins.PinsGoCoordinate(name + "@" + version)
+	}
+	return ""
 }
 
 // sortedKeys returns the keys of a set in byte order.

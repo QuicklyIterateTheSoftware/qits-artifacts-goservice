@@ -183,8 +183,48 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		return outcome, len(p.DaemonVersions), sorted(keeps), nil
 	})
 
-	r.fold(p, maintenance, "dependency pins", func(doc any) (string, int, []string, error) {
-		pins, err := parseDependencies(doc, maintenance.where)
+	r.foldDependencies(p, maintenance)
+
+	// The two launch sources: the same fold twice, into two sets, so a
+	// report can say which service saved a tag.
+	launches := func(o origin, service string, images Set, start string) {
+		r.fold(p, o, "launch pins", func(doc any) (string, int, []string, error) {
+			pins, err := parseLaunches(doc, service, o.where)
+			if err != nil {
+				return "", 0, nil, err
+			}
+			for _, pin := range pins {
+				images.Add(pin.image + ":" + pin.version)
+			}
+			return count(len(pins)) + " launch images over " + count(len(images)) + " coordinates — what " + start +
+				" would pull TODAY", len(pins), sorted(images), nil
+		})
+	}
+	launches(workspaces, serviceWorkspaces, p.WorkspaceLaunchImages, "a workspace or editor start")
+	launches(projects, serviceProjects, p.ProjectLaunchImages, "an agent or refinement start")
+	return p
+}
+
+// ReadDependencies reads the maintenance source alone, over HTTP: every
+// internal artifact version a repository's main, a release not yet on main,
+// or a deployed or rollback release still pins (qits-3832). The application
+// purge asks it, so a decommission never removes a version something still
+// builds against. Like Read it never fails: a source that did not answer is
+// in Failures.
+func (r *Reader) ReadDependencies(ctx context.Context) *Pins {
+	address := r.settings.Maintenance.BaseURL + "/pins"
+	p := None()
+	r.foldDependencies(p, origin{name: serviceMaintenance, url: address, where: address, document: func() (any, error) {
+		return r.get(ctx, serviceMaintenance, address, r.settings.Maintenance.Timeout)
+	}})
+	return p
+}
+
+// foldDependencies folds the maintenance source's answer into p's
+// dependency sets.
+func (r *Reader) foldDependencies(p *Pins, o origin) {
+	r.fold(p, o, "dependency pins", func(doc any) (string, int, []string, error) {
+		pins, err := parseDependencies(doc, o.where)
 		if err == nil {
 			err = refuseEmpty(len(pins), "dependency")
 		}
@@ -214,25 +254,6 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 			count(len(p.ManifestImages)) + " docker, " + count(len(p.DaemonDependencies)) + " daemon, " +
 			count(len(p.GoDependencies)) + " go) — what repositories on main still build against", len(pins), sorted(keeps), nil
 	})
-
-	// The two launch sources: the same fold twice, into two sets, so a
-	// report can say which service saved a tag.
-	launches := func(o origin, service string, images Set, start string) {
-		r.fold(p, o, "launch pins", func(doc any) (string, int, []string, error) {
-			pins, err := parseLaunches(doc, service, o.where)
-			if err != nil {
-				return "", 0, nil, err
-			}
-			for _, pin := range pins {
-				images.Add(pin.image + ":" + pin.version)
-			}
-			return count(len(pins)) + " launch images over " + count(len(images)) + " coordinates — what " + start +
-				" would pull TODAY", len(pins), sorted(images), nil
-		})
-	}
-	launches(workspaces, serviceWorkspaces, p.WorkspaceLaunchImages, "a workspace or editor start")
-	launches(projects, serviceProjects, p.ProjectLaunchImages, "an agent or refinement start")
-	return p
 }
 
 // fold reads one source and adds its Source entry to p. into parses the

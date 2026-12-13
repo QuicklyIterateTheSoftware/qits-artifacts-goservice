@@ -126,6 +126,29 @@ func (s *service) load(d *app.Deps) (settings.Settings, error) {
 	return s.settings, s.err
 }
 
+// overrides holds what a contract state changed in the settings of one
+// service instance (*app.Deps -> func(*settings.Settings)).
+var overrides sync.Map
+
+// Configure changes the settings the purge of one service instance runs
+// with, on top of its own. Only the set-up of a contract state calls it
+// (contractstates.go): the binary never does.
+func Configure(d *app.Deps, change func(*settings.Settings)) {
+	overrides.Store(d, change)
+}
+
+// current is the settings of one purge: load's, with the instance's override.
+func (s *service) current(d *app.Deps) (settings.Settings, error) {
+	set, err := s.load(d)
+	if err != nil {
+		return set, err
+	}
+	if change, ok := overrides.Load(d); ok {
+		change.(func(*settings.Settings))(&set)
+	}
+	return set, nil
+}
+
 // Family is this package's entry in internal/families. It reads the GC
 // settings from the environment; a bad setting stops the start.
 func Family() app.Family { return family(&service{wait: lockWait, every: lockEvery}) }
@@ -153,7 +176,7 @@ func (s *service) register(mux app.Mux, d *app.Deps) {
 
 func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	ctx := r.Context()
-	set, err := s.load(d)
+	set, err := s.current(d)
 	if err != nil {
 		// Start refuses such a service, so this is not reached in a running one.
 		d.Fail(w, "reading the gc settings for a purge", err)

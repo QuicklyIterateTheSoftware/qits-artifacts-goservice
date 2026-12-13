@@ -594,3 +594,36 @@ func TestUnansweredPinsRemoveNothing(t *testing.T) {
 		})
 	}
 }
+
+// The contract state "an application with published artifacts" runs the
+// purge with no qits-maintenance of its own, so its step (contractstates.go)
+// points this service instance at stateMaintenance, whose one pin names
+// nothing an application publishes: the recorded purge removes what it
+// always did. Without the step the purge fails closed.
+func TestTheContractStateMaintenanceKeepsNothing(t *testing.T) {
+	s := noGrace()
+	s.Maintenance.BaseURL = "http://localhost:1/maintenance/api"
+	s.Maintenance.Timeout = 2 * time.Second
+	w := start(t, FamilyWith(s))
+	seed(w, seedOptions{})
+	if res, body := w.purge("x", both); res.StatusCode != 503 {
+		t.Fatalf("without the state's maintenance: %d %s", res.StatusCode, body)
+	}
+
+	base, err := stateMaintenance()
+	if err != nil {
+		t.Fatal(err)
+	}
+	Configure(w.env.Deps, func(s *settings.Settings) { s.Maintenance.BaseURL = base })
+	equal(t, "the report", w.removed("x", both), []string{
+		"docs docs @changelog/x-service [2100.1.0, 2100.2.0]",
+		"docs docs @changelog/z-thing [2100.1.0]",
+		"docs docs @contracts/x [2100.1.0]",
+		"maven maven eu.wohlben.qits:x-golden-masters [2100.1.0, 2100.2.0]",
+		"maven maven eu.wohlben.qits:x-service-pacts-y-service [2100.1.0]",
+		"npm npm @qits/x-golden-masters [2100.1.0]",
+		"oci qits x [2100.1.0, manifest x]",
+		"sbom sboms docker/qits/x [2100.1.0]",
+		"sbom sboms maven/eu.wohlben.qits:x-golden-masters [2100.1.0]",
+	})
+}

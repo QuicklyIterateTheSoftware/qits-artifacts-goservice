@@ -100,8 +100,10 @@ func (t *TempTree) Commit(rel string) error {
 		return errTempDone
 	}
 	s := t.store
-	if err := syncTree(t.dir); err != nil {
-		return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+	if !s.unsynced {
+		if err := syncTree(t.dir); err != nil {
+			return fmt.Errorf("blobfs: commit tree %q: %w", rel, err)
+		}
 	}
 	target := s.abs(rel)
 	parentRel := ""
@@ -130,6 +132,9 @@ func (t *TempTree) Commit(rel string) error {
 	t.done = true
 	seen := map[string]bool{}
 	for _, dir := range toSync {
+		if s.unsynced {
+			break
+		}
 		if seen[dir] {
 			continue
 		}

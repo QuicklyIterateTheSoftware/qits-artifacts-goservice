@@ -64,14 +64,18 @@ func Database(t testing.TB) *db.Pool {
 	return pool
 }
 
-// Volume returns a volume in a temp directory of the test.
+// Volume returns a volume in a temp directory of the test. It does not
+// fsync (blobfs.Store.Unsynced), as the tests' Postgres does not: under a
+// memory limit with other writers, one publish's fsyncs took seconds, and a
+// contract state of two publishes passed the verifier's 10 s (qits-4027).
+// blobfs's own tests hold the fsyncs.
 func Volume(t testing.TB) *blobfs.Store {
 	t.Helper()
 	v, err := blobfs.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return v
+	return v.Unsynced()
 }
 
 // Config is the configuration of a test service: the service's defaults,

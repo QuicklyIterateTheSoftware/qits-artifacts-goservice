@@ -202,6 +202,9 @@ func (t *Temp) Commit(rel string, mode Mode) error {
 	}
 	seen := map[string]bool{}
 	for _, dir := range toSync {
+		if s.unsynced {
+			break
+		}
 		if seen[dir] {
 			continue
 		}
@@ -335,7 +338,7 @@ func (s *Store) Stage(ctx context.Context, r io.Reader, o WriteOptions) (_ *Temp
 	if o.SHA256 != "" && !strings.EqualFold(o.SHA256, sums[SHA256]) {
 		return nil, fmt.Errorf("%w: got sha256 %s, want %s", ErrDigestMismatch, sums[SHA256], o.SHA256)
 	}
-	if !o.noSync {
+	if !o.noSync && !s.unsynced {
 		if err := f.Sync(); err != nil {
 			return nil, fmt.Errorf("blobfs: stage: %w", err)
 		}

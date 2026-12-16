@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A listener that notes when the server hands a file to the connection:
@@ -45,6 +46,18 @@ func (c *observedConn) ReadFrom(r io.Reader) (int64, error) {
 	return n, err
 }
 
+// asFile is how many bytes left as a file once the server's last write
+// returned. The count is added when ReadFrom returns, which can be after the
+// client has read the last byte; on a loaded machine (qits-4027) it was 0
+// when read at once. It waits until the count reaches want, 10 s at most.
+func asFile(files *atomic.Int64, want int64) int64 {
+	deadline := time.Now().Add(10 * time.Second)
+	for files.Load() < want && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	return files.Load()
+}
+
 // serveObserved serves the whole service, gate included, on a listener that
 // counts the bytes that left as a file.
 func serveObserved(t testing.TB, handler http.Handler) (string, *atomic.Int64) {
@@ -74,13 +87,13 @@ func TestABlobGETReachesSendfile(t *testing.T) {
 		t.Fatalf("GET: %d, %d bytes", res.StatusCode, len(body))
 	}
 	// net/http writes the first 512 bytes itself, the rest is the file.
-	if files.Load() < 3<<20-512 {
-		t.Fatalf("%d of %d bytes left as a file", files.Load(), 3<<20)
+	if n := asFile(files, 3<<20-512); n < 3<<20-512 {
+		t.Fatalf("%d of %d bytes left as a file", n, 3<<20)
 	}
 	files.Store(0)
 	res, body = do(t, "GET", url+"/v2/qits/app/blobs/"+b.digest, env.Idp.Agent(t), nil, "Range: bytes=1048576-2097151")
-	if res.StatusCode != 206 || len(body) != 1<<20 || files.Load() < 1<<20-512 {
-		t.Fatalf("Range: %d, %d bytes, %d as a file", res.StatusCode, len(body), files.Load())
+	if n := asFile(files, 1<<20-512); res.StatusCode != 206 || len(body) != 1<<20 || n < 1<<20-512 {
+		t.Fatalf("Range: %d, %d bytes, %d as a file", res.StatusCode, len(body), n)
 	}
 }
 
@@ -155,8 +168,8 @@ func TestALargeBlobIsServedInBoundedMemory(t *testing.T) {
 		got, files.Load(), before.HeapAlloc>>20, peak>>20, allocated>>20)
 	// Nearly all of it as a file: a write deadline or a short first write
 	// can send a few MiB the plain way.
-	if got != size || files.Load() < size-16<<20 {
-		t.Fatalf("%d bytes read, %d left as a file, want %d", got, files.Load(), int64(size))
+	if n := asFile(files, size-16<<20); got != size || n < size-16<<20 {
+		t.Fatalf("%d bytes read, %d left as a file, want %d", got, n, int64(size))
 	}
 	if peak > before.HeapAlloc+64<<20 || allocated > 256<<20 {
 		t.Fatalf("the heap grew with the blob: peak %d MiB over %d MiB, %d MiB allocated", peak>>20, before.HeapAlloc>>20, allocated>>20)

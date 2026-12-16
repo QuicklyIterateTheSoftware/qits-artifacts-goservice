@@ -288,6 +288,9 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
 
 - Postgres is embedded (`pgtest`), one per test package, a fresh schema per `Database`/`Start`.
   Needs `QITS_DOMAIN` and the netrc the first time (README, "Building and tests").
+- The test volume does not fsync (`blobfs.Store.Unsynced`), as the test Postgres runs with fsync
+  off: in a build short of memory, one publish's fsyncs took seconds (qits-4027). A test of the
+  fsyncs themselves opens its own store with `blobfs.Open`.
 - Test two writers: open a second view of the volume (`blobfs.Open(env.Data)`), build a second
   `files.Files` on it with `env.Pool`, and publish the same path from both at once
   (`internal/files/files_test.go` shows it).

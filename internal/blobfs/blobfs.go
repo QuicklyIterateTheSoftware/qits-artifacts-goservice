@@ -57,6 +57,8 @@ const (
 type Store struct {
 	root string
 	tmp  string
+	// unsynced leaves every fsync out (Unsynced).
+	unsynced bool
 }
 
 // Open makes root and root/.tmp (mode 0o750) and returns the store.
@@ -82,6 +84,16 @@ func Open(root string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// Unsynced returns the store on the same root with every fsync left out:
+// a test's volume, which no power loss reaches, as the tests' Postgres runs
+// with fsync off (pgtest). Under a memory limit with other writers, one
+// publish's fsyncs took seconds (qits-4027). The service never calls it.
+func (s *Store) Unsynced() *Store {
+	c := *s
+	c.unsynced = true
+	return &c
 }
 
 // Root is the absolute path of the root directory.

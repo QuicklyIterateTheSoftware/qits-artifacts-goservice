@@ -207,9 +207,12 @@ func TestSendFile(t *testing.T) {
 // the handler does not hang.
 func TestSendFileStallTimeout(t *testing.T) {
 	const size = 64 << 20
+	// The file is written before the clock below starts: on a loaded
+	// machine writing 64 MiB took most of the 20 s (qits-4027).
+	f := tempFile(t, size)
 	done := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		done <- SendFile(w, r, http.StatusOK, tempFile(t, size), size, 200*time.Millisecond)
+		done <- SendFile(w, r, http.StatusOK, f, size, 200*time.Millisecond)
 	}))
 	defer srv.Close()
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())

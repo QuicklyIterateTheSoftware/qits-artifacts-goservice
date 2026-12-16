@@ -1511,3 +1511,36 @@ func TestLargeBodyBoundedMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An unsynced store (a test's volume, qits-4027) writes, commits and
+// reads as the store does, on the same root; only the fsyncs are left out.
+func TestUnsyncedStoreWritesAsTheStoreDoes(t *testing.T) {
+	synced := open(t)
+	s := synced.Unsynced()
+	if s.Root() != synced.Root() || synced.unsynced || !s.unsynced {
+		t.Fatalf("roots %q %q, unsynced %v %v", s.Root(), synced.Root(), synced.unsynced, s.unsynced)
+	}
+	put(t, s, "daemons/daemons/contract-daemon/2026.1.0", "contract-daemon 2026.1.0")
+	if got := read(t, synced, "daemons/daemons/contract-daemon/2026.1.0"); got != "contract-daemon 2026.1.0" {
+		t.Fatalf("read %q", got)
+	}
+	if _, err := s.Write(ctx, "daemons/daemons/contract-daemon/2026.1.0", strings.NewReader("again"), CreateOnly, WriteOptions{}); !errors.Is(err, ErrExists) {
+		t.Fatalf("create-only twice: %v", err)
+	}
+	tree, err := s.StageTree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tree.Write(ctx, "a/index.html", strings.NewReader("hello"), WriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.Commit("docs/site/1.0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, synced, "docs/site/1.0/a/index.html"); got != "hello" {
+		t.Fatalf("tree read %q", got)
+	}
+	if names := tmpNames(t, s); len(names) != 0 {
+		t.Fatalf("left in .tmp: %v", names)
+	}
+}

@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	storagedriver "github.com/distribution/distribution/v3/registry/storage/driver"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
@@ -237,6 +241,75 @@ func TestAPushersHEADKeepsABlob(t *testing.T) {
 	if s, body := putManifest(t, env.URL, "qits/other", "1", ci, manifestOf(config, mounted)); s != 400 || !strings.Contains(body, "MANIFEST_BLOB_UNKNOWN") {
 		// The config was never linked into qits/other: a plain refusal.
 		t.Fatalf("manifest in the other image: %d %s", s, body)
+	}
+}
+
+// pushedBack is the store's driver, except that removing one of its
+// directories writes a file back into it mid-way, as a blob upload or a
+// link of another process does: the removal then fails as the filesystem
+// driver fails, with ENOTEMPTY.
+type pushedBack struct {
+	storagedriver.StorageDriver
+	again map[string]func() error // driver path -> writes the file back
+}
+
+func (d pushedBack) Delete(ctx context.Context, path string) error {
+	again, ok := d.again[path]
+	if !ok {
+		return d.StorageDriver.Delete(ctx, path)
+	}
+	if err := d.StorageDriver.Delete(ctx, path); err != nil {
+		return err
+	}
+	if err := again(); err != nil {
+		return err
+	}
+	return storagedriver.Error{DriverName: "filesystem", Detail: &os.PathError{Op: "unlinkat", Path: path, Err: syscall.ENOTEMPTY}}
+}
+
+// A blob upload does not wait for the store lock. One that puts a blob, or
+// a link, back while the sweep removes it does not end the sweep: the blob
+// stays, with its link, and a manifest naming it goes in. A link put back
+// to a removed blob stays too, and a manifest naming it is refused.
+func TestASweepKeepsWhatAPushPutsBack(t *testing.T) {
+	env, g := start(t, nil)
+	ci := env.Idp.CIRun(t)
+	back, gone := randomBlob(t, 1024), randomBlob(t, 1024)
+	links := env.Data + "/oci/docker/registry/v2/repositories/qits/app/_layers/sha256/"
+	for _, b := range []blob{back, gone} {
+		uploadBlob(t, env.URL, "qits/app", ci, b)
+		age(t, blobFileOf(env, b.digest), 48*time.Hour)
+		age(t, links+strings.TrimPrefix(b.digest, "sha256:")+"/link", 48*time.Hour)
+	}
+	write := func(file string, raw []byte) func() error {
+		return func() error {
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(file, raw, 0o644)
+		}
+	}
+	backHex, goneHex := strings.TrimPrefix(back.digest, "sha256:"), strings.TrimPrefix(gone.digest, "sha256:")
+	goneLink := links + goneHex + "/link"
+	g.driver = pushedBack{StorageDriver: g.driver, again: map[string]func() error{
+		storeRoot + "/blobs/sha256/" + backHex[:2] + "/" + backHex:     write(blobFileOf(env, back.digest), back.raw),
+		storeRoot + "/repositories/qits/app/_layers/sha256/" + goneHex: write(goneLink, []byte(gone.digest)),
+	}}
+
+	got, err := g.Collect(t.Context(), Collection{Grace: time.Hour})
+	if err != nil || len(got.Blobs) != 1 || got.Blobs[0].Digest != gone.digest {
+		t.Fatalf("sweep: %s %v", dump(got), err)
+	}
+	if !exists(blobFileOf(env, back.digest)) || !exists(links+backHex+"/link") || !exists(goneLink) {
+		t.Fatal("what the push put back is gone")
+	}
+	config := randomBlob(t, 200)
+	uploadBlob(t, env.URL, "qits/app", ci, config)
+	if s, body := putManifest(t, env.URL, "qits/app", "1", ci, manifestOf(config, back)); s != 201 {
+		t.Fatalf("a manifest naming the blob put back: %d %s", s, body)
+	}
+	if s, body := putManifest(t, env.URL, "qits/app", "2", ci, manifestOf(config, gone)); s != 400 || !strings.Contains(body, "MANIFEST_BLOB_UNKNOWN") {
+		t.Fatalf("a manifest naming a removed blob whose link was put back: %d %s", s, body)
 	}
 }
 

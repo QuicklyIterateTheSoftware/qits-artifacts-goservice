@@ -8,6 +8,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/distribution/distribution/v3"
@@ -345,6 +346,18 @@ func isPathNotFound(err error) bool {
 	return errors.As(err, &notFound)
 }
 
+// pushedAgain reports whether a removal failed because a file was written
+// into the directory while it was removed: a push of the same blob or link.
+// The filesystem driver wraps the error in a storagedriver.Error, which
+// does not unwrap.
+func pushedAgain(err error) bool {
+	var driverErr storagedriver.Error
+	if errors.As(err, &driverErr) {
+		err = driverErr.Detail
+	}
+	return errors.Is(err, syscall.ENOTEMPTY)
+}
+
 // sweep removes every blob that no manifest names and that is older than
 // cutoff. The caller holds the store lock exclusively.
 //
@@ -516,6 +529,15 @@ func (g *Registry) sweep(ctx context.Context, conn *pgxpool.Conn, cutoff time.Ti
 			continue
 		}
 		if err := vacuum.RemoveBlob(d.String()); err != nil {
+			// A blob upload does not wait for the store lock. One that
+			// commits this blob while it is removed puts its file back, and
+			// the directory is not empty any more: the blob is young now.
+			if pushedAgain(err) {
+				if _, statErr := os.Stat(g.blobFile(d)); statErr == nil {
+					delete(dead, d)
+					continue
+				}
+			}
 			return removed, broken, fmt.Errorf("oci: sweep, remove %s: %w", d, err)
 		}
 		removed = append(removed, RemovedBlob{Digest: d.String(), SizeBytes: size})
@@ -524,7 +546,9 @@ func (g *Registry) sweep(ctx context.Context, conn *pgxpool.Conn, cutoff time.Ti
 	// unnamed one: a pusher that found the blob by HEAD relies on it.
 	for _, l := range links {
 		if _, gone := dead[l.dgst]; gone {
-			if err := vacuum.RemoveLayer(l.name, l.dgst); err != nil && !isPathNotFound(err) {
+			// A link written again while it is removed (pushedAgain) stays:
+			// a manifest PUT checks that its blob exists.
+			if err := vacuum.RemoveLayer(l.name, l.dgst); err != nil && !isPathNotFound(err) && !pushedAgain(err) {
 				return removed, broken, fmt.Errorf("oci: sweep, unlink %s from %s: %w", l.dgst, l.name, err)
 			}
 		}

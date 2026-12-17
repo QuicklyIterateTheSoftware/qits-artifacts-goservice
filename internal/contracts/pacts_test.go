@@ -22,7 +22,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
-	projectsgoldenmasters "qits.wohlben.eu/qits-projects-golden-masters"
+	projectsgoldenmasters "qits.wohlben.eu/qits-projects-goservice-golden-masters"
 	workspacesgoldenmasters "qits.wohlben.eu/qits-workspaces-golden-masters"
 )
 
@@ -128,7 +128,7 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 		pact(contracts.MustReadGoldenMasters(t, workspacesgoldenmasters.FS, "qits-workspaces-goservice"), 2,
 			"a configured workspace image", "listLaunchPins", "/pins", nil,
 			"pins[].image", "pins[].version"),
-		pact(contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-service"), 3,
+		pact(contracts.MustReadGoldenMasters(t, projectsgoldenmasters.FS, "qits-projects-goservice"), 3,
 			"an agent launch image in use", "listLaunchPins", "/pins", nil,
 			"pins[].image", "pins[].version"),
 	}

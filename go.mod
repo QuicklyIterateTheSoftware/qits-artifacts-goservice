@@ -15,7 +15,7 @@ require (
 	github.com/sirupsen/logrus v1.10.2
 	golang.org/x/mod v0.41.0
 	gopkg.in/yaml.v3 v3.0.1
-	qits.wohlben.eu/qits-certificates-golden-masters v0.20261212.94930
+	qits.wohlben.eu/qits-certificates-golden-masters v0.20261218.144305
 	qits.wohlben.eu/qits-events-golden-masters v0.20261212.95021
 	qits.wohlben.eu/qits-eventstream-golib v0.20261217.223435
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261215.110042

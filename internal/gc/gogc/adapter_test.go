@@ -139,7 +139,7 @@ func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 func (f *fixture) apply(plan engine.Plan, grace engine.Grace) engine.Applied {
@@ -515,9 +515,8 @@ func TestPreReleaseSpendsNoBeltSlot(t *testing.T) {
 	wantDead(t, f.plan(pins.None()), lib+"@v0.20260301.1-rc.1")
 }
 
-// A pinned digest keeps the version that holds those bytes (the engine's
-// floor, joined by engine.Keeps), and two modules do not share a belt.
-func TestDigestPinAndBeltPerModule(t *testing.T) {
+// Two modules do not share a belt.
+func TestBeltPerModule(t *testing.T) {
 	f := start(t)
 	f.publish(lib, "v0.20260101.1", goMod(lib), 400)
 	f.publish(lib, "v0.20260201.1", goMod(lib), 300)
@@ -527,18 +526,6 @@ func TestDigestPinAndBeltPerModule(t *testing.T) {
 	wantDead(t, plan, lib+"@v0.20260101.1")
 	if rule := ruleFor(t, plan, consumer+"@v0.20250101.1"); rule != engine.KeptRelease {
 		t.Errorf("the other module's only release: %q", rule)
-	}
-
-	p := pins.None()
-	for _, b := range plan.Dead[0].Blobs {
-		if strings.HasSuffix(b.Key, ".zip") {
-			p.Blobs.Add(b.ID)
-		}
-	}
-	plan = f.plan(p)
-	wantDead(t, plan)
-	if rule := ruleFor(t, plan, lib+"@v0.20260101.1"); rule != pins.ByCI {
-		t.Errorf("rule = %q", rule)
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 func TestMain(m *testing.M) { testkit.Main(m) }
 
 // suppliedPins is the body qits-orchestrator sends, as the golden masters
-// recorded it: no ciDaemon since qits-ci retired (qits-3878).
+// recorded it: no ciDaemon since qits-ci retired.
 const suppliedPins = `{"pins":{` +
 	`"deployments":{"pins":[{"applicationName":"qits-artifacts","shas":["aaaa","bbbb"]}]},` +
 	`"dependencies":{"generatedAt":"2026-09-04T20:00:00Z","repositories":[{"name":"qits-githost-service","status":"OK"}],` +
@@ -328,36 +328,31 @@ func TestAnAbortedSweepAnswers200WithAZeroSweepSection(t *testing.T) {
 	}
 }
 
-// qits-3878: qits-ci is retired, so the pin set needs no ciDaemon; an older
-// orchestrator's ciDaemon, empty or not, is still read in its old place.
-func TestTheRetiredCIDaemonIsOptional(t *testing.T) {
+// qits-ci is retired (qits-3827): the pin set needs no ciDaemon, and an
+// older orchestrator's ciDaemon, whatever it holds, is ignored: no source,
+// no failure, no keep.
+func TestTheRetiredCIDaemonIsIgnored(t *testing.T) {
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d) })
 	withCI := func(ci string) string {
 		return strings.Replace(suppliedPins, `"dependencies":`, `"ciDaemon":`+ci+`,"dependencies":`, 1)
 	}
-	for name, c := range map[string]struct {
-		body    string
-		sources []string
-		keeps   []string
-	}{
-		"absent": {suppliedPins, []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}, nil},
-		"null":   {withCI("null"), []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}, nil},
-		"empty":  {withCI("{}"), []string{"qits-platform-deployments", "qits-ci", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}, []string{}},
-		"a pin": {withCI(`{"daemonName":"qits-ci-daemon","daemonVersion":"2026.805.1","previousDaemonVersion":"","source":"adopted"}`),
-			[]string{"qits-platform-deployments", "qits-ci", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}, []string{"qits-ci-daemon@2026.805.1"}},
+	sources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}
+	for name, body := range map[string]string{
+		"absent":   suppliedPins,
+		"null":     withCI("null"),
+		"empty":    withCI("{}"),
+		"a pin":    withCI(`{"daemonName":"qits-ci-daemon","daemonVersion":"2026.805.1","previousDaemonVersion":"","source":"adopted"}`),
+		"no shape": withCI(`"2026.805.1"`),
 	} {
-		plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.Admin(t), c.body))
-		if !plan.Executable || len(plan.PinFailures) != 0 || len(plan.Pins) != len(c.sources) {
+		plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.Admin(t), body))
+		if !plan.Executable || len(plan.PinFailures) != 0 || len(plan.Pins) != len(sources) {
 			t.Errorf("%s: %+v", name, plan)
 			continue
 		}
 		for i, source := range plan.Pins {
-			if source.Source != "supplied: "+c.sources[i] || !source.Answered {
+			if source.Source != "supplied: "+sources[i] || !source.Answered {
 				t.Errorf("%s: source %d: %+v", name, i, source)
 			}
-		}
-		if c.keeps != nil && strings.Join(plan.Pins[1].Keeps, ",") != strings.Join(c.keeps, ",") {
-			t.Errorf("%s: ci keeps %v", name, plan.Pins[1].Keeps)
 		}
 	}
 }
@@ -369,7 +364,7 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
 		return append(ciStrategies(d), fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls})
 	})
-	// Fetch mode: no body. All four readers fail; the retired qits-ci is not read.
+	// Fetch mode: no body. All four readers fail.
 	res, body := env.Request(t, "GET", "/artifacts/api/gc/plan", env.Idp.Agent(t), "")
 	if res.StatusCode != 200 {
 		t.Fatalf("GET plan: %d %s", res.StatusCode, body)
@@ -426,8 +421,8 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 			answered++
 		}
 	}
-	if answered != 3 || len(plan.Pins) != 5 {
-		t.Errorf("an older caller's empty ciDaemon, workspaces and projects answer with nothing pinned: %d answered of %d", answered, len(plan.Pins))
+	if answered != 2 || len(plan.Pins) != 4 {
+		t.Errorf("workspaces and projects answer with nothing pinned, an older caller's ciDaemon is no source: %d answered of %d", answered, len(plan.Pins))
 	}
 }
 

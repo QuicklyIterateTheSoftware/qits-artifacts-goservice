@@ -8,7 +8,6 @@
 package pins
 
 import (
-	"regexp"
 	"strings"
 	"time"
 )
@@ -17,15 +16,11 @@ import (
 // services in them: do not change a letter.
 const (
 	ByCD              = "pinned by a qits-platform-deployments deployment"
-	ByCI              = "pinned by qits-ci daemon ladder"
 	ByManifest        = "referenced by a repository manifest on main (qits-platform-maintenance dependency pins)"
 	ByCarriedDaemon   = "a daemon binary carried by a coordinate a repository manifest on main references (qits-platform-maintenance dependency pins)"
 	ByWorkspaceLaunch = "the image qits-workspaces would launch today (effective pin)"
 	ByProjectLaunch   = "the image qits-projects would launch today (effective pin)"
 )
-
-// Digest is a blob id: 64 lower-case hex characters.
-var Digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Set is a set of texts.
 type Set map[string]struct{}
@@ -60,12 +55,6 @@ type Source struct {
 type Pins struct {
 	// Deployments: application name -> the image tags its deployments pin.
 	Deployments map[string]Set
-	// DaemonName and DaemonVersions: the CI daemon ladder. Only a supplied
-	// ciDaemon fills them, and Blobs, since qits-ci retired (qits-3878).
-	DaemonName     string
-	DaemonVersions Set
-	// Blobs: sha256 ids (64 hex) a pin names directly.
-	Blobs Set
 	// The maintenance pins, by ecosystem. Maven: "g:a:v". npm: "name@version".
 	// Docker: "repository/image:tag". Go: "module@version". Daemon: "name@version".
 	MavenDependencies, NpmDependencies, ManifestImages, DaemonDependencies, GoDependencies Set
@@ -74,15 +63,14 @@ type Pins struct {
 	// Failures: one sentence per source that did not answer.
 	Failures []string
 	// Sources: the four sources, in the order deployments, maintenance,
-	// workspaces, projects; a supplied ciDaemon (retired, qits-3878) after
-	// deployments.
+	// workspaces, projects.
 	Sources []Source
 }
 
 // None is a complete answer that pins nothing.
 func None() *Pins {
 	return &Pins{
-		Deployments: map[string]Set{}, DaemonVersions: Set{}, Blobs: Set{},
+		Deployments:       map[string]Set{},
 		MavenDependencies: Set{}, NpmDependencies: Set{}, ManifestImages: Set{}, DaemonDependencies: Set{}, GoDependencies: Set{},
 		WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
 		Failures: []string{}, Sources: []Source{},
@@ -106,28 +94,10 @@ func (p *Pins) PinsImageTag(image, tag string) string {
 	return ""
 }
 
-// PinsDaemonVersion: the CI ladder names this daemon version.
-func (p *Pins) PinsDaemonVersion(name, version string) string {
-	if p.DaemonName == name && p.DaemonVersions.Has(version) {
-		return ByCI
-	}
-	return ""
-}
-
 // PinsCarriedDaemon: a manifest on main carries "name@version".
 func (p *Pins) PinsCarriedDaemon(coordinate string) string {
 	if p.DaemonDependencies.Has(coordinate) {
 		return ByCarriedDaemon
-	}
-	return ""
-}
-
-// PinsAnyBlob: one of the ids is pinned by digest.
-func (p *Pins) PinsAnyBlob(ids []string) string {
-	for _, id := range ids {
-		if p.Blobs.Has(id) {
-			return ByCI
-		}
 	}
 	return ""
 }

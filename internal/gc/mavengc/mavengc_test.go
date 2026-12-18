@@ -189,7 +189,7 @@ func (f *fixture) plan(p *pins.Pins) (*Adapter, engine.Plan) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return a, engine.OwnPlan(a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return a, engine.OwnPlan(a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 // nothingYoung is a grace window that holds nothing.
@@ -824,18 +824,6 @@ func TestAdapterBeyondJava(t *testing.T) {
 		if _, err := a.PinnedBy(context.Background(), candidates, pins.None()); err == nil || !strings.Contains(err.Error(), "does not fit 64 bits") {
 			t.Errorf("error %v", err)
 		}
-	})
-	t.Run("a pinned digest keeps the coordinate that holds those bytes", func(t *testing.T) {
-		f := start(t)
-		for _, version := range []string{"1.0.0", "2.0.0", "3.0.0"} {
-			f.release(version, "jar", "pom")
-		}
-		sum := sha256.Sum256([]byte("bytes of " + releasePath("1.0.0", "jar")))
-		p := pins.None()
-		p.Blobs.Add(hex.EncodeToString(sum[:]))
-		_, plan := f.plan(p)
-		equal(t, "dead", dead(plan), []string{})
-		is(t, "1.0.0", ruleFor(t, plan, coordinate+"1.0.0"), pins.ByCI)
 	})
 }
 

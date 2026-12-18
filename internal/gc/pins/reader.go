@@ -96,11 +96,6 @@ type origin struct {
 // sources are always asked, in the order deployments, maintenance,
 // workspaces, projects: a run that stopped at the first failure would hide
 // the other three.
-//
-// qits-ci and its daemon are retired (qits-3382): the daemon ladder is no
-// source any more, and is never read over HTTP. A supplied "ciDaemon" an
-// older caller still sends is read as before, in its old place after
-// deployments; an absent one is no source and no failure (qits-3878).
 func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	fetched := func(service string, source settings.PinSource, suffix string) origin {
 		address := source.BaseURL + suffix
@@ -113,7 +108,7 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 			return supplied.document(raw, member)
 		}}
 	}
-	var deployments, ci, maintenance, workspaces, projects origin
+	var deployments, maintenance, workspaces, projects origin
 	if supplied == nil {
 		deployments = fetched(serviceDeployments, r.settings.Deployments, "/pins")
 		maintenance = fetched(serviceMaintenance, r.settings.Maintenance, "/pins")
@@ -121,9 +116,6 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		projects = fetched(serviceProjects, r.settings.Projects, "/pins")
 	} else {
 		deployments = given(serviceDeployments, supplied.Deployments, "deployments")
-		if supplied.CIDaemon != nil && !isNull(supplied.CIDaemon) {
-			ci = given(serviceCI, supplied.CIDaemon, "ciDaemon")
-		}
 		maintenance = given(serviceMaintenance, supplied.Dependencies, "dependencies")
 		workspaces = given(serviceWorkspaces, supplied.WorkspaceLaunches, "workspaceLaunches")
 		projects = given(serviceProjects, supplied.ProjectLaunches, "projectLaunches")
@@ -154,39 +146,6 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		}
 		return count(len(pins)) + " application pins over " + count(len(keeps)) +
 			" image shas — what is serving, and what a rollback would restore", len(pins), sorted(keeps), nil
-	})
-
-	r.fold(p, ci, "daemon pin", func(doc any) (string, int, []string, error) {
-		pin, err := parseDaemon(doc, ci.where)
-		if err != nil {
-			return "", 0, nil, err
-		}
-		p.DaemonName = trim(pin.name)
-		// A blank version is an answer: qits-ci pins no daemon. It is left
-		// out of the set and never fails the run.
-		for _, version := range []string{trim(pin.version), trim(pin.previous)} {
-			if version == "" {
-				continue
-			}
-			p.DaemonVersions.Add(version)
-			// A version that is a digest pins the blob with that id too: the
-			// pin was a digest for a long time, and no version row may exist.
-			if Digest.MatchString(version) {
-				p.Blobs.Add(version)
-			}
-		}
-		keeps := Set{}
-		for version := range p.DaemonVersions {
-			keeps.Add(p.DaemonName + "@" + version)
-		}
-		for blob := range p.Blobs {
-			keeps.Add("blob " + blob)
-		}
-		outcome := "daemon " + p.DaemonName + ", " + count(len(p.DaemonVersions)) + " ladder rungs pinned (source: " + trim(pin.source) + ")"
-		if len(p.DaemonVersions) == 0 {
-			outcome = "no daemon is pinned (source: " + trim(pin.source) + ") — an answer, not an absence, and the shipped default"
-		}
-		return outcome, len(p.DaemonVersions), sorted(keeps), nil
 	})
 
 	r.foldDependencies(p, maintenance)
@@ -268,10 +227,6 @@ func (r *Reader) foldDependencies(p *Pins, o origin) {
 // The failure sentence is "<source> <kind>: IllegalStateException: <why>".
 // The exception name is the Java service's and is on the wire.
 func (r *Reader) fold(p *Pins, o origin, kind string, into func(doc any) (outcome string, pinCount int, keeps []string, err error)) {
-	if o.document == nil {
-		// A source not asked (the retired ci daemon, not supplied): no entry.
-		return
-	}
 	started := r.clock()
 	entry := Source{Source: o.name, URL: o.url, ReadAt: started, Keeps: []string{}}
 	doc, err := o.document()

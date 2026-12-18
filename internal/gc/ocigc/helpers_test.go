@@ -293,7 +293,7 @@ func (w *world) plan(p *pins.Pins) run {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return run{a, engine.OwnPlan(a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), held)}
+	return run{a, engine.OwnPlan(a.Less, candidates, 0, time.Now(), pinned, held)}
 }
 
 // delete applies the plan with the grace period.

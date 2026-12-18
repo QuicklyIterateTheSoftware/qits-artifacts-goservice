@@ -93,7 +93,7 @@ func (o own) plan(ctx context.Context, p *pins.Pins) (engine.Plan, error) {
 			return engine.Plan{}, err
 		}
 	}
-	plan := engine.OwnPlan(o.adapter.Less, candidates, window, now, engine.Keeps(pinned, p), held)
+	plan := engine.OwnPlan(o.adapter.Less, candidates, window, now, pinned, held)
 	if warner, ok := o.adapter.(engine.Warner); ok {
 		plan.Warnings = warner.Warnings()
 	}

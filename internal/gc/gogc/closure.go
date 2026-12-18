@@ -7,8 +7,8 @@
 //
 // Kept, in this order: a version a go.mod on some repository's main
 // requires (the maintenance pins); everything the go.mod requirements of the
-// kept versions reach (the closure, in this file); then the engine's rules
-// (a pinned digest, the newest two releases of a module). When the closure
+// kept versions reach (the closure, in this file); then the engine's rule
+// (the newest two releases of a module). When the closure
 // cannot be completed, every Go identity is kept that run. The walk still
 // goes on past a broken version, so every broken version it reaches is
 // named.

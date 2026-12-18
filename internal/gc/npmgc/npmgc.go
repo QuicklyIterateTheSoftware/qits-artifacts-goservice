@@ -10,7 +10,7 @@
 // A version is kept, in this order, by: a manifest pin (a lockfile on some
 // repository's main resolves to it), an edge of the keep closure (a kept
 // version needs it to install: closure.go), a dist-tag that names it. The
-// engine adds the digest pins and the newest two releases of each package.
+// engine adds the newest two releases of each package.
 // If the closure cannot be finished — a version it reaches has a manifest
 // or SBOM that cannot be read — every npm identity is kept that run, and
 // each broken version is a warning. A broken version that nothing keeps is

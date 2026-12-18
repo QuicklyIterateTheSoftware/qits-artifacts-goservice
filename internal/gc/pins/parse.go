@@ -15,7 +15,7 @@ import (
 // origin is the URL read, or "the supplied document".
 //
 // Every refusal is a sentence of the Java service, letter for letter
-// (CdHttpDeploymentPins, CiHttpDaemonPins, MaintenanceHttpDependencyPins,
+// (CdHttpDeploymentPins, MaintenanceHttpDependencyPins,
 // LaunchImagePins). A shape a parser does not know fails the whole source:
 // guessing is how a pinned artifact gets deleted.
 
@@ -23,7 +23,6 @@ import (
 // wire: the applications are qits-deployments and qits-maintenance today.
 const (
 	serviceDeployments = "qits-platform-deployments"
-	serviceCI          = "qits-ci"
 	serviceMaintenance = "qits-platform-maintenance"
 	serviceWorkspaces  = "qits-workspaces"
 	serviceProjects    = "qits-projects"
@@ -33,11 +32,6 @@ const (
 type applicationPin struct {
 	application string
 	shas        []string
-}
-
-// daemonPin is the CI daemon ladder: the pinned version and the one before.
-type daemonPin struct {
-	name, version, previous, source string
 }
 
 // dependencyPin is one reference of a repository manifest on main.
@@ -139,29 +133,6 @@ func parseDeployments(doc any, origin string) ([]applicationPin, error) {
 		pins = append(pins, pin)
 	}
 	return pins, nil
-}
-
-// parseDaemon reads the answer of the retired GET /ci/api/daemon, as an older
-// orchestrator still supplies it (qits-3878):
-//
-//	{"daemonName":"qits-ci-daemon","daemonVersion":"…","previousDaemonVersion":"…","source":"adopted"}
-//
-// No member is required: a blank version is the answer "no daemon is pinned".
-func parseDaemon(doc any, origin string) (daemonPin, error) {
-	if _, ok := doc.(map[string]any); !ok {
-		return daemonPin{}, errors.New(serviceCI + " answered a non-object body for " + origin)
-	}
-	text := func(name string) string {
-		value, there := field(doc, name)
-		if !there {
-			return ""
-		}
-		return asText(value)
-	}
-	return daemonPin{
-		name: text("daemonName"), version: text("daemonVersion"),
-		previous: text("previousDaemonVersion"), source: text("source"),
-	}, nil
 }
 
 // ecosystems are the kinds of dependency pin this store can file.

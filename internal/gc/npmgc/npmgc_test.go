@@ -189,7 +189,7 @@ func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 func (f *fixture) delete(plan engine.Plan, grace engine.Grace) engine.Applied {
@@ -572,7 +572,7 @@ func TestTheLastReadIsTheCandidatesLastAccess(t *testing.T) {
 	}
 	// With a window, the read keeps it.
 	pinned, _ := f.a.PinnedBy(f.ctx, candidates, pins.None())
-	plan := engine.OwnPlan(f.a.Less, candidates, 30*24*time.Hour, time.Now(), engine.Keeps(pinned, pins.None()), nil)
+	plan := engine.OwnPlan(f.a.Less, candidates, 30*24*time.Hour, time.Now(), pinned, nil)
 	same(t, "rule", ruleFor(t, plan, ui+"@1.0.0-main.g0fe7780"), "accessed inside the P30D window")
 }
 
@@ -907,17 +907,6 @@ func TestTwoReleasesBothStayAndTheirTarballsAreRetained(t *testing.T) {
 	same(t, "kept", identities(plan.Kept), []string{"@qits/thing@1.0.0", "@qits/thing@1.1.0"})
 	same(t, "retained", plan.Retained, blobKeys(first, second))
 	same(t, "sweepable", plan.Figures("", nil).Sweepable, []engine.Blob{})
-}
-
-func TestADigestPinKeepsTheVersionThatHoldsTheBytes(t *testing.T) {
-	// The digest floor is the engine's (engine.Keeps); the adapter gives it
-	// the tarball's sha256 as the blob id.
-	f := start(t)
-	doomed := f.version(ui, "1.0.0-a", daysAgo(400))
-	p := pins.None()
-	p.Blobs.Add(doomed.SHA256)
-	plan := f.plan(p)
-	same(t, "rule", ruleFor(t, plan, ui+"@1.0.0-a"), pins.ByCI)
 }
 
 func TestOnlyNpmRepositoriesAreListed(t *testing.T) {

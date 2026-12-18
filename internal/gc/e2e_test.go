@@ -301,8 +301,8 @@ func rowsAndFilesAgree(t testing.TB, env *testkit.Env) {
 	}
 }
 
-// pinsFor is a supplied pin set as qits-orchestrator sends it: no ciDaemon
-// since qits-ci retired (qits-3878); a daemon is pinned as a dependency.
+// pinsFor is a supplied pin set as qits-orchestrator sends it: a daemon is
+// pinned as a dependency.
 func pinsFor(deployments, dependencies string) string {
 	return `{"pins":{"deployments":{"pins":[` + deployments + `]},` +
 		`"dependencies":{"generatedAt":"2026-09-04T20:00:00Z","repositories":[],"pins":[` + dependencies + `]},` +

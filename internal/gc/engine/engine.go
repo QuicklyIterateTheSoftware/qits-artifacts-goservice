@@ -60,8 +60,8 @@ func Rule(window time.Duration) string {
 type Blob struct {
 	// Key is unique on the volume: "file:<volume path>" or "oci:<sha256 hex>".
 	Key string
-	// ID is the sha256 of the bytes, 64 hex characters. The reports print it
-	// and a digest pin matches it. Two files with the same bytes share it.
+	// ID is the sha256 of the bytes, 64 hex characters. The reports print
+	// it. Two files with the same bytes share it.
 	ID string
 	// Size is the size on the volume, in bytes.
 	Size int64
@@ -99,15 +99,6 @@ type Candidate struct {
 	StampedAt time.Time
 }
 
-// BlobIDs are the sha256 ids of the candidate's blobs.
-func (c Candidate) BlobIDs() []string {
-	ids := make([]string, 0, len(c.Blobs))
-	for _, b := range c.Blobs {
-		ids = append(ids, b.ID)
-	}
-	return ids
-}
-
 // Key names one identity in one repository.
 type Key struct{ Repository, Identity string }
 
@@ -127,17 +118,6 @@ type Pinned func(c Candidate) string
 
 // None keeps nothing.
 func None(Candidate) string { return "" }
-
-// Keeps joins a type's own keeps with the digest floor: a pin that names a
-// sha256 keeps every identity that holds those bytes (OwnGcStrategy.keeps).
-func Keeps(byCoordinate Pinned, p *pins.Pins) Pinned {
-	return func(c Candidate) string {
-		if rule := byCoordinate(c); rule != "" {
-			return rule
-		}
-		return p.PinsAnyBlob(c.BlobIDs())
-	}
-}
 
 // Dead is one identity a plan condemns, with what a sweep needs to judge it
 // again: its blobs and its own stamp.

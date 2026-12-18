@@ -136,8 +136,8 @@ func (f *fixture) enumerate() []engine.Candidate {
 	return candidates
 }
 
-// plan is what the GC does for the type: enumerate, the type's keeps with
-// the digest floor, the one rule. The window is zero, as shipped.
+// plan is what the GC does for the type: enumerate, the type's keeps, the
+// one rule. The window is zero, as shipped.
 func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	f.t.Helper()
 	candidates := f.enumerate()
@@ -145,7 +145,7 @@ func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 func (f *fixture) delete(plan engine.Plan, grace engine.Grace) engine.Applied {
@@ -578,8 +578,7 @@ func TestTheStoreMovedSinceThePlan(t *testing.T) {
 }
 
 // End to end: publish through the real route, plan with pins, delete, then
-// look at the rows and the volume. A digest pin keeps the version that
-// holds the pinned bytes; nothing else names a docs version.
+// look at the rows and the volume. No pin names a docs version.
 func TestEndToEnd(t *testing.T) {
 	f := start(t)
 	other := "@qits/ui-components"
@@ -587,28 +586,12 @@ func TestEndToEnd(t *testing.T) {
 	f.publish(site, "2026.701.20", 300, nil)
 	f.publish(site, "2026.801.30", 200, nil)
 	f.publish(site, shaA, 100, nil)
-	f.publish(site, shaB, 100, nil)
 	f.publish(other, "2026.601.10", 400, nil)
 	f.publish(other, "1.2.3", 400, nil) // not calver: a working artifact
 	f.publish(docsgc.ChangelogScope+"qits-githost", "2026.601.10", 400, nil)
 
-	// The pin names the bytes of one file of the sha version.
-	var pinned string
-	for _, c := range f.enumerate() {
-		if c.Identity == site+"@"+shaB {
-			for _, b := range c.Blobs {
-				if strings.HasSuffix(b.Key, "/index.html") {
-					pinned = b.ID
-				}
-			}
-		}
-	}
-	if !pins.Digest.MatchString(pinned) {
-		t.Fatalf("no blob to pin: %q", pinned)
-	}
 	p := pins.None()
-	p.Blobs.Add(pinned)
-	// Pins of the other kinds name no docs version, whatever they hold.
+	// Pins of every kind name no docs version, whatever they hold.
 	p.NpmDependencies.Add(other + "@1.2.3")
 	p.Deployments[site] = pins.Set{"2026.601.10": {}}
 
@@ -618,7 +601,6 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("dead: %v, want %v", got, wantDead)
 	}
 	for identity, rule := range map[string]string{
-		site + "@" + shaB:      pins.ByCI,
 		site + "@2026.701.20":  engine.KeptRelease,
 		site + "@2026.801.30":  engine.KeptRelease,
 		other + "@2026.601.10": engine.KeptRelease,
@@ -649,7 +631,6 @@ func TestEndToEnd(t *testing.T) {
 	f.wantGone(other, "1.2.3")
 	f.wantGone(site, "2026.601.10")
 	f.wantGone(site, shaA)
-	f.wantWhole(site, shaB)
 	f.wantWhole(site, "2026.701.20")
 	f.wantWhole(site, "2026.801.30")
 	f.wantWhole(other, "2026.601.10")

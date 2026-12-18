@@ -205,8 +205,8 @@ func (f *fixture) enumerate() []engine.Candidate {
 	return candidates
 }
 
-// plan is what the GC does for the type: enumerate, the type's keeps with
-// the digest floor, the one rule. The window is zero, as shipped.
+// plan is what the GC does for the type: enumerate, the type's keeps, the
+// one rule. The window is zero, as shipped.
 func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	f.t.Helper()
 	candidates := f.enumerate()
@@ -214,7 +214,7 @@ func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 func (f *fixture) delete(plan engine.Plan, grace engine.Grace) engine.Applied {
@@ -732,17 +732,9 @@ func TestEndToEnd(t *testing.T) {
 	for _, d := range described {
 		f.four(d[0], d[1])
 	}
-	// A working document, and one whose bytes a digest pin names.
+	// A working document.
 	f.document("npm", npmName, shaA, 100)
-	f.document("npm", npmName, shaB, 100)
-	var pinned string
-	for _, c := range f.enumerate() {
-		if c.Identity == "npm/"+npmName+"@"+shaB {
-			pinned = c.Blobs[0].ID
-		}
-	}
 	p := pins.None()
-	p.Blobs.Add(pinned)
 	// A coordinate pin names an artifact, never its document.
 	p.NpmDependencies.Add(npmName + "@2026.501.5")
 
@@ -751,7 +743,7 @@ func TestEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(keeps, p), nil)
+	plan := engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), keeps, nil)
 	wantDead := []string{
 		"daemon/" + daemonName + "@2026.501.5", "docker/" + dockerName + "@2026.501.5", "go/" + goName + "@2026.501.5",
 		"maven/" + mavenName + "@2026.501.5", "npm/" + npmName + "@2026.501.5", "npm/" + npmName + "@" + shaA,
@@ -766,9 +758,6 @@ func TestEndToEnd(t *testing.T) {
 		if got := ruleFor(t, plan.Kept, d[0]+"/"+d[1]+"@2026.801.30"); got != engine.KeptRelease {
 			t.Errorf("the rule of %s/%s@2026.801.30: %q", d[0], d[1], got)
 		}
-	}
-	if got := ruleFor(t, plan.Kept, "npm/"+npmName+"@"+shaB); got != pins.ByCI {
-		t.Errorf("the rule of the digest-pinned document: %q", got)
 	}
 
 	// The sweep plans this type last. The daemon type deleted the daemon
@@ -803,7 +792,6 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 	f.wantGone("npm", npmName, shaA)
-	f.wantThere("npm", npmName, shaB)
 	// The artifacts are not this type's to delete.
 	if versions, err := npm.Versions(ctx, f.env.Pool, "npm", npmName); err != nil || len(versions) != 1 {
 		t.Errorf("the npm version: %v %v", versions, err)

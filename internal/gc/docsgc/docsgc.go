@@ -6,8 +6,7 @@
 // or not at all. A calver version is a release; any other version (a commit
 // sha) is a working artifact. Nothing outside this service pins a docs
 // version, so the type has no keep rule of its own: the engine keeps the
-// newest two releases of each site, and a digest pin keeps what holds the
-// pinned bytes.
+// newest two releases of each site.
 //
 // Changelog sites ("@changelog/...") are never listed, so they are never
 // deleted.

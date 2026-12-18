@@ -49,11 +49,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
-// A setting the service no longer reads, such as the retired
-// QITS_ARTIFACTS_JAVA_ORIGIN, does not stop the start.
+// A setting the service does not read does not stop the start.
 func TestLoadIgnoresUnknownSettings(t *testing.T) {
 	setRequired(t)
-	t.Setenv("QITS_ARTIFACTS_JAVA_ORIGIN", "off")
 	t.Setenv("QITS_ARTIFACTS_SOMETHING_ELSE", "registry-java")
 	if _, err := Load(); err != nil {
 		t.Fatalf("Load = %v; want no error", err)

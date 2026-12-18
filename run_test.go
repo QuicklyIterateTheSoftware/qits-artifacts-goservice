@@ -53,9 +53,7 @@ func schema(t *testing.T, setup ...string) string {
 }
 
 // environment sets everything run reads for a working service: the settings
-// the deployer gives, a fake idp, no telemetry, no event bus. It keeps the
-// retired QITS_ARTIFACTS_JAVA_ORIGIN=off the live service still carries: a
-// setting the service does not read must not stop the start.
+// the deployer gives, a fake idp, no telemetry, no event bus.
 func environment(t *testing.T) (idp *testkit.Idp, data string) {
 	t.Helper()
 	mainDB, esDB := schema(t), schema(t)
@@ -70,7 +68,6 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 		"QITS_RESOURCE_DB_URL":            mainDB,
 		"QITS_RESOURCE_EVENTSTREAM_URL":   esDB,
 		"QITS_ARTIFACTS_DATA_DIR":         data,
-		"QITS_ARTIFACTS_JAVA_ORIGIN":      "off",
 		"QITS_ENVIRONMENT":                "",
 		"QITS_ARTIFACTS_ACCESS_LOG_FILE":  "",
 		"QITS_HTTP_ADDR":                  "127.0.0.1:0",

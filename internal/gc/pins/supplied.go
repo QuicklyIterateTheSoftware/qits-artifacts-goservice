@@ -18,15 +18,11 @@ import (
 //
 // A nil member is a source that did not answer. It is not "nothing is
 // pinned": the run then refuses, as it does when a service is out of reach.
-// Other members of "pins" are ignored (an old orchestrator still sends
-// configuredImages).
-//
-// CIDaemon is the exception: qits-ci is retired (qits-3382), so a nil
-// CIDaemon is no source at all, not a failed one (qits-3878). An older
-// orchestrator's "ciDaemon" (the body of the retired GET /ci/api/daemon) is
-// still read when sent.
+// Other members of "pins" are ignored: an old orchestrator still sends
+// configuredImages, or the "ciDaemon" of the retired qits-ci (qits-3827),
+// and neither is a pin source.
 type Supplied struct {
-	Deployments, CIDaemon, Dependencies, WorkspaceLaunches, ProjectLaunches json.RawMessage
+	Deployments, Dependencies, WorkspaceLaunches, ProjectLaunches json.RawMessage
 }
 
 // The source names of a supplied document in a report.
@@ -78,7 +74,6 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 	}
 	return &Supplied{
 		Deployments:       member("deployments"),
-		CIDaemon:          member("ciDaemon"),
 		Dependencies:      member("dependencies"),
 		WorkspaceLaunches: member("workspaceLaunches"),
 		ProjectLaunches:   member("projectLaunches"),

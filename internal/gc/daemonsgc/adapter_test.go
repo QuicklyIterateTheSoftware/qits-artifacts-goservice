@@ -26,7 +26,7 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 const (
 	repo = daemons.Repository
 	ci   = "qits-ci-daemon"
-	// cli is the daemon the CI ladder says nothing about.
+	// cli is a second daemon.
 	cli = "qits-platform-access-cli"
 )
 
@@ -110,7 +110,7 @@ func (f *fixture) plan(p *pins.Pins) engine.Plan {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), engine.Keeps(pinned, p), nil)
+	return engine.OwnPlan(f.a.Less, candidates, 0, time.Now(), pinned, nil)
 }
 
 func (f *fixture) apply(plan engine.Plan, grace engine.Grace) engine.Applied {
@@ -145,18 +145,8 @@ func (f *fixture) count(sql string, args ...any) (n int) {
 	return n
 }
 
-// ladder is the pins of a run in which the CI names these rungs.
-func ladder(daemon string, versions ...string) *pins.Pins {
-	p := pins.None()
-	p.DaemonName = daemon
-	for _, v := range versions {
-		p.DaemonVersions.Add(v)
-	}
-	return p
-}
-
 // carrying is the pins of a run in which a coordinate on main carries these
-// daemons. The ladder is empty, so a keep can only be the carrier's.
+// daemons.
 func carrying(identities ...string) *pins.Pins {
 	p := pins.None()
 	for _, identity := range identities {
@@ -202,13 +192,10 @@ type row struct {
 // TestPlans ports the planning cases of DaemonBinariesGcAdapterTest. The
 // name of each case is the name of the Java test.
 func TestPlans(t *testing.T) {
-	// digestOf marks a pin that names the bytes of a version, not its text.
-	type digestOf struct{ name, version string }
 	for _, c := range []struct {
 		name     string
 		rows     []row
 		pins     *pins.Pins
-		digest   *digestOf
 		wantDead []string
 		// wantKept: identity -> rule, for the keeps the Java case asserts.
 		wantKept map[string]string
@@ -223,12 +210,6 @@ func TestPlans(t *testing.T) {
 			name: "anAdoptedDigestVersionRanksBelowEveryCalverRatherThanAboveThem",
 			rows: []row{{ci, adopted, 400, never}, {ci, "2026.701.20", 300, never}, {ci, "2026.801.30", 200, never}},
 			pins: pins.None(), wantDead: []string{ci + "@" + adopted},
-		},
-		{
-			name: "bothRungsOfTheCiLadderAreKeptHoweverFarDownTheBeltTheySit",
-			rows: []row{{ci, "2026.501.1", 500, never}, {ci, "2026.502.2", 450, never}, {ci, "2026.801.30", 200, never}, {ci, "2026.802.40", 100, never}},
-			pins: ladder(ci, "2026.501.1", "2026.502.2"), wantDead: []string{},
-			wantKept: map[string]string{ci + "@2026.501.1": pins.ByCI, ci + "@2026.502.2": pins.ByCI, ci + "@2026.802.40": engine.KeptRelease},
 		},
 		{
 			// The first half of aDaemonACarrierCoordinatePins...: without the
@@ -249,40 +230,16 @@ func TestPlans(t *testing.T) {
 			pins: carrying(cli + "@2026.901.10"), wantDead: []string{ci + "@2026.901.10"},
 		},
 		{
-			name: "theLadderAnswersForItsOwnRungEvenWhenACarrierPinsTheSameVersion",
-			rows: []row{{ci, "2026.901.10", 400, never}, {ci, "2026.917.20", 200, never}, {ci, "2026.918.30", 100, never}},
-			pins: func() *pins.Pins {
-				p := ladder(ci, "2026.901.10")
-				p.DaemonDependencies.Add(ci + "@2026.901.10")
-				return p
-			}(),
-			wantDead: []string{}, wantKept: map[string]string{ci + "@2026.901.10": pins.ByCI},
-		},
-		{
-			// The digest floor is the engine's (engine.Keeps): the ladder
-			// names bytes, and the row that holds them is kept.
-			name: "aPinSpelledAsADigestKeepsWhicheverRowNamesThoseBytes",
-			rows: []row{{ci, "2026.501.1", 500, never}, {ci, "2026.801.30", 200, never}, {ci, "2026.802.40", 100, never}},
-			pins: ladder(ci), digest: &digestOf{ci, "2026.501.1"}, wantDead: []string{},
-			wantKept: map[string]string{ci + "@2026.501.1": pins.ByCI},
-		},
-		{
 			name: "aDaemonNobodyLaunchesIsNotSavedByAnotherDaemonsReleases",
 			rows: []row{{ci, "2026.601.10", 400, never}, {ci, "2026.701.20", 300, never}, {"qits-workspace-daemon", "2026.101.1", 600, never}},
 			pins: pins.None(), wantDead: []string{},
 			wantKept: map[string]string{"qits-workspace-daemon@2026.101.1": engine.KeptRelease},
 		},
 		{
-			// First half: a read yesterday keeps nothing at a zero window.
-			name: "aDownloadYesterdayIsNoLongerAKeepAndTheLadderIsWhatSpeaksForAnOldRung (no pin)",
+			// A read yesterday keeps nothing at a zero window.
+			name: "aDownloadYesterdayIsNoLongerAKeep",
 			rows: []row{{ci, "2026.501.1", 500, 1}, {ci, "2026.502.2", 500, never}, {ci, "2026.801.30", 200, never}, {ci, "2026.802.40", 100, never}},
 			pins: pins.None(), wantDead: []string{ci + "@2026.501.1", ci + "@2026.502.2"},
-		},
-		{
-			name: "aDownloadYesterdayIsNoLongerAKeepAndTheLadderIsWhatSpeaksForAnOldRung",
-			rows: []row{{ci, "2026.501.1", 500, 1}, {ci, "2026.502.2", 500, never}, {ci, "2026.801.30", 200, never}, {ci, "2026.802.40", 100, never}},
-			pins: ladder(ci, "2026.501.1"), wantDead: []string{ci + "@2026.502.2"},
-			wantKept: map[string]string{ci + "@2026.501.1": pins.ByCI},
 		},
 		{
 			name: "aFreshlyPublishedVersionNobodyHasDownloadedYetReadsAsYoungRatherThanAsNeverRead",
@@ -296,11 +253,10 @@ func TestPlans(t *testing.T) {
 		},
 		{
 			// Not in the Java test: a version that is neither a digest nor a
-			// calver ranks between them, and a ladder for another daemon
-			// keeps nothing here.
+			// calver ranks between them.
 			name: "a version of another shape ranks between a digest and a calver",
 			rows: []row{{ci, adopted, 400, never}, {ci, "v1.2.3", 50, never}, {ci, "2026.701.20", 300, never}, {ci, "2026.801.30", 200, never}},
-			pins: ladder(cli, "v1.2.3", adopted), wantDead: []string{ci + "@" + adopted, ci + "@v1.2.3"},
+			pins: pins.None(), wantDead: []string{ci + "@" + adopted, ci + "@v1.2.3"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -308,9 +264,6 @@ func TestPlans(t *testing.T) {
 			digests := map[string]string{}
 			for _, r := range c.rows {
 				digests[r.name+at+r.version] = f.publish(r.name, r.version, r.publishedDays, r.accessed)
-			}
-			if c.digest != nil {
-				c.pins.Blobs.Add(digests[c.digest.name+at+c.digest.version])
 			}
 			plan := f.plan(c.pins)
 			if got := dead(plan); !reflect.DeepEqual(got, c.wantDead) {
@@ -348,8 +301,7 @@ func TestNames(t *testing.T) {
 	if Strategy != "DaemonBinariesGcStrategy" || Note != "" || a.Type() != repositories.DaemonBinaries {
 		t.Errorf("strategy %q, note %q, type %v", Strategy, Note, a.Type())
 	}
-	if pins.ByCarriedDaemon != "a daemon binary carried by a coordinate a repository manifest on main references (qits-platform-maintenance dependency pins)" ||
-		pins.ByCI != "pinned by qits-ci daemon ladder" {
+	if pins.ByCarriedDaemon != "a daemon binary carried by a coordinate a repository manifest on main references (qits-platform-maintenance dependency pins)" {
 		t.Error("the rule sentences moved")
 	}
 }
@@ -434,7 +386,7 @@ func TestCondemnedVersionLosesItsRowAndItsFileAndGainsNoTombstone(t *testing.T) 
 		f.publish(ci, version, 500-100*i, never)
 		f.publish(cli, version, 500-100*i, never)
 	}
-	p := ladder(ci, "2026.501.1")
+	p := carrying(ci + "@2026.501.1")
 	p.DaemonDependencies.Add(cli + "@2026.601.10")
 	plan := f.plan(p)
 	wantDead := []string{ci + "@2026.601.10", cli + "@2026.501.1"}

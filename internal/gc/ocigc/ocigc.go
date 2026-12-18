@@ -18,9 +18,9 @@
 //   - Rows and bytes go through one call, oci.Collect, which holds the store
 //     lock. The Java service deleted rows per identity and swept blobs later.
 //   - The blob sweep of the store removes every old blob that no manifest
-//     names. The Java sweep never removed a blob that no row named. So the
-//     adapter hands the store the digests the pins name (KeepBlobs): bytes
-//     that are fetched by digest stay.
+//     names. The Java sweep never removed a blob that no row named. No pin
+//     source names a blob by digest since qits-ci retired (qits-3827), so
+//     the adapter hands the store no KeepBlobs.
 //   - A manifest that an index of the image still names is kept by the
 //     store, also when the plan condemned both in one run and the index was
 //     withheld. The Java service removed such a child row.
@@ -311,7 +311,7 @@ func tagOf(identity string) string {
 // order: a deployment (joined on the bare image name), a Dockerfile on main,
 // a workspace launch, a project launch (these three on the full name
 // "<repository>/<image>"), the tag "latest", the image's highest calver tag.
-// A manifest identity gets "": only a digest pin keeps it.
+// A manifest identity gets "": no pin names one.
 func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	a.pins = p
 	newest := map[string]string{}
@@ -462,10 +462,6 @@ func (a *Adapter) Delete(ctx context.Context, plan engine.Plan, grace engine.Gra
 		results[i] = failed
 	}
 	collection := oci.Collection{Grace: grace.Period, TagDigests: map[oci.TagRef]string{}}
-	for digest := range a.pins.Blobs {
-		collection.KeepBlobs = append(collection.KeepBlobs, "sha256:"+digest)
-	}
-	sort.Strings(collection.KeepBlobs)
 	sentTags, sentManifests := map[oci.TagRef]int{}, map[oci.ManifestRef]int{}
 
 	for _, i := range order {

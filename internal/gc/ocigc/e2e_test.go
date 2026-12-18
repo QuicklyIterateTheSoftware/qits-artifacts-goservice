@@ -39,18 +39,11 @@ func TestThreeRuns(t *testing.T) {
 	// multi: a dead tag on a two-platform index, and a release on another.
 	deadIndex, deadChildren := w.pushIndex("multi", shaB)
 	keptIndex, keptChildren := w.pushIndex("multi", "2026.900.1")
-	// A blob no manifest names, and one more that a pin names by digest
-	// (the CI daemon binary is fetched by digest).
+	// A blob no manifest names.
 	loose := w.uploadBlob("app")
-	pinnedBlob := w.uploadBlob("app")
-	// A dead tag whose layer a pin names by digest: the digest floor keeps it.
-	floor := w.push("floor", shaC)
-	floorLayers, _ := floor.Layers()
 
 	w.age(month)
 	p := pins.None()
-	p.Blobs.Add(strings.TrimPrefix(pinnedBlob, "sha256:"))
-	p.Blobs.Add(strings.TrimPrefix(digestOf(t, floorLayers[0]), "sha256:"))
 
 	untaggedID := "app@" + digestOf(t, untagged)
 
@@ -59,9 +52,6 @@ func TestThreeRuns(t *testing.T) {
 	wantDead := sorted("app:2026.801.1", "app:"+shaA, untaggedID, "multi:"+shaB)
 	if !equal(deadOf(r.plan), wantDead) {
 		t.Fatalf("run 1: dead = %v, want %v", deadOf(r.plan), wantDead)
-	}
-	if rule, isDead := ruleOf(r.plan, "floor:"+shaC); rule != pins.ByCI || isDead {
-		t.Fatalf("run 1: the tag with a pinned layer: %q dead=%v", rule, isDead)
 	}
 	// The plan frees only the untagged manifest's blobs: the dead tags'
 	// manifests stay, so their blobs stay.
@@ -105,9 +95,6 @@ func TestThreeRuns(t *testing.T) {
 		if w.onDisk(blob) {
 			t.Fatalf("run 1: %s stayed on the volume", blob)
 		}
-	}
-	if !w.onDisk(pinnedBlob) {
-		t.Fatal("run 1: the blob a pin names by digest was swept")
 	}
 	// A removed tag no longer pulls; its manifest still does, by digest.
 	if w.pulls("app:2026.801.1") || !w.pulls("app@"+digestOf(t, oldest)) {
@@ -163,18 +150,18 @@ func TestThreeRuns(t *testing.T) {
 	}
 
 	// What stayed: every kept image pulls whole, by a reader.
-	for _, ref := range []string{"app:2026.802.1", "app:2026.803.1", "floor:" + shaC,
+	for _, ref := range []string{"app:2026.802.1", "app:2026.803.1",
 		"multi@" + digestOf(t, keptChildren[0]), "multi@" + digestOf(t, keptChildren[1])} {
 		if !w.pulls(ref) {
 			t.Fatalf("%s does not pull after three runs", ref)
 		}
 	}
-	for _, blob := range append(append(blobsOf(t, middle), blobsOf(t, newest)...), digestOf(t, keptIndex), pinnedBlob) {
+	for _, blob := range append(append(blobsOf(t, middle), blobsOf(t, newest)...), digestOf(t, keptIndex)) {
 		if !w.onDisk(blob) {
 			t.Fatalf("%s left the volume", blob)
 		}
 	}
-	kept := sorted("app:2026.802.1", "app:2026.803.1", "floor:"+shaC, "multi:2026.900.1")
+	kept := sorted("app:2026.802.1", "app:2026.803.1", "multi:2026.900.1")
 	if !equal(named(r.plan.Kept), kept) {
 		t.Fatalf("kept = %v, want %v", named(r.plan.Kept), kept)
 	}

@@ -5,12 +5,10 @@
 // a release: publishes come from the release pipeline and a version never
 // changes.
 //
-// Kept, in this order: both rungs of the CI daemon ladder (the version a run
-// would start and the fallback below it); a binary that a coordinate on some
-// repository's main carries (the maintenance "daemon" pins); then the
-// engine's rules (a pinned digest, the newest two versions of every daemon).
-// The ladder is asked first because a report states one reason per identity,
-// and "a runner would start this" is the stronger one.
+// Kept, in this order: a binary that a coordinate on some repository's main
+// carries (the maintenance "daemon" pins); then the engine's rule (the
+// newest two versions of every daemon). The qits-ci daemon ladder that came
+// first went with qits-ci (qits-3827).
 //
 // There is no tombstone: a deleted version may be published again.
 package daemonsgc
@@ -113,16 +111,11 @@ func split(identity string) (name, version string, ok bool) {
 	return strings.Cut(identity, at)
 }
 
-// PinnedBy returns the keeps of this type: the CI ladder, then a carried
-// daemon. The identity goes to the second check as it is: the maintenance
-// pins spell "<name>@<version>" the same way.
+// PinnedBy returns the keeps of this type: a carried daemon. The identity
+// goes to the check as it is: the maintenance pins spell "<name>@<version>"
+// the same way.
 func (a *Adapter) PinnedBy(_ context.Context, _ []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	return func(c engine.Candidate) string {
-		if name, version, ok := split(c.Identity); ok {
-			if rule := p.PinsDaemonVersion(name, version); rule != "" {
-				return rule
-			}
-		}
 		return p.PinsCarriedDaemon(c.Identity)
 	}, nil
 }

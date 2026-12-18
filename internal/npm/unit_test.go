@@ -336,7 +336,7 @@ func TestExternalBase(t *testing.T) {
 		for i := 0; i < len(c.headers); i += 2 {
 			r.Header.Set(c.headers[i], c.headers[i+1])
 		}
-		got, err := externalBase(r, "npm")
+		got, err := externalBase(r, Mount, "npm")
 		var refused *refusal
 		switch {
 		case c.want == "" && (!errors.As(err, &refused) || refused.status != 400 ||

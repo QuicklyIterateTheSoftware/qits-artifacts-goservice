@@ -53,7 +53,7 @@ const inventoryFiles = `-- name: InventoryFiles :many
 SELECT p.path::text AS path FROM (
     SELECT f.path FROM stored_file f
     JOIN repository r ON r.name = f.repository
-    WHERE r.type IN ('MAVEN_PACKAGES', 'NPM_PACKAGES', 'GO_MODULES')
+    WHERE r.type IN ('MAVEN_PACKAGES', 'MAVEN_PROXY', 'NPM_PACKAGES', 'NPM_PROXY', 'GO_MODULES', 'GO_PROXY')
     UNION
     SELECT left(z.path, length(z.path) - length('.zip')) || '.info' FROM gomod_file z
     WHERE z.kind = 'zip' AND EXISTS (

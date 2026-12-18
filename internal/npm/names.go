@@ -17,11 +17,12 @@ const (
 )
 
 var (
-	routePackument = regexp.MustCompile(`^` + Mount + `/` + reRepository + `/` + rePackage + `$`)
-	routeTarball   = regexp.MustCompile(`^` + Mount + `/` + reRepository + `/` + rePackage + `/-/` + reFile + `$`)
-	routeDistTags  = regexp.MustCompile(`^` + Mount + `/` + reRepository + `/-/package/` + rePackage + `/dist-tags$`)
-	routeDistTag   = regexp.MustCompile(`^` + Mount + `/` + reRepository + `/-/package/` + rePackage + `/dist-tags/` + reTag + `$`)
-	routePing      = regexp.MustCompile(`^` + Mount + `/` + reRepository + `/-/ping$`)
+	mountPrefix    = `(?:` + Mount + `|` + MirrorMount + `)`
+	routePackument = regexp.MustCompile(`^` + mountPrefix + `/` + reRepository + `/` + rePackage + `$`)
+	routeTarball   = regexp.MustCompile(`^` + mountPrefix + `/` + reRepository + `/` + rePackage + `/-/` + reFile + `$`)
+	routeDistTags  = regexp.MustCompile(`^` + mountPrefix + `/` + reRepository + `/-/package/` + rePackage + `/dist-tags$`)
+	routeDistTag   = regexp.MustCompile(`^` + mountPrefix + `/` + reRepository + `/-/package/` + rePackage + `/dist-tags/` + reTag + `$`)
+	routePing      = regexp.MustCompile(`^` + mountPrefix + `/` + reRepository + `/-/ping$`)
 
 	nameComponent = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~-]*$`)
 )

@@ -76,7 +76,7 @@ func TestLoadRefusesBadValues(t *testing.T) {
 }
 
 func TestDurationAndSizeSpellings(t *testing.T) {
-	for in, want := range map[string]time.Duration{"15s": 15 * time.Second, "15S": 15 * time.Second, "PT15S": 15 * time.Second, "PT1M": time.Minute, "": time.Hour} {
+	for in, want := range map[string]time.Duration{"15s": 15 * time.Second, "15S": 15 * time.Second, "PT15S": 15 * time.Second, "PT1M": time.Minute, "P30D": 30 * 24 * time.Hour, "P7D": 7 * 24 * time.Hour, "": time.Hour} {
 		if got, err := Duration(in, time.Hour); err != nil || got != want {
 			t.Errorf("Duration(%q) = %v, %v", in, got, err)
 		}

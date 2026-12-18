@@ -1,0 +1,268 @@
+package maven
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/proxyhttp"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+)
+
+const (
+	mavenMetadataTimeout = 30 * time.Second
+	mavenFetchTimeout    = 10 * time.Minute
+	maxMetadataBytes     = 16 << 20
+)
+
+func (h *handler) serveProxy(w http.ResponseWriter, r *http.Request, repository, path string) {
+	file := fileOf(path)
+	if isMetadata(file) {
+		h.serveProxyMetadata(w, r, repository, path, "")
+		return
+	}
+	if algorithm := metadataChecksumAlgorithm(file); algorithm != "" {
+		docPath := MetadataFile
+		if dir := directoryOf(path); dir != "" {
+			docPath = dir + "/" + MetadataFile
+		}
+		h.serveProxyMetadata(w, r, repository, docPath, algorithm)
+		return
+	}
+	h.serveProxyFile(w, r, repository, path)
+}
+
+func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, repository, docPath, algorithm string) {
+	ctx := r.Context()
+	q := h.d.Queries()
+	cached, err := q.MirrorGetMavenMetadata(ctx, store.MirrorGetMavenMetadataParams{Repository: repository, Path: docPath})
+	hasCached := true
+	if errors.Is(err, pgx.ErrNoRows) {
+		hasCached = false
+	} else if err != nil {
+		h.fail(w, "metadata lookup of "+docPath, err)
+		return
+	}
+
+	now := h.d.Clock()
+	ttl := h.d.Config.Mirror.MavenMetadataTTL
+	if hasCached && now.Sub(cached.FetchedAt.Time) <= ttl {
+		h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+		return
+	}
+
+	upstreamURL := h.d.Config.Mirror.MavenUpstreamFor(repository) + "/" + strings.TrimLeft(docPath, "/")
+	reqCtx, cancel := context.WithTimeout(ctx, mavenMetadataTimeout)
+	defer cancel()
+	hdr := make(http.Header)
+	if hasCached {
+		if cached.Etag != nil && *cached.Etag != "" {
+			hdr.Set("If-None-Match", *cached.Etag)
+		} else if cached.LastModified != nil && *cached.LastModified != "" {
+			hdr.Set("If-Modified-Since", *cached.LastModified)
+		}
+	}
+	res, fetchErr := h.upstream.Do(reqCtx, http.MethodGet, upstreamURL, hdr)
+	if fetchErr != nil {
+		if hasCached {
+			h.d.Log.Warn("maven proxy: upstream metadata fetch failed; serving stale cache", "repo", repository, "path", docPath, "error", fetchErr)
+			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			return
+		}
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata error for "+docPath)
+		return
+	}
+	defer res.Body.Close()
+
+	switch res.StatusCode {
+	case http.StatusNotModified:
+		if hasCached {
+			_ = q.MirrorTouchMavenMetadata(ctx, store.MirrorTouchMavenMetadataParams{
+				Repository:   repository,
+				Path:         docPath,
+				FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
+				Etag:         optText(res.Header.Get("ETag")),
+				LastModified: optText(res.Header.Get("Last-Modified")),
+			})
+			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			return
+		}
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata returned 304 without cached copy")
+		return
+	case http.StatusOK:
+		raw, readErr := proxyhttp.ReadCapped(res.Body, maxMetadataBytes)
+		if readErr != nil || !looksLikeMavenMetadata(raw) {
+			if hasCached {
+				h.d.Log.Warn("maven proxy: upstream returned invalid metadata; serving stale cache", "repo", repository, "path", docPath)
+				h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+				return
+			}
+			httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata is invalid for "+docPath)
+			return
+		}
+		if err := q.MirrorUpsertMavenMetadata(ctx, store.MirrorUpsertMavenMetadataParams{
+			Repository:   repository,
+			Path:         docPath,
+			Doc:          string(raw),
+			Etag:         optText(res.Header.Get("ETag")),
+			LastModified: optText(res.Header.Get("Last-Modified")),
+			FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
+		}); err != nil {
+			h.fail(w, "storing proxy metadata of "+docPath, err)
+			return
+		}
+		h.writeMetadataResponse(w, raw, algorithm)
+	case http.StatusNotFound:
+		if hasCached {
+			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			return
+		}
+		httpkit.Text(w, http.StatusNotFound, "no such artifact: "+docPath)
+	default:
+		if hasCached {
+			h.d.Log.Warn("maven proxy: upstream metadata status; serving stale cache", "repo", repository, "path", docPath, "status", res.StatusCode)
+			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			return
+		}
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata error for "+docPath)
+	}
+}
+
+func looksLikeMavenMetadata(raw []byte) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return strings.HasPrefix(trimmed, "<") && strings.Contains(trimmed, "<metadata")
+}
+
+func (h *handler) writeMetadataResponse(w http.ResponseWriter, doc []byte, algorithm string) {
+	if algorithm != "" {
+		httpkit.Text(w, http.StatusOK, hexDigest(newHash(algorithm), doc))
+		return
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Length", itoa(len(doc)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(doc)
+}
+
+func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, repository, path string) {
+	ctx := r.Context()
+	d := h.d
+	volumePath, err := VolumePath(repository, path)
+	if err != nil {
+		httpkit.Text(w, http.StatusNotFound, "no such artifact: "+path)
+		return
+	}
+
+	// Fast path: already cached on disk.
+	if f, row, err := d.Files.Open(ctx, volumePath); err == nil {
+		defer f.Close()
+		if err := d.Files.Touch(ctx, volumePath); err != nil {
+			h.fail(w, "access tracking of "+path, err)
+			return
+		}
+		h.sendCachedArtifact(w, r, path, f, row)
+		return
+	} else if errors.Is(err, blobfs.ErrNotFound) {
+		if !h.heal.Allow(repository + ":" + path) {
+			httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" are not stored")
+			return
+		}
+		// Self-heal: drop orphaned row so pull-through can re-fetch from upstream.
+		if _, delErr := d.Queries().DeleteStoredFile(ctx, volumePath); delErr != nil {
+			h.fail(w, "self-heal drop of "+path, delErr)
+			return
+		}
+	} else if !errors.Is(err, files.ErrNotFound) {
+		h.fail(w, "read of "+path, err)
+		return
+	}
+
+	// Cache miss: pull through from upstream.
+	upstreamURL := h.d.Config.Mirror.MavenUpstreamFor(repository) + "/" + strings.TrimLeft(path, "/")
+	reqCtx, cancel := context.WithTimeout(ctx, mavenFetchTimeout)
+	defer cancel()
+	res, err := h.upstream.Do(reqCtx, http.MethodGet, upstreamURL, nil)
+	if err != nil {
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven error for "+path)
+		return
+	}
+	defer res.Body.Close()
+
+	switch res.StatusCode {
+	case http.StatusNotFound:
+		httpkit.Text(w, http.StatusNotFound, "no such artifact: "+path)
+		return
+	case http.StatusOK:
+	default:
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven error for "+path)
+		return
+	}
+
+	limit := d.Config.Limits.Maven
+	if res.ContentLength > limit {
+		httpkit.Text(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(limit))
+		return
+	}
+	temp, err := d.Volume.Stage(ctx, res.Body, blobfs.WriteOptions{MaxBytes: limit, Hashes: checksumHashes})
+	var tooLarge *blobfs.TooLargeError
+	if errors.As(err, &tooLarge) {
+		httpkit.Text(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(tooLarge.Limit))
+		return
+	}
+	if err != nil {
+		httpkit.Text(w, http.StatusBadGateway, "upstream maven download failed for "+path)
+		return
+	}
+	defer temp.Discard()
+
+	_, _, err = d.Files.Publish(ctx, temp, files.New{
+		Path:       volumePath,
+		Repository: repository,
+		Source:     files.SourceUpstream,
+	}, func(q *store.Queries) error {
+		return upsertFile(ctx, q, repository, path, volumePath)
+	})
+	if err != nil {
+		h.fail(w, "caching "+path, err)
+		return
+	}
+
+	f, row, err := d.Files.Open(ctx, volumePath)
+	if err != nil {
+		h.fail(w, "opening cached "+path, err)
+		return
+	}
+	defer f.Close()
+	if err := d.Files.Touch(ctx, volumePath); err != nil {
+		h.fail(w, "access tracking of "+path, err)
+		return
+	}
+	h.sendCachedArtifact(w, r, path, f, row)
+}
+
+func (h *handler) sendCachedArtifact(w http.ResponseWriter, r *http.Request, path string, f *os.File, row store.StoredFile) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("ETag", `"`+row.Sha256+`"`)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if err := httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, h.d.Config.DownloadStallTimeout); err != nil {
+		h.d.Log.Debug("maven: a download ended early", "path", path, "error", err)
+	}
+}
+
+func optText(v string) *string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	return &v
+}

@@ -138,7 +138,7 @@ func (r *run) perRepository(ctx context.Context, outcomes map[string]typeOutcome
 	out := make([]repositorySummary, 0, len(rows))
 	for _, row := range rows {
 		t, ok := repositories.TypeOf(row.Type)
-		if !ok {
+		if !ok || t.Proxy {
 			continue
 		}
 		outcome := outcomes[row.Type]

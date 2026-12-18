@@ -87,51 +87,100 @@ func (g *Registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.app.ServeHTTP(w, r)
 		return
 	}
-	repository, _, ok := split(rt.name)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "NAME_INVALID", "image references must be <repository>/<image>, e.g. qits/alpine", map[string]any{"name": rt.name})
-		return
-	}
-	if !g.repositoryExists(w, r, repository, rt.name) {
-		return
-	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	write := r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut
+	resolved, repoType, ok := g.resolveRoute(w, r, rt, read)
+	if !ok {
+		return
+	}
+	if repoType == repositories.OCIMirror.Key {
+		req := r
+		if resolved.name != rt.name {
+			c := r.Clone(r.Context())
+			c.URL.Path = strings.Replace(r.URL.Path, "/v2/"+rt.name+"/", "/v2/"+resolved.name+"/", 1)
+			c.URL.RawPath = ""
+			req = c
+		}
+		switch {
+		case !read:
+			writeError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "mirror repositories are read-only", nil)
+		case resolved.kind == v2.RouteNameManifest:
+			g.readMirrorManifest(w, req, resolved)
+		case resolved.kind == v2.RouteNameTags:
+			g.listTags(w, req, resolved)
+		case resolved.kind == v2.RouteNameBlob:
+			g.readMirrorBlob(w, req, resolved)
+		default:
+			writeError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "mirror repositories are read-only", nil)
+		}
+		return
+	}
 	switch {
-	case rt.kind == v2.RouteNameManifest && read:
-		g.readManifest(w, r, rt)
-	case rt.kind == v2.RouteNameManifest && r.Method == http.MethodPut:
-		g.putManifest(w, r, rt)
-	case rt.kind == v2.RouteNameTags && r.Method == http.MethodGet:
-		g.listTags(w, r, rt)
-	case rt.kind == v2.RouteNameBlob && read:
-		g.readBlob(w, r, rt)
-	case (rt.kind == v2.RouteNameBlobUpload || rt.kind == v2.RouteNameBlobUploadChunk) && write:
-		g.upload(w, r, rt)
+	case resolved.kind == v2.RouteNameManifest && read:
+		g.readManifest(w, r, resolved)
+	case resolved.kind == v2.RouteNameManifest && r.Method == http.MethodPut:
+		g.putManifest(w, r, resolved)
+	case resolved.kind == v2.RouteNameTags && r.Method == http.MethodGet:
+		g.listTags(w, r, resolved)
+	case resolved.kind == v2.RouteNameBlob && read:
+		g.readBlob(w, r, resolved)
+	case (resolved.kind == v2.RouteNameBlobUpload || resolved.kind == v2.RouteNameBlobUploadChunk) && write:
+		g.upload(w, r, resolved)
 	default:
 		// The upload status GET, and distribution's own 405 for the rest.
 		g.app.ServeHTTP(w, r)
 	}
 }
 
-// repositoryExists checks that the first part of the name is a repository
-// of type OCI_IMAGES. A push never makes one. It answers the refusal itself.
-func (g *Registry) repositoryExists(w http.ResponseWriter, r *http.Request, repository, name string) bool {
-	_, err := repositories.Find(r.Context(), g.db, repository, repositories.OCIImages)
+// resolveRoute validates the repository segment, enforces repository type
+// (OCI_IMAGES or OCI_MIRROR), normalizes Docker Hub single-segment images, and
+// remaps bare Docker Hub pulls on the temporary mirror.* host.
+func (g *Registry) resolveRoute(w http.ResponseWriter, r *http.Request, rt route, read bool) (route, string, bool) {
+	mirrorHost := isMirrorHost(r.Host)
+	repository, image, ok := split(rt.name)
+	if !ok {
+		if mirrorHost && read && rt.name != "" {
+			if _, err := repositories.Find(r.Context(), g.db, "hub", repositories.OCIMirror); err == nil {
+				rt.name = "hub/library/" + rt.name
+				return rt, repositories.OCIMirror.Key, true
+			}
+		}
+		writeError(w, http.StatusBadRequest, "NAME_INVALID", "image references must be <repository>/<image>, e.g. qits/alpine", map[string]any{"name": rt.name})
+		return route{}, "", false
+	}
+	_, repoType, err := repositories.FindAny(r.Context(), g.db, repository, repositories.OCIImages, repositories.OCIMirror)
 	switch {
 	case err == nil:
-		return true
+		if repoType.Key == repositories.OCIMirror.Key {
+			rt.name = repository + "/" + g.normalizeMirrorImage(r.Context(), repository, image)
+		}
+		return rt, repoType.Key, true
 	case errors.Is(err, repositories.ErrNotFound), errors.Is(err, repositories.ErrWrongType):
+		if mirrorHost && read {
+			if _, hubErr := repositories.Find(r.Context(), g.db, "hub", repositories.OCIMirror); hubErr == nil {
+				rt.name = "hub/" + rt.name
+				return rt, repositories.OCIMirror.Key, true
+			}
+		}
 		writeError(w, http.StatusNotFound, "NAME_UNKNOWN",
 			`no such image repository; create it with PUT /artifacts/api/repositories/`+repository+` {"type":"oci-images"}`,
-			map[string]any{"name": name})
+			map[string]any{"name": rt.name})
+		return route{}, "", false
 	default:
 		// Never 404 for a database that is away: the image would look gone.
 		g.log.Error("oci: could not read the repository row", "repository", repository, "error", err)
 		w.Header().Set("Retry-After", "5")
 		writeError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "the registry's database could not be reached; retry", nil)
+		return route{}, "", false
 	}
-	return false
+}
+
+func isMirrorHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if i := strings.IndexByte(h, ':'); i >= 0 {
+		h = h[:i]
+	}
+	return strings.HasPrefix(h, "mirror.")
 }
 
 // pusher reports whether the caller is a CI run: the only caller that

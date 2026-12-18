@@ -147,13 +147,13 @@ func (g *Registry) monolithic(w http.ResponseWriter, r *http.Request, rt route, 
 	w.WriteHeader(http.StatusCreated)
 }
 
-// mountable reports whether from is an image name of an OCI repository.
+// mountable reports whether from is an image name of a hosted or mirrored OCI repository.
 func (g *Registry) mountable(ctx context.Context, from string) bool {
 	repository, _, ok := split(from)
 	if !ok {
 		return false
 	}
-	_, err := repositories.Find(ctx, g.db, repository, repositories.OCIImages)
+	_, _, err := repositories.FindAny(ctx, g.db, repository, repositories.OCIImages, repositories.OCIMirror)
 	return err == nil
 }
 

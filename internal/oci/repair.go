@@ -143,7 +143,7 @@ func (g *Registry) compare(ctx context.Context, q *store.Queries) (difference, e
 	}
 	hosted := map[string]bool{}
 	for _, r := range rows {
-		hosted[r.Name] = r.Type == repositories.OCIImages.Key
+		hosted[r.Name] = r.Type == repositories.OCIImages.Key || r.Type == repositories.OCIMirror.Key
 	}
 	manifests := map[manifestKey]bool{}
 	tags := map[tagKey]string{}

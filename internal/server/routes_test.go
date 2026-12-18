@@ -82,10 +82,10 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 			}
 		}
 	}
-	// The Java service's 50, the two inventories of the node mirrors
-	// (internal/inventory) and the five apk operations (internal/apk).
-	if operations != 57 {
-		t.Errorf("the document has %d operations; want the Java service's 50, the 2 inventories and the 5 apk operations", operations)
+	// The Java service's 50, the 2 inventories (internal/inventory),
+	// the 5 apk operations (internal/apk), and the 5 mirror operations (internal/mirror).
+	if operations != 62 {
+		t.Errorf("the document has %d operations; want 62 (50 base + 2 inventory + 5 apk + 5 mirror)", operations)
 	}
 	sort.Strings(rec.patterns)
 	for _, pattern := range rec.patterns {

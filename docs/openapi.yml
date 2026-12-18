@@ -1067,6 +1067,155 @@ paths:
         - qits:agent
         - qits:system
         - qits:ci-run
+  /artifacts/api/mirror/gc/sweep:
+    post:
+      operationId: sweepMirrorGc
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: false
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorSweepReport"
+        "400":
+          description: Bad Request
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "409":
+          description: Sweep Already Running
+        "503":
+          description: Mirror Eviction Disabled
+      summary: Sweep mirror caches
+      tags:
+      - Mirror GC
+      security:
+      - SecurityScheme:
+        - qits:system
+  /artifacts/api/mirror/repositories:
+    get:
+      operationId: listMirrorRepositories
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorListRepositoriesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List mirror cache roots
+      tags:
+      - Mirror Explorer
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/mirror/repositories/{repository}/entries:
+    delete:
+      operationId: evictCacheEntry
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorEvicted"
+        "400":
+          description: Bad Request
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: Not Found
+        "409":
+          description: Unsupported Cache Type
+      summary: Evict cached entry
+      tags:
+      - Mirror Explorer
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:system
+  /artifacts/api/mirror/repositories/{repository}/packages:
+    get:
+      operationId: listMirrorRepositoryPackages
+      parameters:
+      - name: repository
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorListPackagesResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "404":
+          description: Not Found
+      summary: List cached packages in mirror repository
+      tags:
+      - Mirror Explorer
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/mirror/upstreams:
+    get:
+      operationId: listMirrorUpstreams
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorListUpstreamsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: List mirrored OCI upstreams
+      tags:
+      - Mirror Explorer
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
   /artifacts/api/release-origins:
     get:
       operationId: listReleaseOrigins
@@ -2727,6 +2876,201 @@ components:
         diskTotalBytes:
           type: integer
           format: int64
+    MirrorBlobs:
+      type: object
+      properties:
+        reclaimable:
+          type: integer
+          format: int32
+        reclaimableBytes:
+          type: integer
+          format: int64
+        unlinked:
+          type: integer
+          format: int32
+        reclaimedBytes:
+          type: integer
+          format: int64
+        withheld:
+          type: integer
+          format: int32
+        withheldBytes:
+          type: integer
+          format: int64
+        stillReferenced:
+          type: integer
+          format: int32
+        alreadyGone:
+          type: integer
+          format: int32
+    MirrorCachedPackageRow:
+      type: object
+      properties:
+        name:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MirrorCachedPackageVersionRow"
+        sizeBytes:
+          type: integer
+          format: int64
+        lastAccessedAt:
+          type: string
+          format: date-time
+          nullable: true
+    MirrorCachedPackageVersionRow:
+      type: object
+      properties:
+        version:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        files:
+          type: array
+          items:
+            type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        cachedAt:
+          type: string
+          format: date-time
+        lastAccessedAt:
+          type: string
+          format: date-time
+          nullable: true
+    MirrorEvicted:
+      type: object
+      properties:
+        repository:
+          type: string
+        path:
+          type: string
+        kind:
+          type: string
+        rowsRemoved:
+          type: integer
+          format: int64
+    MirrorListPackagesResponse:
+      type: object
+      properties:
+        repository:
+          $ref: "#/components/schemas/MirrorRepositoryRow"
+        packages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MirrorCachedPackageRow"
+    MirrorListRepositoriesResponse:
+      type: object
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/MirrorRepositoryRow"
+    MirrorListUpstreamsResponse:
+      type: object
+      properties:
+        upstreams:
+          type: array
+          items:
+            $ref: "#/components/schemas/MirrorOciUpstreamRow"
+    MirrorOciUpstreamRow:
+      type: object
+      properties:
+        host:
+          type: string
+        namespace:
+          type: string
+        cachedImages:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    MirrorPins:
+      type: object
+      properties:
+        supplied:
+          type: boolean
+        images:
+          type: integer
+          format: int32
+    MirrorRepositoryRow:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        upstream:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        evictionWindow:
+          type: string
+          nullable: true
+    MirrorSweepReport:
+      type: object
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+        dryRun:
+          type: boolean
+        pins:
+          $ref: "#/components/schemas/MirrorPins"
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/MirrorTypeLine"
+        blobs:
+          $ref: "#/components/schemas/MirrorBlobs"
+        summary:
+          type: string
+    MirrorTypeLine:
+      type: object
+      properties:
+        type:
+          type: string
+        window:
+          type: string
+          nullable: true
+        condemned:
+          type: integer
+          format: int32
+        superseded:
+          type: integer
+          format: int32
+        unpinned:
+          type: integer
+          format: int32
+        deleted:
+          type: integer
+          format: int32
+        kept:
+          type: integer
+          format: int32
+        pinned:
+          type: integer
+          format: int32
+        withheld:
+          type: integer
+          format: int32
+        errors:
+          type: array
+          items:
+            type: string
+        failure:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
     UploadResult:
       type: object
       properties:

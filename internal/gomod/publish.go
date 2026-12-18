@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -27,7 +28,12 @@ var (
 // run in. Every check before the body is read answers without reading it.
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, tail string) {
 	ctx := r.Context()
-	if !h.repository(w, r, repository) {
+	typ, ok := h.repository(w, r, repository, false)
+	if !ok {
+		return
+	}
+	if typ.Key == repositories.GoProxy.Key {
+		fail(w, http.StatusMethodNotAllowed, "this go proxy repository does not accept uploads")
 		return
 	}
 	req, ok := parseTail(tail)

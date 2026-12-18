@@ -28,7 +28,7 @@ func secondProcess(t testing.TB, env *testkit.Env) *registry {
 	d := *env.Deps
 	d.Volume = volume
 	d.Files = &files.Files{Volume: volume, DB: env.Pool}
-	return &registry{&d}
+	return &registry{d: &d}
 }
 
 // putOn sends a PUT to either process.

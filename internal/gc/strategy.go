@@ -193,7 +193,12 @@ func repositoriesOf(ctx context.Context, d *app.Deps, t repositories.Type) ([]st
 // document of an artifact that died in this run loses its keep in the same
 // run; and the Maven and npm closures read SBOMs before SBOMS deletes any.
 func registeredTypes() []repositories.Type {
-	types := append([]repositories.Type{}, repositories.Types...)
+	types := make([]repositories.Type, 0, len(repositories.Types))
+	for _, t := range repositories.Types {
+		if !t.Proxy {
+			types = append(types, t)
+		}
+	}
 	sort.Slice(types, func(i, j int) bool { return types[i].Key < types[j].Key })
 	return types
 }

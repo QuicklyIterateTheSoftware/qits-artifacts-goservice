@@ -1,0 +1,135 @@
+package maven_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+)
+
+func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
+	var centralHits, googleHits atomic.Int32
+	central := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		centralHits.Add(1)
+		switch r.URL.Path {
+		case "/org/example/lib/maven-metadata.xml":
+			if r.Header.Get("If-None-Match") == `"v1"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"v1"`)
+			_, _ = w.Write([]byte(`<metadata><groupId>org.example</groupId><artifactId>lib</artifactId><versioning><versions><version>1.0.0</version></versions></versioning></metadata>`))
+		case "/org/example/lib/1.0.0/lib-1.0.0.jar":
+			_, _ = w.Write([]byte("central jar bytes"))
+		case "/org/example/lib/1.0.0/lib-1.0.0.jar.sha1":
+			_, _ = w.Write([]byte("deadbeef"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer central.Close()
+
+	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		googleHits.Add(1)
+		if r.URL.Path == "/com/android/tools/build/gradle/8.0.0/gradle-8.0.0.pom" {
+			_, _ = w.Write([]byte("<project>agp</project>"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer google.Close()
+
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	s := start(t, func(c *config.Config) {
+		c.Mirror.MavenUpstream = central.URL
+		c.Mirror.MavenUpstreams = map[string]string{
+			"central": central.URL,
+			"google":  google.URL,
+		}
+		c.Mirror.MavenMetadataTTL = 5 * time.Minute
+	})
+	s.Deps.Now = func() time.Time { return now }
+
+	// Pull through /artifacts/maven/central and temporary /mirror/maven/central.
+	res, body := s.send("GET", "", s.agent, nil)
+	_ = res
+	r1, b1 := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
+	if r1.StatusCode != 200 || b1 != "central jar bytes" {
+		t.Fatalf("central jar: %d %q", r1.StatusCode, b1)
+	}
+	// Second read hits local cache, not upstream.
+	r2, b2 := s.Env.Request(t, "GET", "/mirror/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
+	if r2.StatusCode != 200 || b2 != "central jar bytes" {
+		t.Fatalf("mirror mount jar: %d %q", r2.StatusCode, b2)
+	}
+	if got := centralHits.Load(); got != 1 {
+		t.Fatalf("expected 1 upstream hit for cached jar, got %d", got)
+	}
+
+	// Upstream artifact checksum is cached verbatim, not re-derived.
+	rc, bc := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar.sha1", s.agent, "")
+	if rc.StatusCode != 200 || bc != "deadbeef" {
+		t.Fatalf("artifact checksum: %d %q", rc.StatusCode, bc)
+	}
+
+	// Metadata caching, derived checksum, and 304 revalidation after TTL.
+	rm, bm := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/maven-metadata.xml", s.agent, "")
+	if rm.StatusCode != 200 || !strings.Contains(bm, "<version>1.0.0</version>") {
+		t.Fatalf("metadata: %d %q", rm.StatusCode, bm)
+	}
+	rmc, bmc := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/maven-metadata.xml.sha256", s.agent, "")
+	if rmc.StatusCode != 200 || bmc != digest("sha256", bm) {
+		t.Fatalf("metadata sha256: %d %q", rmc.StatusCode, bmc)
+	}
+	hitsBefore := centralHits.Load()
+	now = now.Add(10 * time.Minute)
+	rm2, _ := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/maven-metadata.xml", s.agent, "")
+	if rm2.StatusCode != 200 || centralHits.Load() != hitsBefore+1 {
+		t.Fatalf("expected 1 conditional revalidation hit, status=%d hits=%d->%d", rm2.StatusCode, hitsBefore, centralHits.Load())
+	}
+
+	// Google Maven proxy hits google upstream.
+	rg, bg := s.Env.Request(t, "GET", "/mirror/maven/google/com/android/tools/build/gradle/8.0.0/gradle-8.0.0.pom", s.agent, "")
+	if rg.StatusCode != 200 || bg != "<project>agp</project>" || googleHits.Load() != 1 {
+		t.Fatalf("google maven: %d %q hits=%d", rg.StatusCode, bg, googleHits.Load())
+	}
+
+	// Writes to proxy repos are refused with 405 (both mounts).
+	ci := s.Idp.CIRun(t)
+	for _, p := range []string{"/artifacts/maven/central/org/example/x/1.0/x-1.0.jar", "/mirror/maven/central/org/example/x/1.0/x-1.0.jar"} {
+		rw, _ := s.Env.Request(t, "PUT", p, ci, "nope")
+		if rw.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("PUT %s: got %d, want 405", p, rw.StatusCode)
+		}
+	}
+
+	// Cold 404 is returned directly (not negatively cached).
+	r404, _ := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/missing/1.0/missing-1.0.jar", s.agent, "")
+	if r404.StatusCode != http.StatusNotFound {
+		t.Fatalf("cold 404: got %d", r404.StatusCode)
+	}
+
+	// Self-healing when file is deleted from disk.
+	volFile := filepath.Join(s.Data, "maven", "central", "org", "example", "lib", "1.0.0", "lib-1.0.0.jar")
+	if err := os.Remove(volFile); err != nil {
+		t.Fatal(err)
+	}
+	rh, bh := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
+	if rh.StatusCode != 200 || bh != "central jar bytes" {
+		t.Fatalf("self-heal failed: %d %q", rh.StatusCode, bh)
+	}
+
+	// Source column on proxy files is 'upstream'.
+	row, err := s.Deps.Files.Get(context.Background(), "maven/central/org/example/lib/1.0.0/lib-1.0.0.jar")
+	if err != nil || row.Source != "upstream" {
+		t.Fatalf("stored_file row: %+v %v", row, err)
+	}
+	_ = body
+}

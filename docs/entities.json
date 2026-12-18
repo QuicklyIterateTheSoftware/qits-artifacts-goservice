@@ -181,6 +181,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GoProxyDocument",
+      "table": "go_proxy_document",
+      "marking": "technical",
+      "reason": "Cached upstream Go module proxy metadata documents (@v/list, @latest) with validators and fetch timestamp",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.GomodFile",
       "table": "gomod_file",
       "marking": "domain",
@@ -245,6 +255,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenProxyMetadatum",
+      "table": "maven_proxy_metadata",
+      "marking": "technical",
+      "reason": "Cached upstream maven-metadata.xml document with ETag, Last-Modified and fetch timestamp",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmDistTag",
       "table": "npm_dist_tag",
       "marking": "domain",
@@ -262,6 +282,16 @@
           "cardinality": "single"
         }
       ]
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmProxyPackument",
+      "table": "npm_proxy_packument",
+      "marking": "technical",
+      "reason": "Cached verbatim upstream npm packument JSON with ETag and fetch timestamp",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.NpmVersion",
@@ -344,6 +374,43 @@
       "knownGap": null,
       "dtos": [],
       "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciMirrorTagCheck",
+      "table": "oci_mirror_tag_check",
+      "marking": "technical",
+      "reason": "Freshness timestamp of the last upstream HEAD check for a cached OCI mirror tag",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciMirrorUpstream",
+      "table": "oci_mirror_upstream",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories",
+          "dto": "MirrorListRepositoriesResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listMirrorUpstreams",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/upstreams",
+          "dto": "MirrorListUpstreamsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
     },
     {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.OciTag",

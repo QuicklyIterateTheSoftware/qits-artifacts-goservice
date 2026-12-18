@@ -17,6 +17,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -30,10 +31,15 @@ type answer struct {
 	message string
 }
 
-// serve answers GET and HEAD. The order of the checks is the Java
-// service's: metadata, metadata checksum, checksum, stored file.
-func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path string) {
-	if !h.repository(w, r, repository) {
+// serve answers GET and HEAD. Hosted repositories derive metadata/checksums;
+// proxy repositories pull through from their configured upstream.
+func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path string, proxyOnly bool) {
+	typ, ok := h.repository(w, r, repository, proxyOnly)
+	if !ok {
+		return
+	}
+	if typ.Key == repositories.MavenProxy.Key {
+		h.serveProxy(w, r, repository, path)
 		return
 	}
 	file := fileOf(path)

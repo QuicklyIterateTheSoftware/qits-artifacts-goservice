@@ -124,6 +124,22 @@ func Find(ctx context.Context, db store.DBTX, name string, want Type) (store.Rep
 	return row, nil
 }
 
+// FindAny returns the repository row and matching Type when its type is one of wants.
+func FindAny(ctx context.Context, db store.DBTX, name string, wants ...Type) (store.Repository, Type, error) {
+	row, err := store.New(db).GetRepository(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Repository{}, Type{}, ErrNotFound
+	}
+	if err != nil {
+		return store.Repository{}, Type{}, err
+	}
+	for _, want := range wants {
+		if row.Type == want.Key {
+			return row, want, nil
+		}
+	}
+	return store.Repository{}, Type{}, ErrWrongType
+}
 // Path builds a file's path on the volume: <type dir>/<repository>/<segments...>.
 // A segment may not hold a slash; pass each path level as its own segment.
 // It returns blobfs.ErrBadPath for a name that is not safe as a file name.
@@ -197,8 +213,9 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]summaryJSON, 0, len(rows))
 	for _, row := range rows {
-		if _, ok := TypeOf(row.Type); !ok {
-			continue // a type this service does not serve is left out
+		t, ok := TypeOf(row.Type)
+		if !ok || t.Proxy {
+			continue // a proxy or unregistered type is excluded from the hosted repository list
 		}
 		items, size := files[row.Name].Files, files[row.Name].Bytes
 		if count := h.d.CounterOf(row.Type); count != nil {

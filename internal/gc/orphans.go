@@ -94,14 +94,14 @@ func (g *GC) walkOrphans(ctx context.Context, grace engine.Grace, remove bool, f
 	var dirs []string
 	seenDir := map[string]bool{}
 	for _, t := range repositories.Types {
-		if t.Key != repositories.OCIImages.Key && !seenDir[t.Dir] {
+		if t.Dir != "oci" && !seenDir[t.Dir] {
 			seenDir[t.Dir] = true
 			dirs = append(dirs, t.Dir)
 		}
 	}
 	sort.Strings(dirs)
 	for _, row := range rows {
-		if t, ok := repositories.TypeOf(row.Type); ok && t.Key != repositories.OCIImages.Key {
+		if t, ok := repositories.TypeOf(row.Type); ok && t.Dir != "oci" {
 			owner[t.Dir+"/"+row.Name] = row.Name
 		}
 	}

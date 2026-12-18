@@ -181,7 +181,7 @@ func RepositoryDistTags(ctx context.Context, db store.DBTX, repository string) (
 // No route does this.
 func DeleteDistTag(ctx context.Context, d *app.Deps, repository, pkg, tag string) (bool, error) {
 	var n int64
-	err := (&registry{d}).inTx(ctx, func(q *store.Queries) error {
+	err := (&registry{d: d}).inTx(ctx, func(q *store.Queries) error {
 		if err := q.NpmLockPackage(ctx, store.NpmLockPackageParams{Repository: repository, PackageName: pkg}); err != nil {
 			return err
 		}
@@ -201,8 +201,17 @@ func DeleteDistTag(ctx context.Context, d *app.Deps, repository, pkg, tag string
 // dist-tag names the version; nothing was deleted. Delete asks no pin and no
 // grace window: that is the caller's rule.
 func Delete(ctx context.Context, d *app.Deps, repository, pkg, version string) error {
+	return deleteVersion(ctx, d, repository, pkg, version, true)
+}
+
+// DeleteProxyVersion removes one cached proxy version without writing a tombstone.
+func DeleteProxyVersion(ctx context.Context, d *app.Deps, repository, pkg, version string) error {
+	return deleteVersion(ctx, d, repository, pkg, version, false)
+}
+
+func deleteVersion(ctx context.Context, d *app.Deps, repository, pkg, version string, tombstone bool) error {
 	path := ""
-	err := (&registry{d}).inTx(ctx, func(q *store.Queries) error {
+	err := (&registry{d: d}).inTx(ctx, func(q *store.Queries) error {
 		if err := q.NpmLockPackage(ctx, store.NpmLockPackageParams{Repository: repository, PackageName: pkg}); err != nil {
 			return err
 		}
@@ -220,14 +229,16 @@ func Delete(ctx context.Context, d *app.Deps, repository, pkg, version string) e
 		if len(tags) > 0 {
 			return &TaggedError{Package: pkg, Version: version, Tag: tags[0]}
 		}
-		sha := row.Sha256
-		if err := q.NpmInsertTombstone(ctx, store.NpmInsertTombstoneParams{Repository: repository, PackageName: pkg, Version: version, TarballSha256: &sha}); err != nil {
-			return err
-		}
-		if _, err := q.ContenthashDelete(ctx, store.ContenthashDeleteParams{
-			Repository: repository, Ecosystem: contenthash.NPM, PackageName: pkg, Version: version,
-		}); err != nil { // what contenthash.Delete runs, in this transaction
-			return err
+		if tombstone {
+			sha := row.Sha256
+			if err := q.NpmInsertTombstone(ctx, store.NpmInsertTombstoneParams{Repository: repository, PackageName: pkg, Version: version, TarballSha256: &sha}); err != nil {
+				return err
+			}
+			if _, err := q.ContenthashDelete(ctx, store.ContenthashDeleteParams{
+				Repository: repository, Ecosystem: contenthash.NPM, PackageName: pkg, Version: version,
+			}); err != nil { // what contenthash.Delete runs, in this transaction
+				return err
+			}
 		}
 		if _, err := q.NpmDeleteVersion(ctx, store.NpmDeleteVersionParams{Repository: repository, PackageName: pkg, Version: version}); err != nil {
 			return err

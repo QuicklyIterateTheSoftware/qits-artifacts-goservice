@@ -90,6 +90,7 @@ func Config(dataDir string) config.Config {
 		TempMaxAge:           config.DefaultTempMaxAge,
 		SeedRepositories:     true,
 		Ingress:              config.Ingress{TLS: true, CORS: true},
+		Mirror:               config.DefaultMirror(),
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -130,8 +131,12 @@ func (h *registry) publish(w http.ResponseWriter, r *http.Request, repository, r
 	if r.ContentLength > limit {
 		return tooLarge("the publish document", limit)
 	}
-	if err := h.repository(r, repository); err != nil {
+	typ, err := h.repository(r, repository, false)
+	if err != nil {
 		return err
+	}
+	if typ.Key == repositories.NPMProxy.Key {
+		return refuse(http.StatusMethodNotAllowed, "this npm proxy registry does not implement publish")
 	}
 	pkg, err := parsePackage(rawPkg)
 	if err != nil {

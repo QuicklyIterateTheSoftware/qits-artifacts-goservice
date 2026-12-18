@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/inventory"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/mirror"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/purge"
@@ -41,5 +42,6 @@ func All() []app.Family {
 		purge.Family(),
 		inventory.Family(),
 		apk.Family(),
+		mirror.Family(),
 	}
 }

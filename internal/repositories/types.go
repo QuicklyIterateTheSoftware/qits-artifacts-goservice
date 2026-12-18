@@ -13,32 +13,42 @@ type Type struct {
 	// The OCI engine is the exception: its digest store is rooted at /data/oci
 	// and holds every OCI repository.
 	Dir string
+	// Proxy reports whether this type is a read-only pull-through cache.
+	Proxy bool
 }
 
 // Wire is the form on the API: the key in lower case with dashes
 // (maven-packages).
 func (t Type) Wire() string { return strings.ReplaceAll(strings.ToLower(t.Key), "_", "-") }
 
-// The eleven types this service serves. All are hosted; the proxy types
-// (MAVEN_PROXY, NPM_PROXY, GO_PROXY, OCI_MIRROR) belong to qits-mirror and
-// are refused here.
+// The fifteen types this service serves: eleven hosted types and four
+// pull-through cache types.
 var (
-	CIScreenshots  = Type{"CI_SCREENSHOTS", "blobs"}
-	CIVideos       = Type{"CI_VIDEOS", "blobs"}
-	CIBaselines    = Type{"CI_BASELINES", "blobs"}
-	OCIImages      = Type{"OCI_IMAGES", "oci"}
-	NPMPackages    = Type{"NPM_PACKAGES", "npm"}
-	MavenPackages  = Type{"MAVEN_PACKAGES", "maven"}
-	DaemonBinaries = Type{"DAEMON_BINARIES", "daemons"}
-	Docs           = Type{"DOCS", "docs"}
-	SBOMs          = Type{"SBOMS", "sboms"}
-	GoModules      = Type{"GO_MODULES", "go"}
+	CIScreenshots  = Type{Key: "CI_SCREENSHOTS", Dir: "blobs"}
+	CIVideos       = Type{Key: "CI_VIDEOS", Dir: "blobs"}
+	CIBaselines    = Type{Key: "CI_BASELINES", Dir: "blobs"}
+	OCIImages      = Type{Key: "OCI_IMAGES", Dir: "oci"}
+	NPMPackages    = Type{Key: "NPM_PACKAGES", Dir: "npm"}
+	MavenPackages  = Type{Key: "MAVEN_PACKAGES", Dir: "maven"}
+	DaemonBinaries = Type{Key: "DAEMON_BINARIES", Dir: "daemons"}
+	Docs           = Type{Key: "DOCS", Dir: "docs"}
+	SBOMs          = Type{Key: "SBOMS", Dir: "sboms"}
+	GoModules      = Type{Key: "GO_MODULES", Dir: "go"}
 	// APKPackages are Android packages (internal/apk, qits-4176).
-	APKPackages = Type{"APK_PACKAGES", "apk"}
+	APKPackages = Type{Key: "APK_PACKAGES", Dir: "apk"}
+	// Pull-through cache types (qits-4207).
+	NPMProxy   = Type{Key: "NPM_PROXY", Dir: "npm", Proxy: true}
+	MavenProxy = Type{Key: "MAVEN_PROXY", Dir: "maven", Proxy: true}
+	GoProxy    = Type{Key: "GO_PROXY", Dir: "go", Proxy: true}
+	OCIMirror  = Type{Key: "OCI_MIRROR", Dir: "oci", Proxy: true}
 )
 
 // Types are all registered types.
-var Types = []Type{CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages}
+var Types = []Type{
+	CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages,
+	DaemonBinaries, Docs, SBOMs, GoModules, APKPackages,
+	NPMProxy, MavenProxy, GoProxy, OCIMirror,
+}
 
 // KeyOf turns the wire form or the stored form into the stored key: trimmed,
 // upper case, dashes to underscores. "ci-screenshots", "CI_SCREENSHOTS" and
@@ -73,8 +83,8 @@ type Seed struct {
 	Type Type
 }
 
-// Seeds are the hosted repositories: the Java service's ten, in its order,
-// then apk (qits-4176). The names are constants: no setting renames or adds
+// Seeds are the hosted repositories (eleven) plus the seven pull-through
+// cache repositories. The names are constants: no setting renames or adds
 // one.
 var Seeds = []Seed{
 	{"ci-screenshots", CIScreenshots},
@@ -88,4 +98,11 @@ var Seeds = []Seed{
 	{"sboms", SBOMs},
 	{"go", GoModules},
 	{"apk", APKPackages},
+	{"npmjs", NPMProxy},
+	{"central", MavenProxy},
+	{"google", MavenProxy},
+	{"golang", GoProxy},
+	{"hub", OCIMirror},
+	{"quay", OCIMirror},
+	{"redhat", OCIMirror},
 }

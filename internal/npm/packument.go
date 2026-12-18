@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -116,7 +117,7 @@ func firstToken(header string) string {
 // externalBase is the absolute prefix of every dist.tarball, taken from the
 // request only: X-Forwarded-Host, -Proto and -Port when a proxy sent them,
 // else the authority the client dialled.
-func externalBase(r *http.Request, repository string) (string, error) {
+func externalBase(r *http.Request, mount, repository string) (string, error) {
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
@@ -136,22 +137,26 @@ func externalBase(r *http.Request, repository string) (string, error) {
 	if !authorityPattern.MatchString(authority) || !schemePattern.MatchString(scheme) {
 		return "", refuse(http.StatusBadRequest, "cannot build an absolute tarball url from this request's Host/X-Forwarded-* headers")
 	}
-	return scheme + "://" + authority + Mount + "/" + repository, nil
+	return scheme + "://" + authority + mount + "/" + repository, nil
 }
 
 // packument answers GET and HEAD of a package: the full document, whatever
 // the Accept header asks for.
-func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository, rawPkg string) error {
-	if err := h.repository(r, repository); err != nil {
+func (h *registry) packument(w http.ResponseWriter, r *http.Request, mount, repository, rawPkg string, proxyOnly bool) error {
+	typ, err := h.repository(r, repository, proxyOnly)
+	if err != nil {
 		return err
 	}
 	pkg, err := parsePackage(rawPkg)
 	if err != nil {
 		return err
 	}
-	base, err := externalBase(r, repository)
+	base, err := externalBase(r, mount, repository)
 	if err != nil {
 		return err
+	}
+	if typ.Key == repositories.NPMProxy.Key {
+		return h.proxyPackument(w, r, repository, pkg, base)
 	}
 	v, err := h.load(r.Context(), repository, pkg)
 	if err != nil {

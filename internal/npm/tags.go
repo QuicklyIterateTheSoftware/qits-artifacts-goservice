@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -34,13 +35,17 @@ func (h *registry) inTx(ctx context.Context, fn func(q *store.Queries) error) er
 }
 
 // distTags answers GET .../-/package/<pkg>/dist-tags: the bare map.
-func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, rawPkg string) error {
-	if err := h.repository(r, repository); err != nil {
+func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, rawPkg string, proxyOnly bool) error {
+	typ, err := h.repository(r, repository, proxyOnly)
+	if err != nil {
 		return err
 	}
 	pkg, err := parsePackage(rawPkg)
 	if err != nil {
 		return err
+	}
+	if typ.Key == repositories.NPMProxy.Key {
+		return h.proxyDistTags(w, r, repository, pkg)
 	}
 	v, err := h.load(r.Context(), repository, pkg)
 	if err != nil {
@@ -59,8 +64,12 @@ func (h *registry) putDistTag(w http.ResponseWriter, r *http.Request, repository
 	if r.ContentLength > maxDistTagBody {
 		return tooLarge("the body of a dist-tag PUT", maxDistTagBody)
 	}
-	if err := h.repository(r, repository); err != nil {
+	typ, err := h.repository(r, repository, false)
+	if err != nil {
 		return err
+	}
+	if typ.Key == repositories.NPMProxy.Key {
+		return refuse(http.StatusMethodNotAllowed, "this npm proxy registry does not implement publish")
 	}
 	pkg, err := parsePackage(rawPkg)
 	if err != nil {

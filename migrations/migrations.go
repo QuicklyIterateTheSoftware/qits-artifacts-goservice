@@ -53,6 +53,7 @@ var Blocks = []Block{
 	// drops its tables.
 	{"backfill", 1400, 1499, "schema_migrations_backfill"},
 	{"apk", 1500, 1599, "schema_migrations_apk"},
+	{"mirror", 1600, 1699, "schema_migrations_mirror"},
 }
 
 var versioned = regexp.MustCompile(`^V([0-9]{4})__`)

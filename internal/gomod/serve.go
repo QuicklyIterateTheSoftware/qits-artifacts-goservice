@@ -10,17 +10,23 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
 // serve answers GET and HEAD below a repository.
-func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, tail string) {
-	if !h.repository(w, r, repository) {
+func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, tail string, proxyOnly bool) {
+	typ, ok := h.repository(w, r, repository, proxyOnly)
+	if !ok {
 		return
 	}
 	req, ok := parseTail(tail)
 	if !ok {
 		fail(w, http.StatusNotFound, "not a GOPROXY path: "+tail)
+		return
+	}
+	if typ.Key == repositories.GoProxy.Key {
+		h.serveProxy(w, r, repository, req)
 		return
 	}
 	if req.kind == kindSumdb {

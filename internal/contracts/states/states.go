@@ -386,6 +386,8 @@ func FamilyOf(method, path string) string {
 		return "releaseorigin"
 	case has("/artifacts/api/inventory/"):
 		return "inventory"
+	case has("/artifacts/api/mirror/"):
+		return "mirror"
 	case has("/artifacts/q/"):
 		return "apidocs"
 	case has("/artifacts/api/store/"):

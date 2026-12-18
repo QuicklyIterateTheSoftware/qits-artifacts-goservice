@@ -24,6 +24,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/proxyhttp"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -74,13 +75,18 @@ type database interface {
 // the storage API behind it, and the rows in Postgres. The explorer and the
 // GC use its exported methods; the HTTP side is ServeHTTP.
 type Registry struct {
-	volume *blobfs.Store
-	db     database
-	limits config.Limits
-	idle   time.Duration // upload idle timeout
-	stall  time.Duration // download stall timeout
-	log    *slog.Logger
-	now    func() time.Time
+	volume   *blobfs.Store
+	db       database
+	limits   config.Limits
+	mirror   config.Mirror
+	upstream *proxyhttp.Client
+	idle     time.Duration // upload idle timeout
+	stall    time.Duration // download stall timeout
+	log      *slog.Logger
+	now      func() time.Time
+
+	tokenMu sync.Mutex
+	tokens  map[string]cachedToken
 
 	// app is distribution's handler. ns and driver are the same objects it
 	// works on, handed out by the capture middleware below.
@@ -151,8 +157,14 @@ func open(d *app.Deps) (*Registry, error) {
 		log = slog.Default()
 	}
 	bridgeLogs(log)
+	if d.Config.SeedRepositories {
+		if err := SeedMirrorUpstreams(context.Background(), d.DB); err != nil {
+			return nil, fmt.Errorf("oci: seed mirror upstreams: %w", err)
+		}
+	}
 	g := &Registry{
-		volume: d.Volume, db: db, limits: d.Config.Limits,
+		volume: d.Volume, db: db, limits: d.Config.Limits, mirror: d.Config.Mirror,
+		upstream: proxyhttp.NewClient(), tokens: map[string]cachedToken{},
 		idle: d.Config.UploadIdleTimeout, stall: d.Config.DownloadStallTimeout,
 		log: log, now: d.Clock, dir: dir,
 	}

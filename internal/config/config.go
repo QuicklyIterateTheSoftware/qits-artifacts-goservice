@@ -109,6 +109,73 @@ type Config struct {
 	// (QITS_PUBLIC_CLAIM_ENABLED, default true; qits-4176). It needs a
 	// public address (QITS_DOMAIN) too.
 	PublicClaim bool
+	Mirror      Mirror
+}
+
+// Mirror holds settings for the pull-through caches and mirror eviction GC.
+type Mirror struct {
+	NPMUpstream             string
+	NPMPackumentTTL         time.Duration
+	NPMPackumentConcurrency int
+	MavenUpstream           string
+	MavenUpstreams          map[string]string
+	MavenMetadataTTL        time.Duration
+	GoUpstream              string
+	GoSumdbName             string
+	GoSumdbUpstream         string
+	GoDocumentTTL           time.Duration
+	OCIEndpointOverride     string
+	OCITagTTL               time.Duration
+	OCIManifestTimeout      time.Duration
+	OCIBlobTimeout          time.Duration
+	EvictionEnabled         bool
+	EvictionDryRun          bool
+	EvictionWindows         map[string]time.Duration // wire type -> duration
+	EvictionOCIConfigPins   []string
+	EvictionGracePeriod     time.Duration
+}
+
+// DefaultMirror returns the shipped pull-through cache and eviction defaults.
+func DefaultMirror() Mirror {
+	return Mirror{
+		NPMUpstream:             "https://registry.npmjs.org",
+		NPMPackumentTTL:         5 * time.Minute,
+		NPMPackumentConcurrency: 4,
+		MavenUpstream:           "https://repo1.maven.org/maven2",
+		MavenUpstreams: map[string]string{
+			"central": "https://repo1.maven.org/maven2",
+			"google":  "https://maven.google.com",
+		},
+		MavenMetadataTTL:   time.Hour,
+		GoUpstream:         "https://proxy.golang.org",
+		GoSumdbName:        "sum.golang.org",
+		GoSumdbUpstream:    "https://sum.golang.org",
+		GoDocumentTTL:      30 * time.Minute,
+		OCITagTTL:          time.Hour,
+		OCIManifestTimeout: 30 * time.Second,
+		OCIBlobTimeout:     10 * time.Minute,
+		EvictionEnabled:    true,
+		EvictionDryRun:     false,
+		EvictionWindows: map[string]time.Duration{
+			"npm-proxy":   30 * 24 * time.Hour,
+			"maven-proxy": 90 * 24 * time.Hour,
+			"go-proxy":    90 * 24 * time.Hour,
+			"oci-mirror":  30 * 24 * time.Hour,
+		},
+		EvictionOCIConfigPins: []string{
+			"hub/nicolargo/glances:4.5.6-full",
+			"moby/buildkit:v0.33.0",
+		},
+		EvictionGracePeriod: 7 * 24 * time.Hour,
+	}
+}
+
+// MavenUpstreamFor returns the upstream base URL configured for a maven-proxy repository.
+func (m Mirror) MavenUpstreamFor(repository string) string {
+	if u := strings.TrimSpace(m.MavenUpstreams[repository]); u != "" {
+		return strings.TrimRight(u, "/")
+	}
+	return strings.TrimRight(m.MavenUpstream, "/")
 }
 
 // TempDir is where uploads are staged: on the volume, so a rename into place
@@ -134,6 +201,7 @@ func Load() (Config, error) {
 		DataDir:   text("QITS_ARTIFACTS_DATA_DIR", "/data"),
 		AccessLog: text("QITS_ARTIFACTS_ACCESS_LOG_FILE", ""),
 		Limits:    DefaultLimits(),
+		Mirror:    DefaultMirror(),
 	}
 	var err error
 	fail := func(name string, e error) {
@@ -178,6 +246,59 @@ func Load() (Config, error) {
 	c.Limits.Docs = size("QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE", c.Limits.Docs)
 	c.Limits.SBOM = size("QITS_ARTIFACTS_SBOM_MAX_SIZE", c.Limits.SBOM)
 	c.Limits.APK = size("QITS_ARTIFACTS_APK_MAX_SIZE", c.Limits.APK)
+	c.Mirror.NPMUpstream = strings.TrimRight(text("QITS_ARTIFACTS_NPM_PROXY_UPSTREAM", c.Mirror.NPMUpstream), "/")
+	c.Mirror.NPMPackumentTTL = dur("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_TTL", c.Mirror.NPMPackumentTTL)
+	if raw := text("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_CONCURRENCY", ""); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 1 {
+			fail("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_CONCURRENCY", fmt.Errorf("%q must be a positive integer", raw))
+		} else {
+			c.Mirror.NPMPackumentConcurrency = n
+		}
+	}
+	c.Mirror.MavenUpstream = strings.TrimRight(text("QITS_ARTIFACTS_MAVEN_PROXY_UPSTREAM", c.Mirror.MavenUpstream), "/")
+	c.Mirror.MavenUpstreams["central"] = c.Mirror.MavenUpstream
+	if raw := text("QITS_ARTIFACTS_MAVEN_PROXY_UPSTREAMS", ""); raw != "" {
+		for pair := range strings.SplitSeq(raw, ",") {
+			repo, u, ok := strings.Cut(strings.TrimSpace(pair), "=")
+			repo, u = strings.TrimSpace(repo), strings.TrimRight(strings.TrimSpace(u), "/")
+			if !ok || repo == "" || u == "" {
+				fail("QITS_ARTIFACTS_MAVEN_PROXY_UPSTREAMS", fmt.Errorf("invalid entry %q", pair))
+				break
+			}
+			c.Mirror.MavenUpstreams[repo] = u
+		}
+	}
+	for _, repo := range []string{"central", "google"} {
+		if u := text("QITS_ARTIFACTS_MAVEN_PROXY_UPSTREAM_"+strings.ToUpper(repo), ""); u != "" {
+			c.Mirror.MavenUpstreams[repo] = strings.TrimRight(u, "/")
+		}
+	}
+	c.Mirror.MavenMetadataTTL = dur("QITS_ARTIFACTS_MAVEN_PROXY_METADATA_TTL", c.Mirror.MavenMetadataTTL)
+	c.Mirror.GoUpstream = strings.TrimRight(text("QITS_ARTIFACTS_GO_PROXY_UPSTREAM", c.Mirror.GoUpstream), "/")
+	c.Mirror.GoSumdbName = text("QITS_ARTIFACTS_GO_SUMDB_NAME", c.Mirror.GoSumdbName)
+	c.Mirror.GoSumdbUpstream = strings.TrimRight(text("QITS_ARTIFACTS_GO_SUMDB_UPSTREAM", c.Mirror.GoSumdbUpstream), "/")
+	c.Mirror.GoDocumentTTL = dur("QITS_ARTIFACTS_GO_PROXY_DOCUMENT_TTL", c.Mirror.GoDocumentTTL)
+	c.Mirror.OCIEndpointOverride = strings.TrimRight(text("QITS_ARTIFACTS_OCI_MIRROR_ENDPOINT_OVERRIDE", ""), "/")
+	c.Mirror.OCITagTTL = dur("QITS_ARTIFACTS_OCI_MIRROR_TAG_TTL", c.Mirror.OCITagTTL)
+	c.Mirror.OCIManifestTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_MANIFEST_TIMEOUT", c.Mirror.OCIManifestTimeout)
+	c.Mirror.OCIBlobTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_BLOB_TIMEOUT", c.Mirror.OCIBlobTimeout)
+	c.Mirror.EvictionEnabled = flag("QITS_MIRROR_EVICTION_ENABLED", c.Mirror.EvictionEnabled)
+	c.Mirror.EvictionDryRun = flag("QITS_MIRROR_EVICTION_DRY_RUN", c.Mirror.EvictionDryRun)
+	c.Mirror.EvictionGracePeriod = dur("QITS_MIRROR_EVICTION_GRACE_PERIOD", c.Mirror.EvictionGracePeriod)
+	for _, wire := range []string{"npm-proxy", "maven-proxy", "go-proxy", "oci-mirror"} {
+		key := "QITS_MIRROR_EVICTION_WINDOW_" + strings.ToUpper(strings.ReplaceAll(wire, "-", "_"))
+		c.Mirror.EvictionWindows[wire] = dur(key, c.Mirror.EvictionWindows[wire])
+	}
+	if raw, ok := os.LookupEnv("QITS_MIRROR_EVICTION_OCI_CONFIG_PINS"); ok {
+		var pins []string
+		for item := range strings.SplitSeq(raw, ",") {
+			if s := strings.TrimSpace(item); s != "" {
+				pins = append(pins, s)
+			}
+		}
+		c.Mirror.EvictionOCIConfigPins = pins
+	}
 	if err != nil {
 		return Config{}, err
 	}
@@ -194,14 +315,40 @@ func text(name, def string) string {
 	return def
 }
 
-// Duration reads "15s", and the Java spellings "15S" and "PT15S". Empty is def.
+// Duration reads "15s", and the Java spellings "15S", "PT15S", "P30D", "P1DT12H". Empty is def.
 func Duration(v string, def time.Duration) (time.Duration, error) {
 	v = strings.TrimSpace(v)
 	if v == "" {
 		return def, nil
 	}
-	v = strings.ToLower(strings.TrimPrefix(strings.ToUpper(v), "PT"))
-	d, err := time.ParseDuration(v)
+	upper := strings.ToUpper(v)
+	if strings.HasPrefix(upper, "P") {
+		rest := upper[1:]
+		datePart, timePart, hasTime := strings.Cut(rest, "T")
+		var days time.Duration
+		if datePart != "" {
+			if !strings.HasSuffix(datePart, "D") {
+				return 0, fmt.Errorf("%q is not a duration such as P30D or 15s", v)
+			}
+			n, err := strconv.ParseInt(strings.TrimSuffix(datePart, "D"), 10, 64)
+			if err != nil || n < 0 {
+				return 0, fmt.Errorf("%q is not a duration such as P30D or 15s", v)
+			}
+			days = time.Duration(n) * 24 * time.Hour
+		}
+		var clock time.Duration
+		if hasTime && timePart != "" {
+			d, err := time.ParseDuration(strings.ToLower(timePart))
+			if err != nil || d < 0 {
+				return 0, fmt.Errorf("%q is not a duration such as P30D or 15s", v)
+			}
+			clock = d
+		} else if !hasTime && datePart == "" {
+			return 0, fmt.Errorf("%q is not a duration such as P30D or 15s", v)
+		}
+		return days + clock, nil
+	}
+	d, err := time.ParseDuration(strings.ToLower(v))
 	if err != nil || d < 0 {
 		return 0, fmt.Errorf("%q is not a duration such as 15s", v)
 	}

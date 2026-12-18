@@ -52,6 +52,16 @@ var entityDocs = entitydocs.Options{
 		"oci_tag":               entitydocs.Domain("listImageTags", "listImageTagSummaries"),
 		"sbom_document":         entitydocs.Domain("listSbomVersions"),
 		"apk_file":              entitydocs.Domain("listApks", "listApkVersions"),
+		// mirror
+		"oci_mirror_upstream": entitydocs.Domain("listMirrorUpstreams", "listMirrorRepositories"),
+		"oci_mirror_tag_check": entitydocs.Technical(
+			"Freshness timestamp of the last upstream HEAD check for a cached OCI mirror tag"),
+		"npm_proxy_packument": entitydocs.Technical(
+			"Cached verbatim upstream npm packument JSON with ETag and fetch timestamp"),
+		"maven_proxy_metadata": entitydocs.Technical(
+			"Cached upstream maven-metadata.xml document with ETag, Last-Modified and fetch timestamp"),
+		"go_proxy_document": entitydocs.Technical(
+			"Cached upstream Go module proxy metadata documents (@v/list, @latest) with validators and fetch timestamp"),
 	},
 }
 

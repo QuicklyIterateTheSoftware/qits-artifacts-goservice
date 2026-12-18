@@ -22,7 +22,7 @@ func start(t *testing.T, change func(*config.Config)) *testkit.Env {
 	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family()}, Config: change})
 }
 
-// The eleven hosted repositories are made at start, and a second run adds nothing.
+// The eighteen repositories (eleven hosted and seven pull-through caches) are made at start, and a second run adds nothing.
 func TestSeedsAtStart(t *testing.T) {
 	env := start(t, nil)
 	ctx := context.Background()
@@ -38,6 +38,8 @@ func TestSeedsAtStart(t *testing.T) {
 		"ci-screenshots": "CI_SCREENSHOTS", "ci-videos": "CI_VIDEOS", "ci-baselines": "CI_BASELINES",
 		"qits": "OCI_IMAGES", "npm": "NPM_PACKAGES", "maven": "MAVEN_PACKAGES", "daemons": "DAEMON_BINARIES",
 		"docs": "DOCS", "sboms": "SBOMS", "go": "GO_MODULES", "apk": "APK_PACKAGES",
+		"npmjs": "NPM_PROXY", "central": "MAVEN_PROXY", "google": "MAVEN_PROXY", "golang": "GO_PROXY",
+		"hub": "OCI_MIRROR", "quay": "OCI_MIRROR", "redhat": "OCI_MIRROR",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("seeded: %v", got)
@@ -52,7 +54,7 @@ func TestSeedsAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, _ := env.Deps.Queries().ListRepositories(ctx)
-	if len(again) != 11 || again[0].CreatedAt != created {
+	if len(again) != len(want) || again[0].CreatedAt != created {
 		t.Fatalf("a second seed changed the rows: %d", len(again))
 	}
 }
@@ -87,9 +89,12 @@ func TestEnsureRoute(t *testing.T) {
 			t.Errorf("ensure with %q: %d %s (first: %s)", typ, code, again, body)
 		}
 	}
+	if code, body := put("central", `{"type":"maven-proxy"}`); code != 200 || !strings.Contains(body, `"type":"maven-proxy"`) {
+		t.Errorf("ensure proxy type: %d %s", code, body)
+	}
 	for name, c := range map[string]struct{ repo, body, want string }{
 		"another type": {"ci-baselines", `{"type":"docs"}`, `{"message":"Repository 'ci-baselines' already exists with type CI_BASELINES"}`},
-		"unknown type": {"x", `{"type":"maven-proxy"}`, `{"message":"Unknown repository type: MAVEN_PROXY (registered: [APK_PACKAGES, CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, MAVEN_PACKAGES, NPM_PACKAGES, OCI_IMAGES, SBOMS])"}`},
+		"unknown type": {"x", `{"type":"no-such-type"}`, `{"message":"Unknown repository type: NO_SUCH_TYPE (registered: [APK_PACKAGES, CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, GO_PROXY, MAVEN_PACKAGES, MAVEN_PROXY, NPM_PACKAGES, NPM_PROXY, OCI_IMAGES, OCI_MIRROR, SBOMS])"}`},
 		"blank type":   {"x", `{"type":"  "}`, `{"message":"repository type is required"}`},
 		"missing type": {"x", `{}`, `{"message":"repository type is required"}`},
 		"not JSON":     {"x", `type=docs`, `{"message":"the request body is not JSON with a type"}`},

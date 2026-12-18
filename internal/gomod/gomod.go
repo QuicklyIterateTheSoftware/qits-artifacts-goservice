@@ -38,18 +38,20 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/proxyhttp"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
 
-// Mount is the family's path prefix. The family routes everything below it
-// itself, as the Java service does with its own route table: the catch-all
-// 404 and the 405 for DELETE are this package's to answer.
-const Mount = "/artifacts/go"
+// Mount is the family's path prefix. MirrorMount is the temporary cutover alias.
+const (
+	Mount       = "/artifacts/go"
+	MirrorMount = "/mirror/go"
+)
 
 // Family is this package's entry in internal/families.
 func Family() app.Family { return app.Family{Name: "gomod", Register: Register} }
 
-// Register registers the mount. Reads need no role: the gate has already
+// Register registers the mounts. Reads need no role: the gate has already
 // asked for a valid credential.
 func Register(mux app.Mux, d *app.Deps) {
 	// Only a CI run publishes here. The guard refuses everyone else before
@@ -61,30 +63,50 @@ func Register(mux app.Mux, d *app.Deps) {
 	})
 	// The content-hash reads ask this family which versions exist.
 	contenthash.Provide(contenthash.Go, registry{})
-	h := &handler{d: d}
+	h := &handler{
+		d:        d,
+		upstream: proxyhttp.NewClient(),
+		heal:     proxyhttp.NewBreaker(d.Clock),
+	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
+	mux.Handle(MirrorMount, h)
+	mux.Handle(MirrorMount+"/", h)
 }
 
 // Refuse is the body of a refused publish on this surface: plain text, the
 // sentence and a newline.
 var Refuse ingress.Refusal = ingress.RefusePlain
 
-type handler struct{ d *app.Deps }
+type handler struct {
+	d        *app.Deps
+	upstream *proxyhttp.Client
+	heal     *proxyhttp.Breaker
+}
 
 var repositoryRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // ServeHTTP is the route table: GET, HEAD and PUT on <repository>/<tail>,
 // 405 for every DELETE, 404 for the rest.
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if rest, ok := strings.CutPrefix(r.URL.Path, Mount+"/"); ok {
+	rest, ok := strings.CutPrefix(r.URL.Path, Mount+"/")
+	proxyOnly := false
+	if !ok {
+		rest, ok = strings.CutPrefix(r.URL.Path, MirrorMount+"/")
+		proxyOnly = ok
+	}
+	if ok {
 		repository, tail, found := strings.Cut(rest, "/")
 		if found && tail != "" && repositoryRE.MatchString(repository) {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead:
-				h.serve(w, r, repository, tail)
+				h.serve(w, r, repository, tail, proxyOnly)
 				return
 			case http.MethodPut:
+				if proxyOnly {
+					fail(w, http.StatusMethodNotAllowed, "this go proxy repository does not accept uploads")
+					return
+				}
 				h.publish(w, r, repository, tail)
 				return
 			}
@@ -134,17 +156,21 @@ func (h *handler) modulePrefix() string {
 
 // repository answers the 404 for a repository that is absent or of another
 // type, and the 500 for a database that did not answer.
-func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string) bool {
-	_, err := repositories.Find(r.Context(), h.d.DB, name, repositories.GoModules)
+func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string, proxyOnly bool) (repositories.Type, bool) {
+	wants := []repositories.Type{repositories.GoModules, repositories.GoProxy}
+	if proxyOnly {
+		wants = []repositories.Type{repositories.GoProxy}
+	}
+	_, typ, err := repositories.FindAny(r.Context(), h.d.DB, name, wants...)
 	switch {
 	case err == nil:
-		return true
+		return typ, true
 	case errors.Is(err, repositories.ErrNotFound), errors.Is(err, repositories.ErrWrongType):
 		fail(w, http.StatusNotFound, "no such go repository '"+name+`'; create it with PUT /artifacts/api/repositories/`+name+` {"type":"go-modules"} (or "go-proxy")`)
 	default:
 		h.d.Fail(w, "go repository lookup", err)
 	}
-	return false
+	return repositories.Type{}, false
 }
 
 // decodeModule reads a module path from its wire form. why is "" when it is valid.

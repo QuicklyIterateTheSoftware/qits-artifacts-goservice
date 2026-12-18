@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -29,7 +30,13 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // The order of the checks is the Java service's.
 func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, path string) {
 	d := h.d
-	if !h.repository(w, r, repository) {
+	typ, ok := h.repository(w, r, repository, false)
+	if !ok {
+		return
+	}
+	if typ.Key == repositories.MavenProxy.Key {
+		httpkit.Close(w)
+		httpkit.Text(w, http.StatusMethodNotAllowed, "this maven proxy repository does not accept uploads")
 		return
 	}
 	// The shape of the content hash, on every PUT, before anything is read.

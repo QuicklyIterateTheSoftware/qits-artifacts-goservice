@@ -34,8 +34,9 @@ func integrityOf(t *blobfs.Temp) string {
 
 // tarball answers GET and HEAD of a version's tarball, from the file on the
 // volume. No Range and no conditional request, as in the Java service.
-func (h *registry) tarball(w http.ResponseWriter, r *http.Request, repository, rawPkg, file string) error {
-	if err := h.repository(r, repository); err != nil {
+func (h *registry) tarball(w http.ResponseWriter, r *http.Request, repository, rawPkg, file string, proxyOnly bool) error {
+	typ, err := h.repository(r, repository, proxyOnly)
+	if err != nil {
 		return err
 	}
 	pkg, err := parsePackage(rawPkg)
@@ -45,6 +46,9 @@ func (h *registry) tarball(w http.ResponseWriter, r *http.Request, repository, r
 	version, ok := pkg.versionOfTarball(file)
 	if !ok {
 		return refuse(http.StatusNotFound, file+" is not a tarball of "+pkg.full)
+	}
+	if typ.Key == repositories.NPMProxy.Key {
+		return h.proxyTarball(w, r, repository, pkg, version, file)
 	}
 	ctx := r.Context()
 	row, err := h.d.Queries().NpmGetVersion(ctx, store.NpmGetVersionParams{Repository: repository, PackageName: pkg.full, Version: version})

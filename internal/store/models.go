@@ -79,6 +79,16 @@ type DocsSite struct {
 	Meta        []byte
 }
 
+type GoProxyDocument struct {
+	Repository   string
+	ModulePath   string
+	Name         string
+	Doc          string
+	Etag         *string
+	LastModified *string
+	FetchedAt    pgtype.Timestamptz
+}
+
 type GomodFile struct {
 	Repository  string
 	ModulePath  string
@@ -106,12 +116,29 @@ type MavenFile struct {
 	File       string
 }
 
+type MavenProxyMetadatum struct {
+	Repository   string
+	Path         string
+	Doc          string
+	Etag         *string
+	LastModified *string
+	FetchedAt    pgtype.Timestamptz
+}
+
 type NpmDistTag struct {
 	Repository  string
 	PackageName string
 	Tag         string
 	Version     string
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type NpmProxyPackument struct {
+	Repository  string
+	PackageName string
+	Doc         string
+	Etag        *string
+	FetchedAt   pgtype.Timestamptz
 }
 
 type NpmVersion struct {
@@ -156,6 +183,19 @@ type OciManifestRef struct {
 	RefDigest  string
 	RefSize    int64
 	MediaType  string
+}
+
+type OciMirrorTagCheck struct {
+	Repository string
+	ImageName  string
+	Tag        string
+	CheckedAt  pgtype.Timestamptz
+}
+
+type OciMirrorUpstream struct {
+	Repository string
+	Domain     string
+	CreatedAt  pgtype.Timestamptz
 }
 
 type OciTag struct {

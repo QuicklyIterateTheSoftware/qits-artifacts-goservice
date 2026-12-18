@@ -50,19 +50,21 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/proxyhttp"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
-// Mount is the family's path prefix. The family routes everything below it
-// itself, as the Java service does with its own route table: the catch-all
-// 404 and the 405 for DELETE are this package's to answer.
-const Mount = "/artifacts/maven"
+// Mount is the family's path prefix. MirrorMount is the temporary cutover alias.
+const (
+	Mount       = "/artifacts/maven"
+	MirrorMount = "/mirror/maven"
+)
 
 // Family is this package's entry in internal/families.
 func Family() app.Family { return app.Family{Name: "maven", Register: Register} }
 
-// Register registers the mount. Reads need no role: the gate has already
+// Register registers the mounts. Reads need no role: the gate has already
 // asked for a valid credential.
 func Register(mux app.Mux, d *app.Deps) {
 	// Only a CI run publishes here. The guard refuses everyone else before
@@ -75,31 +77,46 @@ func Register(mux app.Mux, d *app.Deps) {
 	})
 	// The content-hash reads ask this family which versions exist.
 	contenthash.Provide(contenthash.Maven, hashRegistry{})
-	h := &handler{d: d}
+	h := &handler{
+		d:        d,
+		upstream: proxyhttp.NewClient(),
+		heal:     proxyhttp.NewBreaker(d.Clock),
+	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
+	mux.Handle(MirrorMount, h)
+	mux.Handle(MirrorMount+"/", h)
 }
 
 // Refuse is the body of a refused publish on this surface: plain text, the
 // sentence and a newline.
 var Refuse ingress.Refusal = ingress.RefusePlain
 
-type handler struct{ d *app.Deps }
+type handler struct {
+	d        *app.Deps
+	upstream *proxyhttp.Client
+	heal     *proxyhttp.Breaker
+}
 
 // route is the Java service's route: a repository name, then a path that is
-// not empty.
-var route = regexp.MustCompile(`^` + Mount + `/([a-z0-9][a-z0-9._-]{0,63})/(.+)$`)
+// not empty, under either /artifacts/maven or /mirror/maven.
+var route = regexp.MustCompile(`^(?:` + Mount + `|` + MirrorMount + `)/([a-z0-9][a-z0-9._-]{0,63})/(.+)$`)
 
 // ServeHTTP is the route table: HEAD, GET and PUT on a repository path;
 // DELETE is 405; everything else under the mount is a plain-text 404.
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	if m := route.FindStringSubmatch(path); m != nil {
+		isMirrorMount := strings.HasPrefix(path, MirrorMount+"/")
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
-			h.serve(w, r, m[1], m[2])
+			h.serve(w, r, m[1], m[2], isMirrorMount)
 			return
 		case http.MethodPut:
+			if isMirrorMount {
+				httpkit.Text(w, http.StatusMethodNotAllowed, "this maven proxy repository does not accept uploads")
+				return
+			}
 			h.deploy(w, r, m[1], m[2])
 			return
 		}
@@ -111,21 +128,23 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	httpkit.Text(w, http.StatusNotFound, "not a route this maven repository serves: "+path)
 }
 
-// repository checks that name is a maven-packages repository. It answers
-// the 404 itself. A database failure is a 500, never a 404: a client caches
-// "no such repository".
-func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string) bool {
-	_, err := repositories.Find(r.Context(), h.d.DB, name, repositories.MavenPackages)
+// repository checks that name is a maven repository (hosted or proxy, or proxy-only on MirrorMount).
+func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string, proxyOnly bool) (repositories.Type, bool) {
+	wants := []repositories.Type{repositories.MavenPackages, repositories.MavenProxy}
+	if proxyOnly {
+		wants = []repositories.Type{repositories.MavenProxy}
+	}
+	_, typ, err := repositories.FindAny(r.Context(), h.d.DB, name, wants...)
 	switch err {
 	case nil:
-		return true
+		return typ, true
 	case repositories.ErrNotFound, repositories.ErrWrongType:
 		httpkit.Text(w, http.StatusNotFound, "no such maven repository '"+name+
 			`'; create it with PUT /artifacts/api/repositories/`+name+` {"type":"maven-packages"} (or "maven-proxy")`)
 	default:
 		h.fail(w, "repository lookup", err)
 	}
-	return false
+	return repositories.Type{}, false
 }
 
 // VolumePath is where a repository-relative path lives on the volume:

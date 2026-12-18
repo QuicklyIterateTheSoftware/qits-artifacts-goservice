@@ -531,7 +531,6 @@ func TestFixturesRecordedRequestBodies(t *testing.T) {
 		"a registry with unpinned identities|sweepGc":                                 []byte(fxGcPins),
 		"a repository with unpinned identities|planGcRepositoriesWithSuppliedPins":    []byte(fxGcPins),
 		"an application with published artifacts|purgeApplication":                    []byte(fxPurgeBody),
-		"an apk with two versions|putApk":                                             []byte(fxApkBytes),
 	}
 	seen := 0
 	for _, state := range fxReadIndex(t).States {

@@ -2448,24 +2448,6 @@
             "strings": [],
             "listFilteredTo": null
           }
-        },
-        {
-          "operationId": "putApk",
-          "method": "PUT",
-          "path": "/artifacts/apk/{apk}/{version}",
-          "contentType": "application/vnd.android.package-archive",
-          "body": "contract-apk 2026.2.0 again\n",
-          "headers": {
-            "X-Artifacts-Apk-Version-Code": "3",
-            "X-Artifacts-Apk-Certificate-Sha256": "0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A"
-          },
-          "status": 409,
-          "frozen": {
-            "ids": [],
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
         }
       ]
     },

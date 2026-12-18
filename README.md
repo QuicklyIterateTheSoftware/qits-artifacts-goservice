@@ -5,7 +5,11 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - Artifact bytes are files on one private volume, `/data`.
 - Postgres holds metadata only.
 - The wire surface is the Java service's: Maven, npm, Go modules, OCI images, docs, SBOMs, daemon
-  binaries, CI blobs, the explorer API. `docs/openapi.yml` is the Java API document.
+  binaries, CI blobs, the explorer API. `docs/openapi.yml` is the Java API document, plus what
+  this service added: the inventories and the Android package store (`/artifacts/apk`, qits-4176).
+- One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
+  newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
+  (`.config/qits/public.yml`, `internal/apk/public.go`).
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.
@@ -17,6 +21,7 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
     /data/npm/<repo>/<package>/-/<tarball>
     /data/go/<repo>/<module>/@v/<version>.{info,mod,zip}
     /data/docs/..., /data/sboms/..., /data/daemons/..., /data/blobs/<ci-* repo>/...
+    /data/apk/<repo>/<name>/<name>-<version>.apk
     /data/oci/                       the OCI digest store (CNCF distribution's filesystem driver)
     /data/.tmp/                      uploads in progress
 
@@ -56,7 +61,9 @@ authentication.
 | `QITS_ARTIFACTS_UPLOAD_IDLE_TIMEOUT`, `..._DOWNLOAD_STALL_TIMEOUT` | `1m` | A client that stands still loses the connection. |
 | `QITS_ARTIFACTS_TEMP_MAX_AGE` | `24h` | Age at which a leftover temp file is removed. |
 | `QITS_ARTIFACTS_MAX_BODY_SIZE` | `1088M` | The ceiling for every request body. |
-| `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the ten hosted repositories at start. |
+| `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
+| `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
+| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |

@@ -57,7 +57,8 @@ type Pins struct {
 	Deployments map[string]Set
 	// The maintenance pins, by ecosystem. Maven: "g:a:v". npm: "name@version".
 	// Docker: "repository/image:tag". Go: "module@version". Daemon: "name@version".
-	MavenDependencies, NpmDependencies, ManifestImages, DaemonDependencies, GoDependencies Set
+	// Apk: "name@version" (qits-4176).
+	MavenDependencies, NpmDependencies, ManifestImages, DaemonDependencies, GoDependencies, ApkDependencies Set
 	// The launch images: "repository/image:tag".
 	WorkspaceLaunchImages, ProjectLaunchImages Set
 	// Failures: one sentence per source that did not answer.
@@ -72,7 +73,7 @@ func None() *Pins {
 	return &Pins{
 		Deployments:       map[string]Set{},
 		MavenDependencies: Set{}, NpmDependencies: Set{}, ManifestImages: Set{}, DaemonDependencies: Set{}, GoDependencies: Set{},
-		WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
+		ApkDependencies: Set{}, WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
 		Failures: []string{}, Sources: []Source{},
 	}
 }
@@ -121,6 +122,14 @@ func (p *Pins) PinsNpmCoordinate(coordinate string) string {
 // PinsGoCoordinate: "module@version".
 func (p *Pins) PinsGoCoordinate(coordinate string) string {
 	if p.GoDependencies.Has(coordinate) {
+		return ByManifest
+	}
+	return ""
+}
+
+// PinsApkCoordinate: "name@version" of an Android package.
+func (p *Pins) PinsApkCoordinate(coordinate string) string {
+	if p.ApkDependencies.Has(coordinate) {
 		return ByManifest
 	}
 	return ""

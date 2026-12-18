@@ -1,0 +1,12 @@
+{
+  "apks": [
+    {
+      "name": "contract-apk",
+      "versionCount": 2,
+      "latestVersion": "2026.2.0",
+      "latestVersionCode": 2,
+      "latestPublishedAt": "2026-01-01T00:00:00Z",
+      "sizeBytes": 42
+    }
+  ]
+}

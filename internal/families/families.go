@@ -3,6 +3,7 @@
 package families
 
 import (
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -39,5 +40,6 @@ func All() []app.Family {
 		gc.Family(),
 		purge.Family(),
 		inventory.Family(),
+		apk.Family(),
 	}
 }

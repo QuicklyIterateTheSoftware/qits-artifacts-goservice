@@ -1,0 +1,14 @@
+# What this application may claim on qits-public, the platform's public host
+# https://public.qits.<domain>/ (qits-3262). qits-deployments reads it at the release tag
+# (PublicDeclarationParser) and grants the prefixes to this application's tasks; the service claims
+# them itself with qits-integrations-golib publicclaim, over its workload certificate (main.go
+# startPublicClaim). A refused file claims nothing and never fails the deployment.
+#
+# /artifacts/public/apk: anonymous, public routes only (internal/apk/public.go, qits-4176): GET and
+# HEAD /artifacts/public/apk/<name>/latest (the newest APK of a name) and
+# /artifacts/public/apk/<name>/latest.json (what that version is); everything else under the
+# prefix 404. No cookies. Every APK of the store is public: it holds apps a phone installs before it
+# has a tunnel.
+version: 1
+claims:
+  - prefix: /artifacts/public/apk

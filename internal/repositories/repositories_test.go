@@ -22,7 +22,7 @@ func start(t *testing.T, change func(*config.Config)) *testkit.Env {
 	return testkit.Start(t, testkit.Options{Families: []app.Family{repositories.Family()}, Config: change})
 }
 
-// The ten hosted repositories are made at start, and a second run adds nothing.
+// The eleven hosted repositories are made at start, and a second run adds nothing.
 func TestSeedsAtStart(t *testing.T) {
 	env := start(t, nil)
 	ctx := context.Background()
@@ -37,7 +37,7 @@ func TestSeedsAtStart(t *testing.T) {
 	want := map[string]string{
 		"ci-screenshots": "CI_SCREENSHOTS", "ci-videos": "CI_VIDEOS", "ci-baselines": "CI_BASELINES",
 		"qits": "OCI_IMAGES", "npm": "NPM_PACKAGES", "maven": "MAVEN_PACKAGES", "daemons": "DAEMON_BINARIES",
-		"docs": "DOCS", "sboms": "SBOMS", "go": "GO_MODULES",
+		"docs": "DOCS", "sboms": "SBOMS", "go": "GO_MODULES", "apk": "APK_PACKAGES",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("seeded: %v", got)
@@ -52,7 +52,7 @@ func TestSeedsAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, _ := env.Deps.Queries().ListRepositories(ctx)
-	if len(again) != 10 || again[0].CreatedAt != created {
+	if len(again) != 11 || again[0].CreatedAt != created {
 		t.Fatalf("a second seed changed the rows: %d", len(again))
 	}
 }
@@ -89,7 +89,7 @@ func TestEnsureRoute(t *testing.T) {
 	}
 	for name, c := range map[string]struct{ repo, body, want string }{
 		"another type": {"ci-baselines", `{"type":"docs"}`, `{"message":"Repository 'ci-baselines' already exists with type CI_BASELINES"}`},
-		"unknown type": {"x", `{"type":"maven-proxy"}`, `{"message":"Unknown repository type: MAVEN_PROXY (registered: [CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, MAVEN_PACKAGES, NPM_PACKAGES, OCI_IMAGES, SBOMS])"}`},
+		"unknown type": {"x", `{"type":"maven-proxy"}`, `{"message":"Unknown repository type: MAVEN_PROXY (registered: [APK_PACKAGES, CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, MAVEN_PACKAGES, NPM_PACKAGES, OCI_IMAGES, SBOMS])"}`},
 		"blank type":   {"x", `{"type":"  "}`, `{"message":"repository type is required"}`},
 		"missing type": {"x", `{}`, `{"message":"repository type is required"}`},
 		"not JSON":     {"x", `type=docs`, `{"message":"the request body is not JSON with a type"}`},
@@ -154,7 +154,7 @@ func TestListCountsFilesAndUsesAFamilysCounter(t *testing.T) {
 			SizeBytes             *int64
 		}
 	}
-	if res.StatusCode != 200 || json.Unmarshal([]byte(body), &list) != nil || len(list.Repositories) != 10 {
+	if res.StatusCode != 200 || json.Unmarshal([]byte(body), &list) != nil || len(list.Repositories) != 11 {
 		t.Fatalf("list: %d %s", res.StatusCode, body)
 	}
 	if res.Header.Get("Content-Type") != "application/json" {

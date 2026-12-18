@@ -19,7 +19,7 @@ type Type struct {
 // (maven-packages).
 func (t Type) Wire() string { return strings.ReplaceAll(strings.ToLower(t.Key), "_", "-") }
 
-// The ten types this service serves. All are hosted; the proxy types
+// The eleven types this service serves. All are hosted; the proxy types
 // (MAVEN_PROXY, NPM_PROXY, GO_PROXY, OCI_MIRROR) belong to qits-mirror and
 // are refused here.
 var (
@@ -33,10 +33,12 @@ var (
 	Docs           = Type{"DOCS", "docs"}
 	SBOMs          = Type{"SBOMS", "sboms"}
 	GoModules      = Type{"GO_MODULES", "go"}
+	// APKPackages are Android packages (internal/apk, qits-4176).
+	APKPackages = Type{"APK_PACKAGES", "apk"}
 )
 
 // Types are all registered types.
-var Types = []Type{CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules}
+var Types = []Type{CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages}
 
 // KeyOf turns the wire form or the stored form into the stored key: trimmed,
 // upper case, dashes to underscores. "ci-screenshots", "CI_SCREENSHOTS" and
@@ -71,8 +73,9 @@ type Seed struct {
 	Type Type
 }
 
-// Seeds are the ten hosted repositories, in the Java service's order. The
-// names are constants: no setting renames or adds one.
+// Seeds are the hosted repositories: the Java service's ten, in its order,
+// then apk (qits-4176). The names are constants: no setting renames or adds
+// one.
 var Seeds = []Seed{
 	{"ci-screenshots", CIScreenshots},
 	{"ci-videos", CIVideos},
@@ -84,4 +87,5 @@ var Seeds = []Seed{
 	{"docs", Docs},
 	{"sboms", SBOMs},
 	{"go", GoModules},
+	{"apk", APKPackages},
 }

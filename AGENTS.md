@@ -31,6 +31,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/docs` | `/artifacts/docs/` | built |
 | `internal/sbom` | `/artifacts/sboms/` | built |
 | `internal/daemons` | `/artifacts/daemons/` | built |
+| `internal/apk` | `/artifacts/apk/`, and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
 | `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | built |
@@ -40,7 +41,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/inventory` | `GET /artifacts/api/inventory/files`, `GET /artifacts/api/inventory/digests` | built; the paged lists the node mirrors read (qits-3020) |
 | `internal/repositories` | `GET /artifacts/api/repositories`, `PUT .../{repo}`, the seeder | built |
 
-A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash) owns everything below
+A wire family (maven, npm, gomod, oci, docs, sbom, daemons, contenthash, apk) owns everything below
 its mount: the stub registers the mount with no method, and you route inside it (your own
 `http.ServeMux` or a switch). So the 404 and 405 answers below the mount are yours, in your
 family's body shape. An API family registers patterns with a method (`"GET /artifacts/api/..."`)
@@ -148,7 +149,7 @@ with a JSON message (`WriteTooLarge`), or your family's own shape.
 
     func Find(ctx, db, name string, want Type) (store.Repository, error)   // ErrNotFound, ErrWrongType
     func Path(t Type, repository string, segments ...string) (string, error)
-    Types: CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules
+    Types: CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages
 
 ## Building a family: the pattern
 
@@ -185,6 +186,7 @@ and is tested. The core of it:
     /data/npm/<repo>/<package>/-/<tarball>
     /data/go/<repo>/<module path>/@v/<version>.{info,mod,zip}
     /data/docs/<repo>/..., /data/sboms/<repo>/..., /data/daemons/<repo>/...
+    /data/apk/<repo>/<name>/<name>-<version>.apk
     /data/blobs/<ci-* repo>/...
     /data/oci/                                      distribution's own layout; only internal/oci writes here
     /data/.tmp/                                     only blobfs writes here
@@ -234,6 +236,7 @@ history table, so the order in which families add files does not matter.
 | gc | V1200-V1299 | `schema_migrations_gc` | `queries/gc.sql` |
 | purge | V1300-V1399 | `schema_migrations_purge` | `queries/purge.sql` |
 | backfill (retired) | V1400-V1499 | `schema_migrations_backfill` | none; V1401 dropped its tables |
+| apk | V1500-V1599 | `schema_migrations_apk` | `queries/apk.sql` |
 
 - Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
 - Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a

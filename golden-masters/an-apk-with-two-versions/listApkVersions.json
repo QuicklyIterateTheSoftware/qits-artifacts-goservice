@@ -1,0 +1,22 @@
+{
+  "versions": [
+    {
+      "version": "2026.2.0",
+      "versionCode": 2,
+      "digest": "sha256:d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f",
+      "sizeBytes": 21,
+      "certificateSha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "accessedAt": null
+    },
+    {
+      "version": "2026.1.0",
+      "versionCode": 1,
+      "digest": "sha256:5756e4cb7f082c18a95552fcb42583251c10d259a0a18f381cd117758c1fd988",
+      "sizeBytes": 21,
+      "certificateSha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "accessedAt": null
+    }
+  ]
+}

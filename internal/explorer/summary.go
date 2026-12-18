@@ -29,7 +29,8 @@ type summaryJSON struct {
 	SbomBytes              int64 `json:"sbomBytes"`
 	GoModuleBytes          int64 `json:"goModuleBytes"`
 	// DiskTotalBytes is every stored file plus OciUnionBytes. The three CI
-	// types have no figure of their own and count only here.
+	// types and the Android packages (apk-packages, qits-4176) have no figure
+	// of their own and count only here: the answer keeps the Java shape.
 	DiskTotalBytes int64 `json:"diskTotalBytes"`
 }
 

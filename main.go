@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	internalcert "qits.wohlben.eu/qits-artifacts-goservice/internal/certificate"
@@ -29,9 +30,11 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
+	"qits.wohlben.eu/qits-integrations-golib/publicclaim"
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
+	"qits.wohlben.eu/qits-integrations-golib/trust"
 )
 
 func main() {
@@ -222,7 +225,68 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}
-	return tlsserve.Serve(ctx, handler, opts)
+	// The claim of /artifacts/public/apk on qits-public (qits-4176), beside
+	// the service's own server and never in its way. It releases and drains
+	// when ctx ends, alongside the server's own drain, or when the server
+	// fails.
+	claimCtx, stopClaim := context.WithCancel(ctx)
+	claimed := startPublicClaim(claimCtx, cfg, tokens, d, log)
+	err = tlsserve.Serve(ctx, handler, opts)
+	stopClaim()
+	awaitPublicClaim(claimed, publicClaimWait, log)
+	return err
+}
+
+// publicClaimWait bounds the wait for the claim's release and drain on
+// shutdown: publicclaim's ReleaseGrace (1 s) and DrainTimeout (20 s), and
+// some slack, as qits-githost-goservice.
+var publicClaimWait = 25 * time.Second
+
+// startPublicClaim claims apk.PublicPrefix on qits-public with the workload
+// certificate and serves apk.Public there until ctx ends (qits-4176). It runs
+// only with the switch on (QITS_PUBLIC_CLAIM_ENABLED, default true) and a
+// public address (QITS_DOMAIN); else it returns nil. Its failure only logs:
+// the store serves without it. The channel closes when the claim has
+// released and drained.
+func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.TokenSource, d *app.Deps, log *slog.Logger) <-chan struct{} {
+	if !cfg.PublicClaim {
+		log.Info("the public claim is off (QITS_PUBLIC_CLAIM_ENABLED=false)")
+		return nil
+	}
+	if publicclaim.DefaultAddress() == "" {
+		log.Info("no public claim: no public address (QITS_DOMAIN)")
+		return nil
+	}
+	workload := &trust.Workload{URL: trust.WorkloadURL(), Tokens: tokens}
+	go workload.Run(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		err := publicclaim.Serve(ctx, publicclaim.Options{
+			Prefixes: []string{apk.PublicPrefix},
+			Handler:  apk.Public(d),
+			Workload: workload,
+			Log:      log,
+		})
+		if err != nil {
+			log.Error("the public claim did not start; the store serves without it", "error", err)
+		}
+	}()
+	return done
+}
+
+// awaitPublicClaim waits for the claim to release and drain, at most wait.
+func awaitPublicClaim(done <-chan struct{}, wait time.Duration, log *slog.Logger) {
+	if done == nil {
+		return
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+		log.Warn("the public claim did not drain in time", "waited", wait)
+	}
 }
 
 // certificateFromEnv holds the certificate in memory (qits-3258): the one

@@ -35,7 +35,7 @@ func TestParseISO(t *testing.T) {
 
 func TestDefaultsAndEnv(t *testing.T) {
 	s := Defaults("example.test")
-	if s.Grace != 6*time.Hour || s.Deployments.BaseURL != "https://deployments.qits.example.test/deployments/api" || len(s.Types) != 10 {
+	if s.Grace != 6*time.Hour || s.Deployments.BaseURL != "https://deployments.qits.example.test/deployments/api" || len(s.Types) != 11 {
 		t.Fatalf("defaults: %+v", s)
 	}
 	if w, err := s.RequireWindow("oci-images"); err != nil || w != 0 {

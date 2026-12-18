@@ -121,7 +121,7 @@ func str(p *string) string {
 	return *p
 }
 
-var wireTypes = []string{"ci-baselines", "ci-screenshots", "ci-videos", "daemon-binaries", "docs", "go-modules", "maven-packages", "npm-packages", "oci-images", "sboms"}
+var wireTypes = []string{"apk-packages", "ci-baselines", "ci-screenshots", "ci-videos", "daemon-binaries", "docs", "go-modules", "maven-packages", "npm-packages", "oci-images", "sboms"}
 
 // GcPlanTest.everyTypeIsClaimed..., aTypeNoStrategyClaimsIsReportedAsSuchRatherThanOmitted,
 // twoStrategiesForOneTypeIsAPolicyCollisionAndNeitherRuns,
@@ -149,7 +149,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 		got = append(got, line.Type)
 		byType[line.Type] = line
 	}
-	if strings.Join(got, ",") != strings.Join(wireTypes, ",") || len(plan.Configuration) != 10 {
+	if strings.Join(got, ",") != strings.Join(wireTypes, ",") || len(plan.Configuration) != 11 {
 		t.Fatalf("types: %v", got)
 	}
 	check := func(wire, strategy, note, problem string) {
@@ -198,7 +198,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 	for _, line := range plan.Repositories {
 		repos[line.Repository] = line
 	}
-	if len(plan.Repositories) != 10 {
+	if len(plan.Repositories) != 11 {
 		t.Fatalf("repositories: %d", len(plan.Repositories))
 	}
 	if d := repos["daemons"]; d.IdentitiesCondemned != 1 || d.IdentitiesKept != 1 || d.BlobsSweepable != 1 || d.ReclaimableBytes != 2048 || str(d.Strategy) != "DaemonBinariesGcStrategy" {
@@ -212,7 +212,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 	}
 	// The repositories route is the same run, cut down.
 	list := decode[repositoriesReport](t, post(t, env, "/artifacts/api/gc/repositories", env.Idp.System(t), suppliedPins))
-	if !list.Executable || list.GraceWindow != "PT6H" || len(list.Repositories) != 10 || list.Repositories[0].Repository != "ci-baselines" {
+	if !list.Executable || list.GraceWindow != "PT6H" || len(list.Repositories) != 11 || list.Repositories[0].Repository != "apk" {
 		t.Errorf("repositories route: %+v", list)
 	}
 }
@@ -399,7 +399,7 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	}
 	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", env.Idp.System(t), ""))
 	if sweep.Aborted == nil || !strings.HasPrefix(*sweep.Aborted, "the run was aborted before anything was deleted: qits-platform-deployments deployment pins: ") ||
-		sweep.Disk != nil || len(sweep.Types) != 10 || sweep.DryRun || len(calls) != 0 {
+		sweep.Disk != nil || len(sweep.Types) != 11 || sweep.DryRun || len(calls) != 0 {
 		t.Errorf("sweep: %+v", sweep)
 	}
 	// Supplied mode with one member missing: that source is unanswered, the others are not asked over HTTP.
@@ -449,7 +449,7 @@ func TestASweepRunsEveryTypeAndOneFailureStopsNoOther(t *testing.T) {
 		)
 	})
 	sweep := decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", env.Idp.System(t), suppliedPins))
-	if sweep.Aborted != nil || sweep.DryRun || len(sweep.Types) != 10 {
+	if sweep.Aborted != nil || sweep.DryRun || len(sweep.Types) != 11 {
 		t.Fatalf("sweep: %+v", sweep)
 	}
 	wantCalls := "plan daemon-binaries,apply daemon-binaries,plan maven-packages,plan oci-images,apply oci-images,plan sboms,apply sboms"

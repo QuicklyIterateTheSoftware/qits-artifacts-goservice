@@ -20,7 +20,7 @@
 // # Where the figures come from
 //
 // Every list is read through the owning family's Go API (maven.ListFiles,
-// npm.Packages, oci.Images, daemons.List, docs.Versions, ...). This package
+// npm.Packages, oci.Images, daemons.List, docs.Versions, apk.List, ...). This package
 // reads no family table. Its two queries (queries/explorer.sql) read the
 // shared stored_file table only. No request walks the volume.
 //
@@ -75,6 +75,8 @@ var Routes = []string{
 	"GET " + base + "daemons/{daemon}/versions",
 	"GET " + base + "docs",
 	"GET " + base + "docs/{site}/versions",
+	"GET " + base + "apks",
+	"GET " + base + "apks/{apk}/versions",
 	"GET /artifacts/api/store/summary",
 }
 
@@ -118,6 +120,11 @@ func Register(mux app.Mux, d *app.Deps) {
 	route("GET "+base+"docs", h.docsSites)
 	route("GET "+base+"docs/{site}/versions", h.named("docs", "versions", h.docsVersions))
 	route("GET "+base+"docs/{rest...}", h.named("docs", "versions", h.docsVersions))
+
+	route("GET "+base+"apks", h.apks)
+	route("GET "+base+"apks/{apk}/versions", func(w http.ResponseWriter, r *http.Request) {
+		h.apkVersions(w, r, strings.ReplaceAll(r.PathValue("apk"), "\x00", "?")) // "?" is in no apk name
+	})
 
 	route("GET /artifacts/api/store/summary", h.summary)
 }

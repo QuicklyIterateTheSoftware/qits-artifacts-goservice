@@ -74,6 +74,8 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 		"QITS_TLS_CERT_FILE":              "",
 		"QITS_TLS_KEY_FILE":               "",
 		"QITS_EVENTSTREAM_ENABLED":        "false",
+		// No claim on qits-public: a test that wants it turns it on.
+		"QITS_PUBLIC_CLAIM_ENABLED": "false",
 		// qits-certificates: nothing listens here, and it is no platform
 		// host, so the holder sends nothing. A test that wants it sets a fake.
 		"QITS_CERTIFICATES_CLIENT_URL": "https://127.0.0.1:1/certificates/api/public-certificate",
@@ -168,9 +170,9 @@ func TestRunServesAndStops(t *testing.T) {
 	if res.StatusCode != 401 || !strings.Contains(res.Header.Get("Www-Authenticate"), `/token",service="`) {
 		t.Errorf("/v2/: %d %q", res.StatusCode, res.Header.Values("Www-Authenticate"))
 	}
-	// The ten repositories were seeded at start.
+	// The eleven repositories were seeded at start.
 	res, body := get(t, "GET", url+"/artifacts/api/repositories", idp.Agent(t))
-	if res.StatusCode != 200 || strings.Count(body, `"name":`) != 10 {
+	if res.StatusCode != 200 || strings.Count(body, `"name":`) != 11 {
 		t.Errorf("repositories: %d %s", res.StatusCode, body)
 	}
 	if res, _ := get(t, "GET", url+"/artifacts/maven/maven/a/b/1/b-1.jar", idp.Agent(t)); res.StatusCode != 404 { // the Maven family's 404: nothing is stored
@@ -208,7 +210,7 @@ func TestTwoProcessesStartOnOneDatabaseAndVolume(t *testing.T) {
 	first, stopFirst := serve(t)
 	second, stopSecond := serve(t)
 	for _, url := range []string{first, second} {
-		if res, body := get(t, "GET", url+"/artifacts/api/repositories", idp.Agent(t)); res.StatusCode != 200 || strings.Count(body, `"name":`) != 10 {
+		if res, body := get(t, "GET", url+"/artifacts/api/repositories", idp.Agent(t)); res.StatusCode != 200 || strings.Count(body, `"name":`) != 11 {
 			t.Errorf("%s: %d %s", url, res.StatusCode, body)
 		}
 	}

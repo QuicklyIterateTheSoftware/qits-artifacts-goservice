@@ -136,7 +136,7 @@ func parseDeployments(doc any, origin string) ([]applicationPin, error) {
 }
 
 // ecosystems are the kinds of dependency pin this store can file.
-var ecosystems = map[string]bool{"maven": true, "npm": true, "docker": true, "daemon": true, "go": true}
+var ecosystems = map[string]bool{"maven": true, "npm": true, "docker": true, "daemon": true, "go": true, "apk": true}
 
 // parseDependencies reads the answer of GET /maintenance/api/pins:
 //

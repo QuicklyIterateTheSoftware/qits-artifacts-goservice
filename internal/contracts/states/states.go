@@ -372,6 +372,8 @@ func FamilyOf(method, path string) string {
 		return "sbom"
 	case has("/artifacts/daemons/"):
 		return "daemons"
+	case has("/artifacts/apk/"):
+		return "apk"
 	case has("/artifacts/content-hashes/"):
 		return "contenthash"
 	case has("/artifacts/api/gc/"):

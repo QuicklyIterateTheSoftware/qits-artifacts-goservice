@@ -51,6 +51,7 @@ var entityDocs = entitydocs.Options{
 		"oci_manifest_ref":      entitydocs.Technical("Which blobs a manifest names; the GC reads it"),
 		"oci_tag":               entitydocs.Domain("listImageTags", "listImageTagSummaries"),
 		"sbom_document":         entitydocs.Domain("listSbomVersions"),
+		"apk_file":              entitydocs.Domain("listApks", "listApkVersions"),
 	},
 }
 

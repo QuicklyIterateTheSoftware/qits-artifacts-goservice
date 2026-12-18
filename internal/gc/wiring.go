@@ -2,6 +2,7 @@ package gc
 
 import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/apkgc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/daemonsgc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/docsgc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
@@ -13,9 +14,10 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 )
 
-// strategiesOf builds the ten strategies of one run: the seven collected
+// strategiesOf builds the eleven strategies of one run: the eight collected
 // types on the one engine, and the three CI types that keep everything. The
-// names are the Java class names; reports carry them.
+// names are the Java class names (apk-packages, qits-4176, has none in Java);
+// reports carry them.
 func strategiesOf(d *app.Deps, s settings.Settings) []strategy {
 	bind := func(adapter engine.Adapter, className, note string) strategy {
 		return own{adapter: adapter, className: className, caption: note, settings: s, now: d.Clock}
@@ -28,5 +30,6 @@ func strategiesOf(d *app.Deps, s settings.Settings) []strategy {
 		bind(npmgc.New(d, s), npmgc.Strategy, npmgc.Note),
 		bind(ocigc.New(d, s), ocigc.Strategy, ocigc.Note),
 		bind(sbomgc.New(d, s), sbomgc.Strategy, sbomgc.Note),
+		bind(apkgc.New(d, s), apkgc.Strategy, apkgc.Note),
 	)
 }

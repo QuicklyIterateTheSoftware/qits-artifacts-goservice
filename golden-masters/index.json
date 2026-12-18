@@ -2385,6 +2385,91 @@
       ]
     },
     {
+      "name": "an apk with two versions",
+      "slug": "an-apk-with-two-versions",
+      "params": {
+        "apk": "contract-apk",
+        "repository": "apk",
+        "version": "2026.2.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getApk",
+          "method": "GET",
+          "path": "/artifacts/apk/{apk}/{version}",
+          "status": 200,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headApk",
+          "method": "HEAD",
+          "path": "/artifacts/apk/{apk}/{version}",
+          "status": 200,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listApkVersions",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/apks/{apk}/versions",
+          "status": 200,
+          "file": "an-apk-with-two-versions/listApkVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt",
+              "$.versions[*].accessedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listApks",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repository}/apks",
+          "status": 200,
+          "file": "an-apk-with-two-versions/listApks.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.apks[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "putApk",
+          "method": "PUT",
+          "path": "/artifacts/apk/{apk}/{version}",
+          "contentType": "application/vnd.android.package-archive",
+          "body": "contract-apk 2026.2.0 again\n",
+          "headers": {
+            "X-Artifacts-Apk-Version-Code": "3",
+            "X-Artifacts-Apk-Certificate-Sha256": "0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A:0A"
+          },
+          "status": 409,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "an application with published artifacts",
       "slug": "an-application-with-published-artifacts",
       "params": {

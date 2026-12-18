@@ -210,6 +210,8 @@ func (r *Reader) foldDependencies(p *Pins, o origin) {
 				set, coordinate = p.GoDependencies, pin.name+"@"+pin.version
 			case "daemon":
 				set, coordinate = p.DaemonDependencies, pin.name+"@"+pin.version
+			case "apk":
+				set, coordinate = p.ApkDependencies, pin.name+"@"+pin.version
 			}
 			set.Add(coordinate)
 			keeps.Add(coordinate)

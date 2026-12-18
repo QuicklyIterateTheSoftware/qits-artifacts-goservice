@@ -8,6 +8,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApkFile struct {
+	Repository        string
+	Name              string
+	Version           string
+	Path              string
+	Sha256            string
+	SizeBytes         int64
+	VersionCode       int64
+	CertificateSha256 string
+	PublishedAt       pgtype.Timestamptz
+	AccessedAt        pgtype.Timestamptz
+	Source            string
+}
+
 type BlobsRecord struct {
 	ID         string
 	Repository string

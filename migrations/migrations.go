@@ -52,6 +52,7 @@ var Blocks = []Block{
 	// The retired migration from the Java service. Its code is gone; V1401
 	// drops its tables.
 	{"backfill", 1400, 1499, "schema_migrations_backfill"},
+	{"apk", 1500, 1599, "schema_migrations_apk"},
 }
 
 var versioned = regexp.MustCompile(`^V([0-9]{4})__`)

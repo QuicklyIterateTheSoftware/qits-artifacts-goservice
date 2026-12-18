@@ -876,6 +876,10 @@ func TestMaintenanceReadsEveryEcosystem(t *testing.T) {
 		{"a go pin", `{"pins":[{"ecosystem":"go","name":"qits.example.org/access-client","version":"v0.20261204.81632",
 		  "repository":"qits-network-access-service","manifestPath":"go.mod"}]}`,
 			map[string][]string{"go": {"qits.example.org/access-client@v0.20261204.81632"}}},
+		// qits-4176: the apk store files the pins of its Android packages.
+		{"an apk pin", `{"pins":[{"ecosystem":"apk","name":"qits-landing-kotlinapp","version":"2026.1218.1",
+		  "repository":"qits-landing-kotlinapp","manifestPath":".config/qits/release.yml"}]}`,
+			map[string][]string{"apk": {"qits-landing-kotlinapp@2026.1218.1"}}},
 		{"members are trimmed", `{"pins":[{"ecosystem":" npm ","name":" @qits/ui","version":"1.0.0 "}]}`,
 			map[string][]string{"npm": {"@qits/ui@1.0.0"}}},
 	}
@@ -889,7 +893,7 @@ func TestMaintenanceReadsEveryEcosystem(t *testing.T) {
 				}
 				var keeps []string
 				for name, set := range map[string]Set{"maven": p.MavenDependencies, "npm": p.NpmDependencies, "docker": p.ManifestImages,
-					"daemon": p.DaemonDependencies, "go": p.GoDependencies} {
+					"daemon": p.DaemonDependencies, "go": p.GoDependencies, "apk": p.ApkDependencies} {
 					want := c.want[name]
 					if want == nil {
 						want = []string{}

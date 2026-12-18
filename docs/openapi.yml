@@ -333,6 +333,111 @@ paths:
           description: "The receipt, {name, version, digest, sizeBytes, publishedAt}."
         "409":
           description: The version exists; versions are immutable.
+  /artifacts/apk/{name}/{version}:
+    get:
+      operationId: getApk
+      summary: "One Android package version's bytes, application/vnd.android.package-archive,\
+        \ with Content-Disposition attachment; filename=\"<name>-<version>.apk\"."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The APK. X-Artifacts-Apk-Version-Code and X-Artifacts-Apk-Certificate-Sha256\
+            \ carry what the publisher stated; ETag is the sha256 of the bytes."
+        "404":
+          description: Not published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+    head:
+      operationId: headApk
+      summary: Whether one Android package version is published; the headers of getApk.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: Not published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+    put:
+      operationId: putApk
+      summary: "Publishes one signed Android package version (a CI run only). The\
+        \ store does not read the APK: the publisher states its versionCode and\
+        \ the SHA-256 of its signing certificate in two required headers."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Artifacts-Apk-Version-Code
+        in: header
+        required: true
+        description: The package's versionCode, a positive integer.
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - name: X-Artifacts-Apk-Certificate-Sha256
+        in: header
+        required: true
+        description: "The SHA-256 of the signing certificate: 64 hex characters,\
+          \ or 32 upper-case pairs separated by colons. Stored as 64 lower-case\
+          \ hex characters."
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/vnd.android.package-archive:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: "The receipt, {name, version, versionCode, digest, sizeBytes,\
+            \ certificateSha256, publishedAt}."
+        "400":
+          description: A header is missing or malformed, or the body is empty.
+        "409":
+          description: The version exists; versions are immutable.
+        "413":
+          description: Over QITS_ARTIFACTS_APK_MAX_SIZE (default 256 MiB).
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/content-hashes/{type}/{name}/-/{version}:
     get:
       operationId: getContentHash
@@ -1195,6 +1300,69 @@ paths:
         - qits:agent
         - qits:system
         - qits:ci-run
+  /artifacts/api/repositories/{repo}/apks:
+    get:
+      operationId: listApks
+      parameters:
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApksResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Android packages
+      tags:
+      - Apk Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+  /artifacts/api/repositories/{repo}/apks/{apk}/versions:
+    get:
+      operationId: listApkVersions
+      parameters:
+      - name: apk
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListApkVersionsResponse"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: "Versions, newest first by publish time"
+      tags:
+      - Apk Browse Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
   /artifacts/api/repositories/{repo}/daemons:
     get:
       operationId: listDaemons
@@ -1793,6 +1961,43 @@ components:
           type: object
           additionalProperties:
             type: string
+    ApkSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        versionCount:
+          type: integer
+          format: int64
+        latestVersion:
+          type: string
+        latestVersionCode:
+          type: integer
+          format: int64
+        latestPublishedAt:
+          $ref: "#/components/schemas/Instant"
+        sizeBytes:
+          type: integer
+          format: int64
+    ApkVersionSummary:
+      type: object
+      properties:
+        version:
+          type: string
+        versionCode:
+          type: integer
+          format: int64
+        digest:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        certificateSha256:
+          type: string
+        publishedAt:
+          $ref: "#/components/schemas/Instant"
+        accessedAt:
+          $ref: "#/components/schemas/Instant"
     DaemonSummary:
       type: object
       properties:
@@ -2247,6 +2452,20 @@ components:
       format: date-time
       examples:
       - 2022-03-10T16:15:50Z
+    ListApkVersionsResponse:
+      type: object
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApkVersionSummary"
+    ListApksResponse:
+      type: object
+      properties:
+        apks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApkSummary"
     ListBlobsResponse:
       type: object
       properties:

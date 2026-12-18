@@ -3,6 +3,33 @@
   "application": "qits-artifacts-goservice",
   "entities": [
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.ApkFile",
+      "table": "apk_file",
+      "marking": "domain",
+      "reason": null,
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": [
+        {
+          "operationId": "listApkVersions",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/apks/{apk}/versions",
+          "dto": "ListApkVersionsResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "listApks",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{repo}/apks",
+          "dto": "ListApksResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        }
+      ]
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.BlobsRecord",
       "table": "blobs_record",
       "marking": "domain",

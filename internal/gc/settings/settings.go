@@ -74,7 +74,7 @@ func Defaults(domain string) Settings {
 		Grace: DefaultGrace,
 		Types: map[string]TypeEntry{
 			"oci-images": own(), "npm-packages": own(), "maven-packages": own(), "daemon-binaries": own(),
-			"docs": own(), "sboms": own(), "go-modules": own(),
+			"docs": own(), "sboms": own(), "go-modules": own(), "apk-packages": own(),
 			"ci-screenshots": {Strategy: Excluded}, "ci-videos": {Strategy: Excluded}, "ci-baselines": {Strategy: Excluded},
 		},
 		Deployments: source("deployments"), Maintenance: source("maintenance"),

@@ -49,6 +49,7 @@ type Limits struct {
 	Daemon      int64 // QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE
 	Docs        int64 // QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE: the unpacked bytes of one docs bundle
 	SBOM        int64 // QITS_ARTIFACTS_SBOM_MAX_SIZE
+	APK         int64 // QITS_ARTIFACTS_APK_MAX_SIZE
 }
 
 // DefaultLimits are the Java service's values.
@@ -63,6 +64,7 @@ func DefaultLimits() Limits {
 		Daemon:      256 * MiB,
 		Docs:        1024 * MiB,
 		SBOM:        16 * MiB,
+		APK:         256 * MiB,
 	}
 }
 
@@ -103,6 +105,10 @@ type Config struct {
 	AccessLog string
 	Limits    Limits
 	Ingress   Ingress
+	// PublicClaim turns the claim of /artifacts/public/apk on qits-public on
+	// (QITS_PUBLIC_CLAIM_ENABLED, default true; qits-4176). It needs a
+	// public address (QITS_DOMAIN) too.
+	PublicClaim bool
 }
 
 // TempDir is where uploads are staged: on the volume, so a rename into place
@@ -161,6 +167,7 @@ func Load() (Config, error) {
 	c.SeedRepositories = flag("QITS_ARTIFACTS_STARTUP_SEED_ENABLED", true)
 	c.Ingress.TLS = flag("QITS_INGRESS_TLS_ENABLED", true)
 	c.Ingress.CORS = flag("QITS_INGRESS_CORS_ENABLED", true)
+	c.PublicClaim = flag("QITS_PUBLIC_CLAIM_ENABLED", true)
 	c.Limits.Body = size("QITS_ARTIFACTS_MAX_BODY_SIZE", c.Limits.Body)
 	c.Limits.OCILayer = size("QITS_ARTIFACTS_OCI_MAX_LAYER_SIZE", c.Limits.OCILayer)
 	c.Limits.OCIManifest = size("QITS_ARTIFACTS_OCI_MAX_MANIFEST_SIZE", c.Limits.OCIManifest)
@@ -170,6 +177,7 @@ func Load() (Config, error) {
 	c.Limits.Daemon = size("QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE", c.Limits.Daemon)
 	c.Limits.Docs = size("QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE", c.Limits.Docs)
 	c.Limits.SBOM = size("QITS_ARTIFACTS_SBOM_MAX_SIZE", c.Limits.SBOM)
+	c.Limits.APK = size("QITS_ARTIFACTS_APK_MAX_SIZE", c.Limits.APK)
 	if err != nil {
 		return Config{}, err
 	}

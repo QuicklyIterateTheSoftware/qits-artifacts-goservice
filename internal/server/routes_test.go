@@ -82,10 +82,10 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 			}
 		}
 	}
-	// The Java service's 50 and the two inventories of the node mirrors
-	// (internal/inventory).
-	if operations != 52 {
-		t.Errorf("the document has %d operations; want the Java service's 50 and the 2 inventories", operations)
+	// The Java service's 50, the two inventories of the node mirrors
+	// (internal/inventory) and the five apk operations (internal/apk).
+	if operations != 57 {
+		t.Errorf("the document has %d operations; want the Java service's 50, the 2 inventories and the 5 apk operations", operations)
 	}
 	sort.Strings(rec.patterns)
 	for _, pattern := range rec.patterns {
@@ -186,7 +186,7 @@ func TestEveryPublishSurfaceIsClaimed(t *testing.T) {
 	}
 	want := map[string]string{
 		"/v2/": "POST,PATCH,PUT", "/artifacts/npm/": "PUT", "/artifacts/maven/": "PUT", "/artifacts/daemons/": "PUT",
-		"/artifacts/docs/": "PUT", "/artifacts/sboms/": "PUT", "/artifacts/go/": "PUT",
+		"/artifacts/docs/": "PUT", "/artifacts/sboms/": "PUT", "/artifacts/go/": "PUT", "/artifacts/apk/": "PUT",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("surfaces: %v", got)

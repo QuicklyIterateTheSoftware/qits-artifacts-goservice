@@ -36,8 +36,14 @@ const cacheLatest = "no-cache"
 // 404, and so is everything else under the prefix. Every APK of the store is
 // public: the store holds apps a phone installs before it has a tunnel, and
 // an APK carries no secrets (epic qits-2397).
+//
+// Every answer carries Access-Control-Allow-Origin: *, so the landing page's
+// network-access block can read latest.json from its own origin (qits-4179).
+// Nothing here is credentialed, so the wildcard exposes nothing a plain GET
+// does not; a non-simple request still gets no preflight answer.
 func Public(d *app.Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		m := publicPath.FindStringSubmatch(r.URL.EscapedPath())
 		if m == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 			http.NotFound(w, r)

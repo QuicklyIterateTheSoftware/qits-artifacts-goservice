@@ -55,7 +55,8 @@ func TestPublicLatestPicksTheNewest(t *testing.T) {
 	want := `{"name":"qits-landing-kotlinapp","version":"2026.1218.1","versionCode":100,"sha256":"` + sha("the newest apk") +
 		`","sizeBytes":14,"certificateSha256":"` + certStored +
 		`","url":"https://public.qits.` + testkit.Domain + `/artifacts/public/apk/qits-landing-kotlinapp/latest"}`
-	if res.StatusCode != 200 || out != want || res.Header.Get("Content-Type") != "application/json; charset=utf-8" || res.Header.Get("Cache-Control") != "no-cache" {
+	if res.StatusCode != 200 || out != want || res.Header.Get("Content-Type") != "application/json; charset=utf-8" || res.Header.Get("Cache-Control") != "no-cache" ||
+		res.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("latest.json: %d %s %v\nwant: %s", res.StatusCode, out, res.Header, want)
 	}
 	for _, method := range []string{"GET", "HEAD"} {

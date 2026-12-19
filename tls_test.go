@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -145,4 +146,22 @@ func TestTLSTurnedOff(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// servedHosts passes QITS_SERVED_HOSTS through and temporarily adds mirror.<domain>
+// for any registry.<domain> entry so clients targeting mirror.qits.<d> are accepted
+// until the alias host retires.
+func TestServedHostsAddsMirrorAlias(t *testing.T) {
+	t.Setenv("QITS_SERVED_HOSTS", "")
+	if got := servedHosts(); got != nil {
+		t.Fatalf("empty QITS_SERVED_HOSTS = %v, want nil", got)
+	}
+	t.Setenv("QITS_SERVED_HOSTS", "registry-go.qits.example")
+	if got, want := servedHosts(), []string{"registry-go.qits.example"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("non-registry host = %v, want %v", got, want)
+	}
+	t.Setenv("QITS_SERVED_HOSTS", " registry.qits.wohlben.eu ")
+	if got, want := servedHosts(), []string{"registry.qits.wohlben.eu", "mirror.qits.wohlben.eu"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("registry host = %v, want %v", got, want)
+	}
 }

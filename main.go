@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -204,6 +205,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	}
 	opts := tlsserve.Options{
 		PlainListener: plain,
+		Hosts:         servedHosts(),
 		Log:           log,
 		// Running downloads and uploads get 30 s to end.
 		Linger: 30 * time.Second,
@@ -331,3 +333,29 @@ func every(ctx context.Context, interval time.Duration, fn func()) {
 // Publisher names this service to the event bus and in its logs: its
 // application name, fixed.
 const Publisher = "qits-artifacts-goservice"
+
+// servedHosts passes QITS_SERVED_HOSTS through and temporarily adds a mirror.<d>
+// alias beside each registry.<d> host while callers migrate off mirror.qits.<d>.
+func servedHosts() []string {
+	raw := strings.TrimSpace(os.Getenv("QITS_SERVED_HOSTS"))
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(h string) {
+		if h == "" || seen[h] {
+			return
+		}
+		seen[h] = true
+		out = append(out, h)
+	}
+	for _, part := range strings.Split(raw, ",") {
+		h := strings.ToLower(strings.TrimSpace(part))
+		add(h)
+		if rest, ok := strings.CutPrefix(h, "registry."); ok {
+			add("mirror." + rest)
+		}
+	}
+	return out
+}

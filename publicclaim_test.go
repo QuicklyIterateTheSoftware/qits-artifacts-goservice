@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -82,5 +83,23 @@ func TestRunServesWithThePublicClaimOn(t *testing.T) {
 	}
 	if took := time.Since(start); took > 15*time.Second {
 		t.Fatalf("the stop took %s", took)
+	}
+}
+
+// The claim's handler routes the two public prefixes and nothing else.
+func TestThePublicHandlerRoutesOnlyItsPrefixes(t *testing.T) {
+	h := publicHandler(&app.Deps{Log: quiet})
+	for _, p := range []string{"/artifacts/public/cli", "/artifacts/public/x/latest", "/artifacts/daemons/qits-platform-access-cli/1", "/artifacts/q/health/ready"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, rec.Code)
+		}
+	}
+	// A path under the CLI prefix reaches the CLI handler, which 404s other names before any database read.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/artifacts/public/cli/other/latest", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("other: %d", rec.Code)
 	}
 }

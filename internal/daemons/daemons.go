@@ -121,6 +121,12 @@ func (h *handler) fail(w http.ResponseWriter, what string, err error) {
 }
 
 func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version string) {
+	h.serveWith(w, r, name, version, cacheForever, "")
+}
+
+// serveWith is serve with the Cache-Control and, when not empty, the
+// Content-Disposition of the answer (the public route sets both).
+func (h *handler) serveWith(w http.ResponseWriter, r *http.Request, name, version, cache, disposition string) {
 	d, ctx := h.d, r.Context()
 	if !h.repository(w, r) {
 		return
@@ -153,7 +159,10 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version st
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("ETag", `"`+row.Sha256+`"`)
 	w.Header().Set("Docker-Content-Digest", "sha256:"+row.Sha256)
-	w.Header().Set("Cache-Control", cacheForever)
+	w.Header().Set("Cache-Control", cache)
+	if disposition != "" {
+		w.Header().Set("Content-Disposition", disposition)
+	}
 	_ = httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, d.Config.DownloadStallTimeout)
 }
 

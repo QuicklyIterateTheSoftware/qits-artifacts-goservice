@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	internalcert "qits.wohlben.eu/qits-artifacts-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/daemons"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/families"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
@@ -244,8 +246,8 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 // some slack, as qits-githost-goservice.
 var publicClaimWait = 25 * time.Second
 
-// startPublicClaim claims apk.PublicPrefix on qits-public with the workload
-// certificate and serves apk.Public there until ctx ends (qits-4176). It runs
+// startPublicClaim claims apk.PublicPrefix and daemons.PublicPrefix on qits-public with the workload
+// certificate and serves publicHandler there until ctx ends (qits-4176). It runs
 // only with the switch on (QITS_PUBLIC_CLAIM_ENABLED, default true) and a
 // public address (QITS_DOMAIN); else it returns nil. Its failure only logs:
 // the store serves without it. The channel closes when the claim has
@@ -265,8 +267,8 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 	go func() {
 		defer close(done)
 		err := publicclaim.Serve(ctx, publicclaim.Options{
-			Prefixes: []string{apk.PublicPrefix},
-			Handler:  apk.Public(d),
+			Prefixes: []string{apk.PublicPrefix, daemons.PublicPrefix},
+			Handler:  publicHandler(d),
 			Workload: workload,
 			Log:      log,
 		})
@@ -275,6 +277,24 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 		}
 	}()
 	return done
+}
+
+// publicHandler routes what the claim receives by prefix: the APK store's
+// public routes and the one public CLI binary. Nothing else is served: the
+// claim's handler is not the service's own mux.
+func publicHandler(d *app.Deps) http.Handler {
+	apkPublic, cliPublic := apk.Public(d), daemons.Public(d)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.EscapedPath()
+		switch {
+		case strings.HasPrefix(path, apk.PublicPrefix+"/"):
+			apkPublic.ServeHTTP(w, r)
+		case strings.HasPrefix(path, daemons.PublicPrefix+"/"):
+			cliPublic.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 // awaitPublicClaim waits for the claim to release and drain, at most wait.

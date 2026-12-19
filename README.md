@@ -10,6 +10,15 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).
+- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236): the `qits`
+  CLI binary and nothing else (`internal/daemons/public.go`). GET and HEAD only:
+  `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
+  `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;
+  filename="qits"`, `Cache-Control: no-cache`), and `/artifacts/public/cli/qits/latest.json` answers
+  `{name, artifact, version, sha256, sizeBytes, url}`. The name `qits` maps to
+  `qits-platform-access-cli` as a constant in code; any other name, any explicit version and any
+  other method answer 404. qits-public caps a request at 5 minutes: the binary's size and the time a
+  live download takes are measured at verification (to be filled in here).
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.
@@ -63,7 +72,7 @@ authentication.
 | `QITS_ARTIFACTS_MAX_BODY_SIZE` | `2112M` | The ceiling for every request body. |
 | `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
 | `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
-| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
+| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk` and `/artifacts/public/cli` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |

@@ -30,7 +30,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/oci` | `/v2/` | built; distribution's filesystem driver at `/data/oci`, with the platform's own front (`http.go`) |
 | `internal/docs` | `/artifacts/docs/` | built |
 | `internal/sbom` | `/artifacts/sboms/` | built |
-| `internal/daemons` | `/artifacts/daemons/` | built |
+| `internal/daemons` | `/artifacts/daemons/`, and `/artifacts/public/cli/` on qits-public (`public.go`, claimed in `main.go`) | built (public: qits-4236) |
 | `internal/apk` | `/artifacts/apk/`, and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |

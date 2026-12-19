@@ -9,6 +9,13 @@
 # /artifacts/public/apk/<name>/latest.json (what that version is); everything else under the
 # prefix 404. No cookies. Every APK of the store is public: it holds apps a phone installs before it
 # has a tunnel.
+#
+# /artifacts/public/cli: anonymous, public routes only (internal/daemons/public.go, qits-4236): GET
+# and HEAD /artifacts/public/cli/qits/latest (the newest qits-platform-access-cli daemon binary, the
+# qits CLI) and /artifacts/public/cli/qits/latest.json (what that version is); everything else under
+# the prefix 404. No cookies. Only that one artifact is public, no other daemon and no explicit
+# version; the name qits maps to it as a constant in code.
 version: 1
 claims:
   - prefix: /artifacts/public/apk
+  - prefix: /artifacts/public/cli

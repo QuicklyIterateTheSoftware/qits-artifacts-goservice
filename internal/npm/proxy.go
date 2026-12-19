@@ -48,18 +48,41 @@ func (h *registry) ensureProxyPackument(ctx context.Context, repository string, 
 		return cached.Doc, nil
 	}
 
+	key := repository + ":" + pkg.full
+	h.mu.Lock()
+	if call, ok := h.inflightPack[key]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-call.done:
+		}
+		return call.doc, call.err
+	}
+	call := &inflightPackument{done: make(chan struct{})}
+	h.inflightPack[key] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflightPack, key)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
+	reqCtx, cancel := context.WithTimeout(context.Background(), npmPackumentTimeout)
+	defer cancel()
+
 	if h.packumentSem != nil {
 		select {
 		case h.packumentSem <- struct{}{}:
 			defer func() { <-h.packumentSem }()
-		case <-ctx.Done():
-			return "", ctx.Err()
+		case <-reqCtx.Done():
+			call.err = reqCtx.Err()
+			return "", call.err
 		}
 	}
 
 	upstreamURL := strings.TrimRight(h.d.Config.Mirror.NPMUpstream, "/") + "/" + pkg.escaped()
-	reqCtx, cancel := context.WithTimeout(ctx, npmPackumentTimeout)
-	defer cancel()
 	hdr := http.Header{"Accept": []string{"application/json"}}
 	if hasCached && cached.Etag != nil && *cached.Etag != "" {
 		hdr.Set("If-None-Match", *cached.Etag)
@@ -69,9 +92,11 @@ func (h *registry) ensureProxyPackument(ctx context.Context, repository string, 
 	if fetchErr != nil {
 		if hasCached {
 			h.d.Log.Warn("npm proxy: upstream packument fetch failed; serving stale cache", "pkg", pkg.full, "error", fetchErr)
+			call.doc = cached.Doc
 			return cached.Doc, nil
 		}
-		return "", refuse(http.StatusBadGateway, "upstream npm registry unreachable for "+pkg.full)
+		call.err = refuse(http.StatusBadGateway, "upstream npm registry unreachable for "+pkg.full)
+		return "", call.err
 	}
 	defer res.Body.Close()
 
@@ -82,50 +107,60 @@ func (h *registry) ensureProxyPackument(ctx context.Context, repository string, 
 			if v := strings.TrimSpace(res.Header.Get("ETag")); v != "" {
 				etag = &v
 			}
-			_ = q.MirrorTouchNpmPackument(ctx, store.MirrorTouchNpmPackumentParams{
+			_ = q.MirrorTouchNpmPackument(reqCtx, store.MirrorTouchNpmPackumentParams{
 				Repository:  repository,
 				PackageName: pkg.full,
 				FetchedAt:   pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 				Etag:        etag,
 			})
+			call.doc = cached.Doc
 			return cached.Doc, nil
 		}
-		return "", refuse(http.StatusBadGateway, "upstream npm registry returned 304 without cached packument")
+		call.err = refuse(http.StatusBadGateway, "upstream npm registry returned 304 without cached packument")
+		return "", call.err
 	case http.StatusOK:
 		raw, readErr := proxyhttp.ReadCapped(res.Body, maxPackumentBytes)
 		if readErr != nil || !isValidJSONObject(raw) {
 			if hasCached {
 				h.d.Log.Warn("npm proxy: upstream packument invalid; serving stale cache", "pkg", pkg.full)
+				call.doc = cached.Doc
 				return cached.Doc, nil
 			}
-			return "", refuse(http.StatusBadGateway, "upstream npm packument is not valid JSON for "+pkg.full)
+			call.err = refuse(http.StatusBadGateway, "upstream npm packument is not valid JSON for "+pkg.full)
+			return "", call.err
 		}
 		var etag *string
 		if v := strings.TrimSpace(res.Header.Get("ETag")); v != "" {
 			etag = &v
 		}
 		doc := string(raw)
-		if err := q.MirrorUpsertNpmPackument(ctx, store.MirrorUpsertNpmPackumentParams{
+		if err := q.MirrorUpsertNpmPackument(reqCtx, store.MirrorUpsertNpmPackumentParams{
 			Repository:  repository,
 			PackageName: pkg.full,
 			Doc:         doc,
 			Etag:        etag,
 			FetchedAt:   pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 		}); err != nil {
+			call.err = err
 			return "", err
 		}
+		call.doc = doc
 		return doc, nil
 	case http.StatusNotFound:
 		if hasCached {
+			call.doc = cached.Doc
 			return cached.Doc, nil
 		}
-		return "", refuse(http.StatusNotFound, "no such package: "+pkg.full)
+		call.err = refuse(http.StatusNotFound, "no such package: "+pkg.full)
+		return "", call.err
 	default:
 		if hasCached {
 			h.d.Log.Warn("npm proxy: upstream packument status; serving stale cache", "pkg", pkg.full, "status", res.StatusCode)
+			call.doc = cached.Doc
 			return cached.Doc, nil
 		}
-		return "", refuse(http.StatusBadGateway, "upstream npm registry error for "+pkg.full)
+		call.err = refuse(http.StatusBadGateway, "upstream npm registry error for "+pkg.full)
+		return "", call.err
 	}
 }
 
@@ -141,7 +176,11 @@ func (h *registry) proxyPackument(w http.ResponseWriter, r *http.Request, reposi
 		return nil
 	}
 	if err := rewritePackument(w, doc, base, pkg); err != nil {
-		h.d.Log.Warn("npm proxy: streaming packument rewrite stopped", "pkg", pkg.full, "error", err)
+		if r.Context().Err() != nil {
+			h.d.Log.Debug("npm proxy: client closed during packument rewrite", "pkg", pkg.full, "error", err)
+		} else {
+			h.d.Log.Warn("npm proxy: streaming packument rewrite stopped", "pkg", pkg.full, "error", err)
+		}
 	}
 	return nil
 }
@@ -191,39 +230,71 @@ func (h *registry) proxyTarball(w http.ResponseWriter, r *http.Request, reposito
 		return err
 	}
 
-	tarballURL, manifestJSON := h.resolveUpstreamTarball(ctx, repository, pkg, version, file)
-	reqCtx, cancel := context.WithTimeout(ctx, npmTarballTimeout)
+	// Cache miss: coalesce concurrent upstream fetches for the same tarball.
+	flightKey := repository + ":" + pkg.full + "@" + version
+	h.mu.Lock()
+	if call, ok := h.inflightTar[flightKey]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-call.done:
+		}
+		if call.err != nil {
+			return call.err
+		}
+		return h.serveStoredTarball(ctx, w, r, repository, pkg, version)
+	}
+	call := &inflightTarball{done: make(chan struct{})}
+	h.inflightTar[flightKey] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflightTar, flightKey)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
+	fetchCtx, cancel := context.WithTimeout(context.Background(), npmTarballTimeout)
 	defer cancel()
-	res, err := h.upstream.Do(reqCtx, http.MethodGet, tarballURL, nil)
+	tarballURL, manifestJSON := h.resolveUpstreamTarball(fetchCtx, repository, pkg, version, file)
+	res, err := h.upstream.Do(fetchCtx, http.MethodGet, tarballURL, nil)
 	if err != nil {
-		return refuse(http.StatusBadGateway, "upstream npm tarball fetch failed for "+pkg.full+"@"+version)
+		call.err = refuse(http.StatusBadGateway, "upstream npm tarball fetch failed for "+pkg.full+"@"+version)
+		return call.err
 	}
 	defer res.Body.Close()
 
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		return refuse(http.StatusNotFound, "no such version: "+pkg.full+"@"+version)
+		call.err = refuse(http.StatusNotFound, "no such version: "+pkg.full+"@"+version)
+		return call.err
 	case http.StatusOK:
 	default:
-		return refuse(http.StatusBadGateway, "upstream npm tarball error for "+pkg.full+"@"+version)
+		call.err = refuse(http.StatusBadGateway, "upstream npm tarball error for "+pkg.full+"@"+version)
+		return call.err
 	}
 
 	limit := h.d.Config.Limits.NPMPublish
 	if res.ContentLength > limit {
-		return tooLarge("the tarball", limit)
+		call.err = tooLarge("the tarball", limit)
+		return call.err
 	}
-	temp, err := h.d.Volume.Stage(ctx, res.Body, h.tarballOptions())
+	temp, err := h.d.Volume.Stage(fetchCtx, res.Body, h.tarballOptions())
 	var tooLargeErr *blobfs.TooLargeError
 	if errors.As(err, &tooLargeErr) {
-		return tooLarge("the tarball", tooLargeErr.Limit)
+		call.err = tooLarge("the tarball", tooLargeErr.Limit)
+		return call.err
 	}
 	if err != nil {
-		return refuse(http.StatusBadGateway, "upstream npm tarball stream failed for "+pkg.full+"@"+version)
+		call.err = refuse(http.StatusBadGateway, "upstream npm tarball stream failed for "+pkg.full+"@"+version)
+		return call.err
 	}
 	defer temp.Discard()
 
 	volPath, err := proxyTarballPath(repository, pkg, version)
 	if err != nil {
+		call.err = err
 		return err
 	}
 	integrity := integrityOf(temp)
@@ -232,16 +303,16 @@ func (h *registry) proxyTarball(w http.ResponseWriter, r *http.Request, reposito
 		manifestJSON = `{"name":` + jsonString(pkg.full) + `,"version":` + jsonString(version) + `}`
 	}
 
-	_, _, err = h.d.Files.Publish(ctx, temp, files.New{
+	_, _, err = h.d.Files.Publish(fetchCtx, temp, files.New{
 		Path:        volPath,
 		Repository:  repository,
 		ContentType: tarballType,
 		Source:      files.SourceUpstream,
 	}, func(q *store.Queries) error {
-		if err := q.NpmLockPackage(ctx, store.NpmLockPackageParams{Repository: repository, PackageName: pkg.full}); err != nil {
+		if err := q.NpmLockPackage(fetchCtx, store.NpmLockPackageParams{Repository: repository, PackageName: pkg.full}); err != nil {
 			return err
 		}
-		_, err := q.NpmInsertVersion(ctx, store.NpmInsertVersionParams{
+		_, err := q.NpmInsertVersion(fetchCtx, store.NpmInsertVersionParams{
 			Repository:   repository,
 			PackageName:  pkg.full,
 			Version:      version,
@@ -253,10 +324,15 @@ func (h *registry) proxyTarball(w http.ResponseWriter, r *http.Request, reposito
 		return err
 	})
 	if err != nil {
+		call.err = err
 		return err
 	}
 
-	row, err = q.NpmGetVersion(ctx, store.NpmGetVersionParams{
+	return h.serveStoredTarball(ctx, w, r, repository, pkg, version)
+}
+
+func (h *registry) serveStoredTarball(ctx context.Context, w http.ResponseWriter, r *http.Request, repository string, pkg packageName, version string) error {
+	row, err := h.d.Queries().NpmGetVersion(ctx, store.NpmGetVersionParams{
 		Repository:  repository,
 		PackageName: pkg.full,
 		Version:     version,

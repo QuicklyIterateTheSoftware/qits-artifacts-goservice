@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -136,5 +137,97 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 		if rw.StatusCode != http.StatusMethodNotAllowed {
 			t.Errorf("PUT %s: got %d, want 405", p, rw.StatusCode)
 		}
+	}
+}
+
+func TestNpmProxyCoalescesConcurrentMisses(t *testing.T) {
+	var packHits, tgzHits atomic.Int32
+	packEntered := make(chan struct{})
+	packRelease := make(chan struct{})
+	tgzEntered := make(chan struct{})
+	tgzRelease := make(chan struct{})
+
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/concurrent-pkg":
+			if packHits.Add(1) == 1 {
+				close(packEntered)
+				<-packRelease
+			}
+			_, _ = w.Write([]byte(`{"name":"concurrent-pkg","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":{"name":"concurrent-pkg","version":"1.0.0","dist":{"tarball":"` + upstream.URL + `/concurrent-pkg/-/concurrent-pkg-1.0.0.tgz","integrity":"sha512-abc","shasum":"123"}}}}`))
+		case "/concurrent-pkg/-/concurrent-pkg-1.0.0.tgz":
+			if tgzHits.Add(1) == 1 {
+				close(tgzEntered)
+				<-tgzRelease
+			}
+			_, _ = w.Write([]byte("shared-tgz-bytes"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer upstream.Close()
+
+	env := testkit.Start(t, testkit.Options{
+		Families: []app.Family{repositories.Family(), npm.Family()},
+		Config: func(c *config.Config) {
+			c.Mirror.NPMUpstream = upstream.URL
+			c.Mirror.NPMPackumentTTL = 5 * time.Minute
+		},
+	})
+	agent := env.Idp.Agent(t)
+
+	const callers = 8
+	var wg sync.WaitGroup
+	errs := make(chan string, callers*2)
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, body := env.Request(t, "GET", "/artifacts/npm/npmjs/concurrent-pkg", agent, "")
+			if res.StatusCode != http.StatusOK || !strings.Contains(body, `"concurrent-pkg"`) {
+				errs <- body
+			}
+		}()
+	}
+	<-packEntered
+	time.Sleep(25 * time.Millisecond)
+	close(packRelease)
+	wg.Wait()
+
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, body := env.Request(t, "GET", "/artifacts/npm/npmjs/concurrent-pkg/-/concurrent-pkg-1.0.0.tgz", agent, "")
+			if res.StatusCode != http.StatusOK || body != "shared-tgz-bytes" {
+				errs <- body
+			}
+		}()
+	}
+	<-tgzEntered
+	time.Sleep(25 * time.Millisecond)
+	close(tgzRelease)
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("concurrent request failed: %q", e)
+	}
+	if got := packHits.Load(); got != 1 {
+		t.Fatalf("packument upstream hits = %d, want 1", got)
+	}
+	if got := tgzHits.Load(); got != 1 {
+		t.Fatalf("tarball upstream hits = %d, want 1", got)
+	}
+
+	// Repeat reads hit upstream 0 additional times.
+	if res, _ := env.Request(t, "GET", "/artifacts/npm/npmjs/concurrent-pkg", agent, ""); res.StatusCode != 200 {
+		t.Fatalf("repeat packument: %d", res.StatusCode)
+	}
+	if res, _ := env.Request(t, "GET", "/artifacts/npm/npmjs/concurrent-pkg/-/concurrent-pkg-1.0.0.tgz", agent, ""); res.StatusCode != 200 {
+		t.Fatalf("repeat tarball: %d", res.StatusCode)
+	}
+	if packHits.Load() != 1 || tgzHits.Load() != 1 {
+		t.Fatalf("repeat read hit upstream: pack=%d tgz=%d", packHits.Load(), tgzHits.Load())
 	}
 }

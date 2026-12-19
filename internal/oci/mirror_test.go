@@ -216,3 +216,110 @@ func TestOciMirrorPullThroughBearerMountCollectionAndHostAlias(t *testing.T) {
 		t.Fatalf("hosted image pull after mirror eviction: %d len=%d", res.StatusCode, len(body))
 	}
 }
+
+func TestOciMirrorHeadCachesManifestAndTag(t *testing.T) {
+	sharedLayer := randomBlob(t, 512)
+	cfgBlob := blobOf([]byte(`{"architecture":"amd64","os":"linux"}`))
+	manifestV1 := manifestOf(cfgBlob, sharedLayer)
+	cfgBlobV2 := blobOf([]byte(`{"architecture":"amd64","os":"linux","variant":"v2"}`))
+	manifestV2 := manifestOf(cfgBlobV2, sharedLayer)
+
+	var currentMu atomic.Pointer[blob]
+	currentMu.Store(&manifestV1)
+	var headCalls, getCalls atomic.Int32
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/library/base/manifests/1":
+			cur := currentMu.Load()
+			w.Header().Set("Content-Type", typeOCIManifest)
+			w.Header().Set("Docker-Content-Digest", cur.digest)
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(cur.raw)))
+			if r.Method == http.MethodHead {
+				headCalls.Add(1)
+				return
+			}
+			getCalls.Add(1)
+			_, _ = w.Write(cur.raw)
+		case "/v2/library/base/manifests/" + manifestV1.digest:
+			getCalls.Add(1)
+			w.Header().Set("Content-Type", typeOCIManifest)
+			w.Header().Set("Docker-Content-Digest", manifestV1.digest)
+			_, _ = w.Write(manifestV1.raw)
+		case "/v2/library/base/manifests/" + manifestV2.digest:
+			getCalls.Add(1)
+			w.Header().Set("Content-Type", typeOCIManifest)
+			w.Header().Set("Docker-Content-Digest", manifestV2.digest)
+			_, _ = w.Write(manifestV2.raw)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	env, g := start(t, func(c *config.Config) {
+		c.Mirror.OCIEndpointOverride = upstream.URL
+		c.Mirror.OCITagTTL = time.Hour
+	})
+	g.now = func() time.Time { return now }
+	reader := env.Idp.Agent(t)
+
+	// 1. Cold HEAD on tag caches the manifest and tag while returning empty body and manifest headers.
+	res, body := do(t, http.MethodHead, env.URL+"/v2/hub/base/manifests/1", reader, nil)
+	if res.StatusCode != http.StatusOK || len(body) != 0 {
+		t.Fatalf("cold HEAD manifest: %d len=%d", res.StatusCode, len(body))
+	}
+	if res.Header.Get("Docker-Content-Digest") != manifestV1.digest {
+		t.Fatalf("cold HEAD digest = %q, want %q", res.Header.Get("Docker-Content-Digest"), manifestV1.digest)
+	}
+	if getCalls.Load() != 1 || headCalls.Load() != 0 {
+		t.Fatalf("cold HEAD upstream counts: get=%d head=%d", getCalls.Load(), headCalls.Load())
+	}
+
+	// 2. Second HEAD within TTL hits local store with zero upstream calls.
+	res, body = do(t, http.MethodHead, env.URL+"/v2/hub/base/manifests/1", reader, nil)
+	if res.StatusCode != http.StatusOK || len(body) != 0 || res.Header.Get("Docker-Content-Digest") != manifestV1.digest {
+		t.Fatalf("cached HEAD manifest: %d len=%d digest=%q", res.StatusCode, len(body), res.Header.Get("Docker-Content-Digest"))
+	}
+	if getCalls.Load() != 1 || headCalls.Load() != 0 {
+		t.Fatalf("cached HEAD hit upstream: get=%d head=%d", getCalls.Load(), headCalls.Load())
+	}
+
+	// 3. Subsequent GET by digest hits local store with zero upstream calls.
+	res, body = do(t, http.MethodGet, env.URL+"/v2/hub/base/manifests/"+manifestV1.digest, reader, nil)
+	if res.StatusCode != http.StatusOK || string(body) != string(manifestV1.raw) {
+		t.Fatalf("cached GET by digest: %d %s", res.StatusCode, body)
+	}
+	if getCalls.Load() != 1 || headCalls.Load() != 0 {
+		t.Fatalf("cached GET by digest hit upstream: get=%d head=%d", getCalls.Load(), headCalls.Load())
+	}
+
+	// 4. Tag "1" is persisted so mirror GC sees it.
+	tags, err := g.Tags(t.Context(), "hub", "library/base")
+	if err != nil {
+		t.Fatalf("list tags: %v", err)
+	}
+	if len(tags) != 1 || tags[0].Tag != "1" || tags[0].Digest != manifestV1.digest {
+		t.Fatalf("persisted tags = %+v, want [tag=1 digest=%s]", tags, manifestV1.digest)
+	}
+
+	// 5. Past TTL when upstream tag moved: HEAD revalidates, fetches new manifest, updates tag.
+	currentMu.Store(&manifestV2)
+	now = now.Add(2 * time.Hour)
+	res, body = do(t, http.MethodHead, env.URL+"/v2/hub/base/manifests/1", reader, nil)
+	if res.StatusCode != http.StatusOK || len(body) != 0 || res.Header.Get("Docker-Content-Digest") != manifestV2.digest {
+		t.Fatalf("updated tag HEAD: %d len=%d digest=%q", res.StatusCode, len(body), res.Header.Get("Docker-Content-Digest"))
+	}
+	if headCalls.Load() != 1 || getCalls.Load() != 2 {
+		t.Fatalf("updated tag HEAD upstream counts: head=%d get=%d", headCalls.Load(), getCalls.Load())
+	}
+	// Repeat HEAD within new TTL hits zero upstream calls and serves manifestV2 digest.
+	res, _ = do(t, http.MethodHead, env.URL+"/v2/hub/base/manifests/1", reader, nil)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Docker-Content-Digest") != manifestV2.digest {
+		t.Fatalf("repeat HEAD after tag move: %d digest=%q", res.StatusCode, res.Header.Get("Docker-Content-Digest"))
+	}
+	if headCalls.Load() != 1 || getCalls.Load() != 2 {
+		t.Fatalf("repeat HEAD after tag move hit upstream: head=%d get=%d", headCalls.Load(), getCalls.Load())
+	}
+}

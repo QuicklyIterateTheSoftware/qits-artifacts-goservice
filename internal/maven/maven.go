@@ -76,10 +76,11 @@ func Register(mux app.Mux, d *app.Deps) {
 	// The content-hash reads ask this family which versions exist.
 	contenthash.Provide(contenthash.Maven, hashRegistry{})
 	h := &handler{
-		d:        d,
-		upstream: proxyhttp.NewClient(),
-		heal:     proxyhttp.NewBreaker(d.Clock),
-		inflight: make(map[string]*inflightFetch),
+		d:            d,
+		upstream:     proxyhttp.NewClient(),
+		heal:         proxyhttp.NewBreaker(d.Clock),
+		inflight:     make(map[string]*inflightFetch),
+		inflightMeta: make(map[string]*inflightMetadata),
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
@@ -90,15 +91,23 @@ func Register(mux app.Mux, d *app.Deps) {
 var Refuse ingress.Refusal = ingress.RefusePlain
 
 type handler struct {
-	d        *app.Deps
-	upstream *proxyhttp.Client
-	heal     *proxyhttp.Breaker
-	mu       sync.Mutex
-	inflight map[string]*inflightFetch
+	d            *app.Deps
+	upstream     *proxyhttp.Client
+	heal         *proxyhttp.Breaker
+	mu           sync.Mutex
+	inflight     map[string]*inflightFetch
+	inflightMeta map[string]*inflightMetadata
 }
 
 type inflightFetch struct {
 	done   chan struct{}
+	status int
+	msg    string
+}
+
+type inflightMetadata struct {
+	done   chan struct{}
+	doc    []byte
 	status int
 	msg    string
 }

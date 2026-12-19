@@ -36,6 +36,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -65,6 +66,8 @@ func Register(mux app.Mux, d *app.Deps) {
 		upstream:     proxyhttp.NewClient(),
 		packumentSem: make(chan struct{}, conc),
 		heal:         proxyhttp.NewBreaker(d.Clock),
+		inflightPack: make(map[string]*inflightPackument),
+		inflightTar:  make(map[string]*inflightTarball),
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
@@ -111,6 +114,20 @@ type registry struct {
 	upstream     *proxyhttp.Client
 	packumentSem chan struct{}
 	heal         *proxyhttp.Breaker
+	mu           sync.Mutex
+	inflightPack map[string]*inflightPackument
+	inflightTar  map[string]*inflightTarball
+}
+
+type inflightPackument struct {
+	done chan struct{}
+	doc  string
+	err  error
+}
+
+type inflightTarball struct {
+	done chan struct{}
+	err  error
 }
 
 // fail answers err: a refusal as it is, anything else as the 500 of the

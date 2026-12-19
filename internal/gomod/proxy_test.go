@@ -3,6 +3,7 @@ package gomod_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,5 +133,96 @@ func TestGoProxyDocsFilesSumdbAndInternalPrefix(t *testing.T) {
 	rw, _ := env.Request(t, "PUT", "/artifacts/go/golang/example.com/x/@v/v1.0.0.mod", ci, "module example.com/x\n")
 	if rw.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("PUT /artifacts/go/golang/example.com/x/@v/v1.0.0.mod: got %d, want 405", rw.StatusCode)
+	}
+}
+
+func TestGoProxyCoalescesConcurrentMisses(t *testing.T) {
+	var infoHits, zipHits atomic.Int32
+	infoEntered := make(chan struct{})
+	infoRelease := make(chan struct{})
+	zipEntered := make(chan struct{})
+	zipRelease := make(chan struct{})
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/example.com/concurrent/@v/list":
+			if infoHits.Add(1) == 1 {
+				close(infoEntered)
+				<-infoRelease
+			}
+			_, _ = w.Write([]byte("v1.0.0\n"))
+		case "/example.com/concurrent/@v/v1.0.0.zip":
+			if zipHits.Add(1) == 1 {
+				close(zipEntered)
+				<-zipRelease
+			}
+			_, _ = w.Write([]byte("shared-zip-bytes"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer upstream.Close()
+
+	env := testkit.Start(t, testkit.Options{
+		Families: []app.Family{repositories.Family(), gomod.Family()},
+		Config: func(c *config.Config) {
+			c.Mirror.GoUpstream = upstream.URL
+			c.Mirror.GoDocumentTTL = 10 * time.Minute
+		},
+	})
+	agent := env.Idp.Agent(t)
+
+	const callers = 8
+	var wg sync.WaitGroup
+	errs := make(chan string, callers*2)
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, body := env.Request(t, "GET", "/artifacts/go/golang/example.com/concurrent/@v/list", agent, "")
+			if res.StatusCode != http.StatusOK || body != "v1.0.0\n" {
+				errs <- body
+			}
+		}()
+	}
+	<-infoEntered
+	time.Sleep(25 * time.Millisecond)
+	close(infoRelease)
+	wg.Wait()
+
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, body := env.Request(t, "GET", "/artifacts/go/golang/example.com/concurrent/@v/v1.0.0.zip", agent, "")
+			if res.StatusCode != http.StatusOK || body != "shared-zip-bytes" {
+				errs <- body
+			}
+		}()
+	}
+	<-zipEntered
+	time.Sleep(25 * time.Millisecond)
+	close(zipRelease)
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("concurrent request failed: %q", e)
+	}
+	if got := infoHits.Load(); got != 1 {
+		t.Fatalf("list upstream hits = %d, want 1", got)
+	}
+	if got := zipHits.Load(); got != 1 {
+		t.Fatalf("zip upstream hits = %d, want 1", got)
+	}
+
+	// Repeat reads hit upstream 0 additional times.
+	if res, _ := env.Request(t, "GET", "/artifacts/go/golang/example.com/concurrent/@v/list", agent, ""); res.StatusCode != 200 {
+		t.Fatalf("repeat list: %d", res.StatusCode)
+	}
+	if res, _ := env.Request(t, "GET", "/artifacts/go/golang/example.com/concurrent/@v/v1.0.0.zip", agent, ""); res.StatusCode != 200 {
+		t.Fatalf("repeat zip: %d", res.StatusCode)
+	}
+	if infoHits.Load() != 1 || zipHits.Load() != 1 {
+		t.Fatalf("repeat read hit upstream: list=%d zip=%d", infoHits.Load(), zipHits.Load())
 	}
 }

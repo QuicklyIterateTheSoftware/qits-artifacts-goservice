@@ -213,3 +213,66 @@ func TestMavenProxyCoalescesConcurrentMisses(t *testing.T) {
 		t.Fatalf("upstream hits = %d, want 1", got)
 	}
 }
+
+func TestMavenProxyCoalescesConcurrentMetadataMisses(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	metaXML := `<metadata><groupId>org.example</groupId><artifactId>meta</artifactId><versioning><versions><version>1.0.0</version></versions></versioning></metadata>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/org/example/meta/maven-metadata.xml" {
+			if hits.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+			_, _ = w.Write([]byte(metaXML))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	s := start(t, func(c *config.Config) {
+		c.Mirror.MavenUpstream = srv.URL
+		c.Mirror.MavenUpstreams = map[string]string{"central": srv.URL}
+		c.Mirror.MavenMetadataTTL = 10 * time.Minute
+	})
+
+	const callers = 6
+	var wg sync.WaitGroup
+	errs := make(chan string, callers)
+	for i := range callers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			p := "/artifacts/maven/central/org/example/meta/maven-metadata.xml"
+			want := metaXML
+			if idx%2 == 1 {
+				p += ".sha1"
+				want = digest("sha1", metaXML)
+			}
+			res, body := s.Env.Request(t, "GET", p, s.agent, "")
+			if res.StatusCode != http.StatusOK || body != want {
+				errs <- body
+			}
+		}(i)
+	}
+	<-entered
+	time.Sleep(25 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("concurrent metadata miss failed: %q", e)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream metadata hits = %d, want 1", got)
+	}
+	// Repeat read hits upstream 0 additional times.
+	if res, _ := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/meta/maven-metadata.xml", s.agent, ""); res.StatusCode != 200 {
+		t.Fatalf("repeat metadata: %d", res.StatusCode)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("repeat metadata hit upstream: hits=%d", got)
+	}
+}

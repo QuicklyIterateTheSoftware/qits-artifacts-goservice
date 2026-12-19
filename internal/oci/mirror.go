@@ -119,10 +119,6 @@ func (g *Registry) readMirrorManifest(w http.ResponseWriter, r *http.Request, rt
 			g.readManifest(w, r, rt)
 			return
 		}
-		if r.Method == http.MethodHead {
-			g.proxyManifestHead(w, r, rt, repository, image)
-			return
-		}
 		g.fetchAndStoreMirrorManifest(w, r, rt, repo, ms, repository, image, "")
 		return
 	}
@@ -167,19 +163,11 @@ func (g *Registry) readMirrorManifest(w http.ResponseWriter, r *http.Request, rt
 			return
 		default:
 			// Tag moved upstream to a different digest.
-			if r.Method == http.MethodHead && headRes != nil {
-				writeHeadFromUpstream(w, headRes)
-				return
-			}
 			g.fetchAndStoreMirrorManifest(w, r, rt, repo, ms, repository, image, localDesc.Digest.String())
 			return
 		}
 	}
 
-	if r.Method == http.MethodHead {
-		g.proxyManifestHead(w, r, rt, repository, image)
-		return
-	}
 	g.fetchAndStoreMirrorManifest(w, r, rt, repo, ms, repository, image, "")
 }
 
@@ -207,37 +195,6 @@ func (g *Registry) headUpstreamManifest(ctx context.Context, repository, image, 
 	}
 	upDigest := strings.TrimSpace(res.Header.Get("Docker-Content-Digest"))
 	return upDigest != "" && upDigest == localDigest, true, res, nil
-}
-
-func (g *Registry) proxyManifestHead(w http.ResponseWriter, r *http.Request, rt route, repository, image string) {
-	_, found, res, err := g.headUpstreamManifest(r.Context(), repository, image, rt.ref, "")
-	if res != nil && res.Body != nil {
-		defer res.Body.Close()
-	}
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "UNAVAILABLE", "upstream registry error", map[string]any{"error": err.Error()})
-		return
-	}
-	if !found {
-		writeError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", "manifest unknown", map[string]any{"name": rt.name, "reference": rt.ref})
-		return
-	}
-	writeHeadFromUpstream(w, res)
-}
-
-func writeHeadFromUpstream(w http.ResponseWriter, res *http.Response) {
-	h := w.Header()
-	h.Set("Docker-Distribution-Api-Version", "registry/2.0")
-	if ct := res.Header.Get("Content-Type"); ct != "" {
-		h.Set("Content-Type", ct)
-	}
-	if dgst := res.Header.Get("Docker-Content-Digest"); dgst != "" {
-		h.Set("Docker-Content-Digest", dgst)
-	}
-	if cl := res.Header.Get("Content-Length"); cl != "" {
-		h.Set("Content-Length", cl)
-	}
-	w.WriteHeader(http.StatusOK)
 }
 
 func (g *Registry) fetchAndStoreMirrorManifest(w http.ResponseWriter, r *http.Request, rt route, repo distribution.Repository, ms distribution.ManifestService, repository, image, staleFallbackDigest string) {
@@ -363,7 +320,9 @@ func (g *Registry) fetchAndStoreMirrorManifest(w http.ResponseWriter, r *http.Re
 	h.Set("Docker-Distribution-Api-Version", "registry/2.0")
 	h.Set("Content-Length", strconv.Itoa(len(raw)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(raw)
+	}
 }
 
 // readMirrorBlob serves GET and HEAD for an oci-mirror blob, streaming missed

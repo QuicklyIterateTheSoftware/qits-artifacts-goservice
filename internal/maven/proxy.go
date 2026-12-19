@@ -61,7 +61,33 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 		return
 	}
 
-	reqCtx, cancel := context.WithTimeout(ctx, mavenMetadataTimeout)
+	flightKey := repository + ":" + docPath
+	h.mu.Lock()
+	if call, ok := h.inflightMeta[flightKey]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-call.done:
+		}
+		if call.status != http.StatusOK {
+			httpkit.Text(w, call.status, call.msg)
+			return
+		}
+		h.writeMetadataResponse(w, call.doc, algorithm)
+		return
+	}
+	call := &inflightMetadata{done: make(chan struct{})}
+	h.inflightMeta[flightKey] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflightMeta, flightKey)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
+	reqCtx, cancel := context.WithTimeout(context.Background(), mavenMetadataTimeout)
 	defer cancel()
 	hdr := make(http.Header)
 	if hasCached {
@@ -75,10 +101,12 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 	if fetchErr != nil {
 		if hasCached {
 			h.d.Log.Warn("maven proxy: upstream metadata fetch failed; serving stale cache", "repo", repository, "path", docPath, "error", fetchErr)
-			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			call.status, call.doc = http.StatusOK, []byte(cached.Doc)
+			h.writeMetadataResponse(w, call.doc, algorithm)
 			return
 		}
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata error for "+docPath)
+		call.status, call.msg = http.StatusBadGateway, "upstream maven metadata error for "+docPath
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
 	defer res.Body.Close()
@@ -86,30 +114,34 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 	switch res.StatusCode {
 	case http.StatusNotModified:
 		if hasCached {
-			_ = q.MirrorTouchMavenMetadata(ctx, store.MirrorTouchMavenMetadataParams{
+			_ = q.MirrorTouchMavenMetadata(reqCtx, store.MirrorTouchMavenMetadataParams{
 				Repository:   repository,
 				Path:         docPath,
 				FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 				Etag:         optText(res.Header.Get("ETag")),
 				LastModified: optText(res.Header.Get("Last-Modified")),
 			})
-			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			call.status, call.doc = http.StatusOK, []byte(cached.Doc)
+			h.writeMetadataResponse(w, call.doc, algorithm)
 			return
 		}
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata returned 304 without cached copy")
+		call.status, call.msg = http.StatusBadGateway, "upstream maven metadata returned 304 without cached copy"
+		httpkit.Text(w, call.status, call.msg)
 		return
 	case http.StatusOK:
 		raw, readErr := proxyhttp.ReadCapped(res.Body, maxMetadataBytes)
 		if readErr != nil || !looksLikeMavenMetadata(raw) {
 			if hasCached {
 				h.d.Log.Warn("maven proxy: upstream returned invalid metadata; serving stale cache", "repo", repository, "path", docPath)
-				h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+				call.status, call.doc = http.StatusOK, []byte(cached.Doc)
+				h.writeMetadataResponse(w, call.doc, algorithm)
 				return
 			}
-			httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata is invalid for "+docPath)
+			call.status, call.msg = http.StatusBadGateway, "upstream maven metadata is invalid for "+docPath
+			httpkit.Text(w, call.status, call.msg)
 			return
 		}
-		if err := q.MirrorUpsertMavenMetadata(ctx, store.MirrorUpsertMavenMetadataParams{
+		if err := q.MirrorUpsertMavenMetadata(reqCtx, store.MirrorUpsertMavenMetadataParams{
 			Repository:   repository,
 			Path:         docPath,
 			Doc:          string(raw),
@@ -117,23 +149,30 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 			LastModified: optText(res.Header.Get("Last-Modified")),
 			FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 		}); err != nil {
+			call.status = http.StatusInternalServerError
+			call.msg = "internal maven repository error: the storing proxy metadata of " + docPath + " failed; the cause is in the service log"
 			h.fail(w, "storing proxy metadata of "+docPath, err)
 			return
 		}
+		call.status, call.doc = http.StatusOK, raw
 		h.writeMetadataResponse(w, raw, algorithm)
 	case http.StatusNotFound:
 		if hasCached {
-			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			call.status, call.doc = http.StatusOK, []byte(cached.Doc)
+			h.writeMetadataResponse(w, call.doc, algorithm)
 			return
 		}
-		httpkit.Text(w, http.StatusNotFound, "no such artifact: "+docPath)
+		call.status, call.msg = http.StatusNotFound, "no such artifact: "+docPath
+		httpkit.Text(w, call.status, call.msg)
 	default:
 		if hasCached {
 			h.d.Log.Warn("maven proxy: upstream metadata status; serving stale cache", "repo", repository, "path", docPath, "status", res.StatusCode)
-			h.writeMetadataResponse(w, []byte(cached.Doc), algorithm)
+			call.status, call.doc = http.StatusOK, []byte(cached.Doc)
+			h.writeMetadataResponse(w, call.doc, algorithm)
 			return
 		}
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven metadata error for "+docPath)
+		call.status, call.msg = http.StatusBadGateway, "upstream maven metadata error for "+docPath
+		httpkit.Text(w, call.status, call.msg)
 	}
 }
 
@@ -334,7 +373,7 @@ func (h *handler) fetchUpstream(ctx context.Context, repository, relPath string,
 		h.d.Log.Warn("maven proxy: upstream status",
 			"repo", repository, "path", relPath, "upstream", base,
 			"status", res.StatusCode, "retry_after", res.Header.Get("Retry-After"))
-		retryable := res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500
+		retryable := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500
 		if !retryable || i == len(upstreams)-1 {
 			return res, nil
 		}

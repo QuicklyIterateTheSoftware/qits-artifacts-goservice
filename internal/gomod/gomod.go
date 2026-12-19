@@ -34,6 +34,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -61,9 +62,11 @@ func Register(mux app.Mux, d *app.Deps) {
 	// The content-hash reads ask this family which versions exist.
 	contenthash.Provide(contenthash.Go, registry{})
 	h := &handler{
-		d:        d,
-		upstream: proxyhttp.NewClient(),
-		heal:     proxyhttp.NewBreaker(d.Clock),
+		d:            d,
+		upstream:     proxyhttp.NewClient(),
+		heal:         proxyhttp.NewBreaker(d.Clock),
+		inflightFile: make(map[string]*inflightResult),
+		inflightDoc:  make(map[string]*inflightResult),
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
@@ -74,9 +77,21 @@ func Register(mux app.Mux, d *app.Deps) {
 var Refuse ingress.Refusal = ingress.RefusePlain
 
 type handler struct {
-	d        *app.Deps
-	upstream *proxyhttp.Client
-	heal     *proxyhttp.Breaker
+	d            *app.Deps
+	upstream     *proxyhttp.Client
+	heal         *proxyhttp.Breaker
+	mu           sync.Mutex
+	inflightFile map[string]*inflightResult
+	inflightDoc  map[string]*inflightResult
+}
+
+type inflightResult struct {
+	done   chan struct{}
+	status int
+	msg    string
+	ct     string
+	cc     string
+	body   []byte
 }
 
 var repositoryRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)

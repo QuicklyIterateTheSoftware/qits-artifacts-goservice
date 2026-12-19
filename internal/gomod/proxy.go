@@ -119,16 +119,43 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 		return
 	}
 
+	key := repository + ":" + module + ":" + docName
+	h.mu.Lock()
+	if call, ok := h.inflightDoc[key]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-call.done:
+		}
+		if call.status != http.StatusOK {
+			fail(w, call.status, call.msg)
+			return
+		}
+		respond(w, http.StatusOK, call.ct, call.cc, call.body)
+		return
+	}
+	call := &inflightResult{done: make(chan struct{})}
+	h.inflightDoc[key] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflightDoc, key)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
 	rel := req.module + "/@v/list"
 	if docName == kindLatest {
 		rel = req.module + "/@latest"
 	}
 	target, err := underURL(h.d.Config.Mirror.GoUpstream, rel)
 	if err != nil {
-		fail(w, http.StatusNotFound, "invalid module path "+req.module)
+		call.status, call.msg = http.StatusNotFound, "invalid module path "+req.module
+		fail(w, call.status, call.msg)
 		return
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, goDocTimeout)
+	reqCtx, cancel := context.WithTimeout(context.Background(), goDocTimeout)
 	defer cancel()
 	hdr := make(http.Header)
 	if hasCached {
@@ -142,10 +169,12 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 	if fetchErr != nil {
 		if hasCached {
 			h.d.Log.Warn("go proxy: upstream document fetch failed; serving stale cache", "module", module, "kind", docName, "error", fetchErr)
-			respond(w, http.StatusOK, ct, noCache, []byte(cached.Doc))
+			call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(cached.Doc)
+			respond(w, http.StatusOK, ct, noCache, call.body)
 			return
 		}
-		fail(w, http.StatusBadGateway, "upstream go proxy unreachable for "+module)
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy unreachable for "+module
+		fail(w, call.status, call.msg)
 		return
 	}
 	defer res.Body.Close()
@@ -153,7 +182,7 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 	switch res.StatusCode {
 	case http.StatusNotModified:
 		if hasCached {
-			_ = q.MirrorTouchGoDocument(ctx, store.MirrorTouchGoDocumentParams{
+			_ = q.MirrorTouchGoDocument(reqCtx, store.MirrorTouchGoDocumentParams{
 				Repository:   repository,
 				ModulePath:   module,
 				Name:         docName,
@@ -161,22 +190,26 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 				Etag:         optText(res.Header.Get("ETag")),
 				LastModified: optText(res.Header.Get("Last-Modified")),
 			})
-			respond(w, http.StatusOK, ct, noCache, []byte(cached.Doc))
+			call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(cached.Doc)
+			respond(w, http.StatusOK, ct, noCache, call.body)
 			return
 		}
-		fail(w, http.StatusBadGateway, "upstream go proxy returned 304 without cached document")
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy returned 304 without cached document"
+		fail(w, call.status, call.msg)
 	case http.StatusOK:
 		raw, readErr := proxyhttp.ReadCapped(res.Body, maxGoDocumentBytes)
 		if readErr != nil || bytes.HasPrefix(bytes.TrimSpace(raw), []byte("<")) {
 			if hasCached {
 				h.d.Log.Warn("go proxy: upstream returned invalid document; serving stale cache", "module", module, "kind", docName)
-				respond(w, http.StatusOK, ct, noCache, []byte(cached.Doc))
+				call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(cached.Doc)
+				respond(w, http.StatusOK, ct, noCache, call.body)
 				return
 			}
-			fail(w, http.StatusBadGateway, "upstream go proxy returned invalid document for "+module)
+			call.status, call.msg = http.StatusBadGateway, "upstream go proxy returned invalid document for "+module
+			fail(w, call.status, call.msg)
 			return
 		}
-		if err := q.MirrorUpsertGoDocument(ctx, store.MirrorUpsertGoDocumentParams{
+		if err := q.MirrorUpsertGoDocument(reqCtx, store.MirrorUpsertGoDocumentParams{
 			Repository:   repository,
 			ModulePath:   module,
 			Name:         docName,
@@ -185,23 +218,29 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 			LastModified: optText(res.Header.Get("Last-Modified")),
 			FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 		}); err != nil {
+			call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
 			h.d.Fail(w, "storing go proxy document", err)
 			return
 		}
+		call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, raw
 		respond(w, http.StatusOK, ct, noCache, raw)
 	case http.StatusNotFound, http.StatusGone:
 		if hasCached {
-			respond(w, http.StatusOK, ct, noCache, []byte(cached.Doc))
+			call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(cached.Doc)
+			respond(w, http.StatusOK, ct, noCache, call.body)
 			return
 		}
-		fail(w, res.StatusCode, "not found: "+module)
+		call.status, call.msg = res.StatusCode, "not found: "+module
+		fail(w, res.StatusCode, call.msg)
 	default:
 		if hasCached {
 			h.d.Log.Warn("go proxy: upstream document status; serving stale cache", "module", module, "kind", docName, "status", res.StatusCode)
-			respond(w, http.StatusOK, ct, noCache, []byte(cached.Doc))
+			call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(cached.Doc)
+			respond(w, http.StatusOK, ct, noCache, call.body)
 			return
 		}
-		fail(w, http.StatusBadGateway, "upstream go proxy error for "+module)
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy error for "+module
+		fail(w, call.status, call.msg)
 	}
 }
 
@@ -254,67 +293,110 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		_, _ = q.DeleteStoredFile(ctx, row.Path)
 	}
 
-	target, err := underURL(h.d.Config.Mirror.GoUpstream, req.module+"/@v/"+req.version+"."+req.kind)
-	if err != nil {
-		fail(w, http.StatusNotFound, "invalid module path "+req.module)
+	// Cache miss: coalesce concurrent upstream fetches for the same module file.
+	flightKey := repository + ":" + module + "@" + version + "." + req.kind
+	h.mu.Lock()
+	if call, ok := h.inflightFile[flightKey]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-call.done:
+		}
+		if call.status != 0 {
+			fail(w, call.status, call.msg)
+			return
+		}
+		h.serveStoredProxyFile(w, r, repository, module, version, req.kind)
 		return
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, goFileTimeout)
-	defer cancel()
-	res, err := h.upstream.Do(reqCtx, http.MethodGet, target, nil)
+	call := &inflightResult{done: make(chan struct{})}
+	h.inflightFile[flightKey] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflightFile, flightKey)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
+	target, err := underURL(h.d.Config.Mirror.GoUpstream, req.module+"/@v/"+req.version+"."+req.kind)
 	if err != nil {
-		fail(w, http.StatusBadGateway, "upstream go proxy unreachable for "+module+"@"+version)
+		call.status, call.msg = http.StatusNotFound, "invalid module path "+req.module
+		fail(w, call.status, call.msg)
+		return
+	}
+	fetchCtx, cancel := context.WithTimeout(context.Background(), goFileTimeout)
+	defer cancel()
+	res, err := h.upstream.Do(fetchCtx, http.MethodGet, target, nil)
+	if err != nil {
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy unreachable for "+module+"@"+version
+		fail(w, call.status, call.msg)
 		return
 	}
 	defer res.Body.Close()
 
 	switch res.StatusCode {
 	case http.StatusNotFound, http.StatusGone:
-		fail(w, res.StatusCode, "not found: "+module+"@"+version)
+		call.status, call.msg = res.StatusCode, "not found: "+module+"@"+version
+		fail(w, call.status, call.msg)
 		return
 	case http.StatusOK:
 	default:
-		fail(w, http.StatusBadGateway, "upstream go proxy error for "+module+"@"+version)
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy error for "+module+"@"+version
+		fail(w, call.status, call.msg)
 		return
 	}
 
 	limit := h.capOf(req.kind)
 	if res.ContentLength > limit {
-		fail(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(limit))
+		call.status, call.msg = http.StatusRequestEntityTooLarge, httpkit.CapMessage(limit)
+		fail(w, call.status, call.msg)
 		return
 	}
-	temp, err := h.d.Volume.Stage(ctx, res.Body, blobfs.WriteOptions{MaxBytes: limit})
+	temp, err := h.d.Volume.Stage(fetchCtx, res.Body, blobfs.WriteOptions{MaxBytes: limit})
 	var tooLarge *blobfs.TooLargeError
 	if errors.As(err, &tooLarge) {
-		fail(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(tooLarge.Limit))
+		call.status, call.msg = http.StatusRequestEntityTooLarge, httpkit.CapMessage(tooLarge.Limit)
+		fail(w, call.status, call.msg)
 		return
 	}
 	if err != nil {
-		fail(w, http.StatusBadGateway, "upstream go proxy stream failed for "+module+"@"+version)
+		call.status, call.msg = http.StatusBadGateway, "upstream go proxy stream failed for "+module+"@"+version
+		fail(w, call.status, call.msg)
 		return
 	}
 	defer temp.Discard()
 
 	volPath, err := filePath(repository, req.module, req.version, req.kind)
 	if err != nil {
-		fail(w, http.StatusBadRequest, "invalid module path "+req.module)
+		call.status, call.msg = http.StatusBadRequest, "invalid module path "+req.module
+		fail(w, call.status, call.msg)
 		return
 	}
-	if err := q.GomodEnsureVersion(ctx, store.GomodEnsureVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
+	if err := q.GomodEnsureVersion(fetchCtx, store.GomodEnsureVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
+		call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
 		h.d.Fail(w, "go proxy ensure version", err)
 		return
 	}
 	nowTS := pgtype.Timestamptz{Time: h.d.Clock().UTC(), Valid: true}
-	_, _, err = h.d.Files.Publish(ctx, temp, files.New{
+	_, _, err = h.d.Files.Publish(fetchCtx, temp, files.New{
 		Path:        volPath,
 		Repository:  repository,
 		ContentType: contentTypeOf(req.kind),
 		Source:      files.SourceUpstream,
 	}, func(q *store.Queries) error {
-		if _, err := q.GomodLockVersion(ctx, store.GomodLockVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
+		if _, err := q.GomodLockVersion(fetchCtx, store.GomodLockVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
 			return err
 		}
-		return q.GomodInsertFile(ctx, store.GomodInsertFileParams{
+		existing, err := q.GomodFilesOfVersion(fetchCtx, key)
+		if err != nil {
+			return err
+		}
+		if _, exists := kindsOf(existing)[req.kind]; exists {
+			return nil
+		}
+		return q.GomodInsertFile(fetchCtx, store.GomodInsertFileParams{
 			Repository: repository,
 			ModulePath: module,
 			Version:    version,
@@ -324,19 +406,34 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		})
 	})
 	if err != nil {
+		call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
 		h.d.Fail(w, "go proxy store file", err)
 		return
 	}
 
-	f, info, err := h.d.Volume.OpenFile(volPath)
+	h.serveStoredProxyFile(w, r, repository, module, version, req.kind)
+}
+
+func (h *handler) serveStoredProxyFile(w http.ResponseWriter, r *http.Request, repository, module, version, kind string) {
+	ctx := r.Context()
+	rows, err := h.d.Queries().GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version})
+	if err != nil {
+		h.d.Fail(w, "go proxy open stored file", err)
+		return
+	}
+	row, stored := kindsOf(rows)[kind]
+	if !stored {
+		fail(w, http.StatusNotFound, "not found: "+module+"@"+version)
+		return
+	}
+	f, info, err := h.d.Volume.OpenFile(row.Path)
 	if err != nil {
 		h.d.Fail(w, "go proxy open stored file", err)
 		return
 	}
 	defer f.Close()
-	_ = h.d.Files.Touch(ctx, volPath)
-	row, _ := h.d.Files.Get(ctx, volPath)
-	w.Header().Set("Content-Type", contentTypeOf(req.kind))
+	_ = h.d.Files.Touch(ctx, row.Path)
+	w.Header().Set("Content-Type", contentTypeOf(kind))
 	if row.Sha256 != "" {
 		w.Header().Set("ETag", `"`+row.Sha256+`"`)
 	}

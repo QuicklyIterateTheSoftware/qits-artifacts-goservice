@@ -1,0 +1,28 @@
+{
+  "repository": {
+    "name": "npmjs",
+    "type": "npm-proxy",
+    "upstream": "https://registry.npmjs.org",
+    "createdAt": "2026-01-01T00:00:00Z",
+    "evictionWindow": "P30D"
+  },
+  "packages": [
+    {
+      "name": "left-pad",
+      "versions": [
+        {
+          "version": "1.3.0",
+          "labels": [
+            "latest"
+          ],
+          "files": [],
+          "sizeBytes": 8,
+          "cachedAt": "2026-01-01T00:00:00Z",
+          "lastAccessedAt": null
+        }
+      ],
+      "sizeBytes": 8,
+      "lastAccessedAt": null
+    }
+  ]
+}

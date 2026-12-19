@@ -3336,6 +3336,274 @@
           }
         }
       ]
+    },
+    {
+      "name": "a maven cache holding a cached artifact",
+      "slug": "a-maven-cache-holding-a-cached-artifact",
+      "params": {
+        "repository": "central"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositoryPackages",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories/{repository}/packages",
+          "status": 200,
+          "file": "a-maven-cache-holding-a-cached-artifact/listMirrorRepositoryPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repository.createdAt",
+              "$.packages[*].versions[*].cachedAt",
+              "$.packages[*].versions[*].lastAccessedAt",
+              "$.packages[*].lastAccessedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a maven cache holding cached metadata",
+      "slug": "a-maven-cache-holding-cached-metadata",
+      "params": {
+        "artifact": "contract-evicted",
+        "groupPath": "org/example",
+        "name": "org.example:contract-evicted",
+        "path": "org/example/contract-evicted/maven-metadata.xml",
+        "repository": "central"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "evictCacheEntry",
+          "method": "DELETE",
+          "path": "/artifacts/api/mirror/repositories/{repository}/entries",
+          "query": {
+            "path": "org/example/contract-evicted/maven-metadata.xml"
+          },
+          "status": 200,
+          "file": "a-maven-cache-holding-cached-metadata/evictCacheEntry.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a mirror fronting no registries",
+      "slug": "a-mirror-fronting-no-registries",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorUpstreams",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/upstreams",
+          "status": 200,
+          "file": "a-mirror-fronting-no-registries/listMirrorUpstreams.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a mirror holding a pinned and an unpinned tag",
+      "slug": "a-mirror-holding-a-pinned-and-an-unpinned-tag",
+      "params": {
+        "repository": "hub"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositoryPackages",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories/{repository}/packages",
+          "status": 200,
+          "file": "a-mirror-holding-a-pinned-and-an-unpinned-tag/listMirrorRepositoryPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repository.createdAt",
+              "$.packages[*].versions[*].cachedAt",
+              "$.packages[*].versions[*].lastAccessedAt",
+              "$.packages[*].lastAccessedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "sweepMirrorGc",
+          "method": "POST",
+          "path": "/artifacts/api/mirror/gc/sweep",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "images": [
+                {
+                  "name": "hub/library/postgres",
+                  "version": "18.4"
+                },
+                {
+                  "name": "node",
+                  "version": "24-alpine"
+                },
+                {
+                  "name": "quay/quarkus/ubi9-quarkus-mandrel-builder-image",
+                  "version": "jdk-25"
+                }
+              ]
+            },
+            "dryRun": true
+          },
+          "status": 200,
+          "file": "a-mirror-holding-a-pinned-and-an-unpinned-tag/sweepMirrorGc.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.startedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a mirror holding no cache roots",
+      "slug": "a-mirror-holding-no-cache-roots",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories",
+          "status": 200,
+          "file": "a-mirror-holding-no-cache-roots/listMirrorRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an npm cache holding a package",
+      "slug": "an-npm-cache-holding-a-package",
+      "params": {
+        "repository": "npmjs"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositoryPackages",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories/{repository}/packages",
+          "status": 200,
+          "file": "an-npm-cache-holding-a-package/listMirrorRepositoryPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repository.createdAt",
+              "$.packages[*].versions[*].cachedAt",
+              "$.packages[*].versions[*].lastAccessedAt",
+              "$.packages[*].lastAccessedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "no cache root of that name",
+      "slug": "no-cache-root-of-that-name",
+      "params": {
+        "repository": "contract-absent-root"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositoryPackages",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories/{repository}/packages",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the default caches",
+      "slug": "the-default-caches",
+      "params": {
+        "repository": "hub"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listMirrorRepositories",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories",
+          "status": 200,
+          "file": "the-default-caches/listMirrorRepositories.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repositories[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listMirrorRepositoryPackages",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/repositories/{repository}/packages",
+          "status": 200,
+          "file": "the-default-caches/listMirrorRepositoryPackages.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.repository.createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listMirrorUpstreams",
+          "method": "GET",
+          "path": "/artifacts/api/mirror/upstreams",
+          "status": 200,
+          "file": "the-default-caches/listMirrorUpstreams.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.upstreams[*].createdAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
     }
   ]
 }

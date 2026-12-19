@@ -530,6 +530,7 @@ func TestFixturesRecordedRequestBodies(t *testing.T) {
 		"a registry with unpinned identities|planGcWithSuppliedPins":                  []byte(fxGcPins),
 		"a registry with unpinned identities|sweepGc":                                 []byte(fxGcPins),
 		"a repository with unpinned identities|planGcRepositoriesWithSuppliedPins":    []byte(fxGcPins),
+		"a mirror holding a pinned and an unpinned tag|sweepMirrorGc":                 []byte(`{"pins":{"images":[{"name":"hub/library/postgres","version":"18.4"},{"name":"node","version":"24-alpine"},{"name":"quay/quarkus/ubi9-quarkus-mandrel-builder-image","version":"jdk-25"}]},"dryRun":true}`),
 		"an application with published artifacts|purgeApplication":                    []byte(fxPurgeBody),
 	}
 	seen := 0
@@ -986,10 +987,10 @@ func TestFixturesStatesAndParams(t *testing.T) {
 			t.Errorf("%s: the set-up returns %v, the index records %v", state.Name, got, want)
 		}
 	}
-	// The Java service's 54, the two inventory states and the apk state of
-	// this service.
-	if len(index.States) != 57 {
-		t.Errorf("the index has %d states, want 57", len(index.States))
+	// The Java service's 54, the two inventory states, the apk state and the
+	// eight mirror states of this service.
+	if len(index.States) != 65 {
+		t.Errorf("the index has %d states, want 65", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

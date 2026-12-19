@@ -1,0 +1,38 @@
+{
+  "repository": {
+    "name": "hub",
+    "type": "oci-mirror",
+    "upstream": "docker.io",
+    "createdAt": "2026-01-01T00:00:00Z",
+    "evictionWindow": "P30D"
+  },
+  "packages": [
+    {
+      "name": "library/node",
+      "versions": [
+        {
+          "version": "sha256:92aacfdf780394ff311f8f25934fc0223711897cd6cf8e1bd3ebe1026fe15e2d",
+          "labels": [
+            "24-alpine"
+          ],
+          "files": [],
+          "sizeBytes": 400,
+          "cachedAt": "2026-01-01T00:00:00Z",
+          "lastAccessedAt": null
+        },
+        {
+          "version": "sha256:e2754fa8ebac653a6a9104006734d77c20e37aebc932eb384ab415dedded0f65",
+          "labels": [
+            "22-alpine"
+          ],
+          "files": [],
+          "sizeBytes": 400,
+          "cachedAt": "2026-01-01T00:00:00Z",
+          "lastAccessedAt": null
+        }
+      ],
+      "sizeBytes": 800,
+      "lastAccessedAt": null
+    }
+  ]
+}

@@ -378,6 +378,8 @@ func (h *handler) sweepOciMirror(ctx context.Context, now time.Time, grace time.
 	var col oci.Collection
 	col.Grace = grace
 	col.TagDigests = map[oci.TagRef]string{}
+	condemnedBlobs := map[string]int64{}
+	survivingBlobs := map[string]int64{}
 
 	for _, repo := range repos {
 		imgs, err := reg.Images(ctx, repo)
@@ -433,7 +435,14 @@ func (h *handler) sweepOciMirror(ctx context.Context, now time.Time, grace time.
 				continue
 			}
 			for _, m := range manifests {
+				recordBlobs := func(dst map[string]int64) {
+					dst[m.Digest] = m.DocumentBytes
+					for d, sz := range m.Blobs {
+						dst[d] = sz
+					}
+				}
 				if survivingDigests[m.Digest] {
+					recordBlobs(survivingBlobs)
 					continue
 				}
 				last := m.PushedAt
@@ -441,16 +450,26 @@ func (h *handler) sweepOciMirror(ctx context.Context, now time.Time, grace time.
 					last = *m.AccessedAt
 				}
 				if !pins.Supplied && !last.Before(cutoff) {
+					recordBlobs(survivingBlobs)
 					continue
 				}
 				if grace > 0 && now.Sub(m.PushedAt) < grace {
+					recordBlobs(survivingBlobs)
 					continue
 				}
 				line.Superseded++
 				col.Manifests = append(col.Manifests, oci.ManifestRef{
 					Repository: repo, Image: img.Name, Digest: m.Digest,
 				})
+				recordBlobs(condemnedBlobs)
 			}
+		}
+	}
+
+	for d, sz := range condemnedBlobs {
+		if _, ok := survivingBlobs[d]; !ok {
+			blobs.Reclaimable++
+			blobs.ReclaimableBytes += sz
 		}
 	}
 

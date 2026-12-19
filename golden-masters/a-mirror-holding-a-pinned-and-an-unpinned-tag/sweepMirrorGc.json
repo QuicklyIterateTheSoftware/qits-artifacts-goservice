@@ -1,0 +1,77 @@
+{
+  "startedAt": "2026-01-01T00:00:00Z",
+  "dryRun": true,
+  "pins": {
+    "supplied": true,
+    "images": 3
+  },
+  "types": [
+    {
+      "type": "go-proxy",
+      "window": "P90D",
+      "condemned": 0,
+      "superseded": 0,
+      "unpinned": 0,
+      "deleted": 0,
+      "kept": 0,
+      "pinned": 0,
+      "withheld": 0,
+      "errors": [],
+      "failure": null,
+      "note": null
+    },
+    {
+      "type": "maven-proxy",
+      "window": "P90D",
+      "condemned": 0,
+      "superseded": 0,
+      "unpinned": 0,
+      "deleted": 0,
+      "kept": 0,
+      "pinned": 0,
+      "withheld": 0,
+      "errors": [],
+      "failure": null,
+      "note": null
+    },
+    {
+      "type": "npm-proxy",
+      "window": "P30D",
+      "condemned": 0,
+      "superseded": 0,
+      "unpinned": 0,
+      "deleted": 0,
+      "kept": 0,
+      "pinned": 0,
+      "withheld": 0,
+      "errors": [],
+      "failure": null,
+      "note": null
+    },
+    {
+      "type": "oci-mirror",
+      "window": "P30D",
+      "condemned": 1,
+      "superseded": 1,
+      "unpinned": 1,
+      "deleted": 0,
+      "kept": 1,
+      "pinned": 1,
+      "withheld": 0,
+      "errors": [],
+      "failure": null,
+      "note": null
+    }
+  ],
+  "blobs": {
+    "reclaimable": 3,
+    "reclaimableBytes": 622,
+    "unlinked": 0,
+    "reclaimedBytes": 0,
+    "withheld": 0,
+    "withheldBytes": 0,
+    "stillReferenced": 0,
+    "alreadyGone": 0
+  },
+  "summary": "mirror gc sweep (dry-run, pins=true/3): go-proxy condemned=0 deleted=0 kept=0 withheld=0, maven-proxy condemned=0 deleted=0 kept=0 withheld=0, npm-proxy condemned=0 deleted=0 kept=0 withheld=0, oci-mirror condemned=1 deleted=0 kept=1 withheld=0; blobs unlinked=0 reclaimed=0"
+}

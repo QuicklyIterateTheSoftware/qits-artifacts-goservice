@@ -87,3 +87,20 @@ func TestDurationAndSizeSpellings(t *testing.T) {
 		}
 	}
 }
+
+func TestMavenUpstreamsFor(t *testing.T) {
+	def := DefaultMirror()
+	got := def.MavenUpstreamsFor("central")
+	if len(got) != 2 || got[0] != "https://repo1.maven.org/maven2" || got[1] != defaultMavenCentralFallback {
+		t.Fatalf("default central upstreams = %v", got)
+	}
+	if g := def.MavenUpstreamsFor("google"); len(g) != 1 || g[0] != "https://maven.google.com" {
+		t.Fatalf("google upstreams = %v", g)
+	}
+	custom := DefaultMirror()
+	custom.MavenUpstream = "http://127.0.0.1:9999"
+	custom.MavenUpstreams = map[string]string{"central": "http://127.0.0.1:9999"}
+	if c := custom.MavenUpstreamsFor("central"); len(c) != 1 || c[0] != "http://127.0.0.1:9999" {
+		t.Fatalf("custom central upstreams = %v", c)
+	}
+}

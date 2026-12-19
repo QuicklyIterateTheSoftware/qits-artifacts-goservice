@@ -45,6 +45,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -81,6 +82,7 @@ func Register(mux app.Mux, d *app.Deps) {
 		d:        d,
 		upstream: proxyhttp.NewClient(),
 		heal:     proxyhttp.NewBreaker(d.Clock),
+		inflight: make(map[string]*inflightFetch),
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
@@ -96,6 +98,14 @@ type handler struct {
 	d        *app.Deps
 	upstream *proxyhttp.Client
 	heal     *proxyhttp.Breaker
+	mu       sync.Mutex
+	inflight map[string]*inflightFetch
+}
+
+type inflightFetch struct {
+	done   chan struct{}
+	status int
+	msg    string
 }
 
 // route is the Java service's route: a repository name, then a path that is

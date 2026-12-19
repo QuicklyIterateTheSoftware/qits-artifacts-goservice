@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,4 +133,82 @@ func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
 		t.Fatalf("stored_file row: %+v %v", row, err)
 	}
 	_ = body
+}
+
+func TestMavenProxyCachedChecksumFallbackOnUpstream429(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/org/example/fallback/1.0.0/fallback-1.0.0.jar":
+			_, _ = w.Write([]byte("cached artifact payload"))
+		case "/org/example/fallback/1.0.0/fallback-1.0.0.jar.sha1":
+			w.Header().Set("Retry-After", "10")
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	s := start(t, func(c *config.Config) {
+		c.Mirror.MavenUpstream = srv.URL
+		c.Mirror.MavenUpstreams = map[string]string{"central": srv.URL}
+	})
+
+	rJar, bJar := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/fallback/1.0.0/fallback-1.0.0.jar", s.agent, "")
+	if rJar.StatusCode != http.StatusOK || bJar != "cached artifact payload" {
+		t.Fatalf("jar: %d %q", rJar.StatusCode, bJar)
+	}
+	rSha, bSha := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/fallback/1.0.0/fallback-1.0.0.jar.sha1", s.agent, "")
+	if rSha.StatusCode != http.StatusOK || bSha != digest("sha1", bJar) {
+		t.Fatalf("sha1 fallback: %d %q, want 200 %q", rSha.StatusCode, bSha, digest("sha1", bJar))
+	}
+}
+
+func TestMavenProxyCoalescesConcurrentMisses(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/org/example/concurrent/1.0.0/concurrent-1.0.0.jar" {
+			if hits.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+			_, _ = w.Write([]byte("shared jar bytes"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	s := start(t, func(c *config.Config) {
+		c.Mirror.MavenUpstream = srv.URL
+		c.Mirror.MavenUpstreams = map[string]string{"central": srv.URL}
+	})
+
+	const callers = 4
+	var wg sync.WaitGroup
+	errs := make(chan string, callers)
+	for i := range callers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			res, body := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/concurrent/1.0.0/concurrent-1.0.0.jar", s.agent, "")
+			if res.StatusCode != http.StatusOK || body != "shared jar bytes" {
+				errs <- strings.Join([]string{body}, "")
+			}
+			_ = idx
+		}(i)
+	}
+	<-entered
+	time.Sleep(25 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("concurrent miss failed: %q", e)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1", got)
+	}
 }

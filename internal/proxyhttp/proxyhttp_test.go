@@ -61,3 +61,29 @@ func TestClientStripsAuthOnCrossHostRedirect(t *testing.T) {
 		t.Fatalf("cross-host redirect leaked Authorization header: %q", seenAuth)
 	}
 }
+
+func TestClientSetsDefaultUserAgent(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("User-Agent"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	c := NewClient()
+	res, err := c.Do(context.Background(), http.MethodGet, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	res, err = c.Do(context.Background(), http.MethodGet, srv.URL, http.Header{"User-Agent": []string{"custom-ua/2.0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	if len(seen) != 2 || seen[0] != "qits-artifacts/1.0" || seen[1] != "custom-ua/2.0" {
+		t.Fatalf("User-Agent headers = %v, want [qits-artifacts/1.0 custom-ua/2.0]", seen)
+	}
+}

@@ -63,6 +63,9 @@ func (c *Client) Do(ctx context.Context, method, targetURL string, headers http.
 			req.Header.Add(k, v)
 		}
 	}
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "qits-artifacts/1.0")
+	}
 	hc := c.HTTP
 	if hc == nil {
 		hc = http.DefaultClient

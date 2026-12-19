@@ -170,12 +170,28 @@ func DefaultMirror() Mirror {
 	}
 }
 
+const defaultMavenCentralFallback = "https://maven-central-eu.storage-download.googleapis.com/maven2"
+
 // MavenUpstreamFor returns the upstream base URL configured for a maven-proxy repository.
 func (m Mirror) MavenUpstreamFor(repository string) string {
 	if u := strings.TrimSpace(m.MavenUpstreams[repository]); u != "" {
 		return strings.TrimRight(u, "/")
 	}
 	return strings.TrimRight(m.MavenUpstream, "/")
+}
+
+// MavenUpstreamsFor returns the ordered upstream base URLs to try for a
+// maven-proxy repository. For the default Maven Central upstream, Google's
+// European Maven Central mirror is appended as a fallback on 429/5xx failures.
+func (m Mirror) MavenUpstreamsFor(repository string) []string {
+	primary := m.MavenUpstreamFor(repository)
+	if primary == "" {
+		return nil
+	}
+	if repository == "central" && primary == "https://repo1.maven.org/maven2" {
+		return []string{primary, defaultMavenCentralFallback}
+	}
+	return []string{primary}
 }
 
 // TempDir is where uploads are staged: on the volume, so a rename into place

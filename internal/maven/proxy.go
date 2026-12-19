@@ -3,6 +3,7 @@ package maven
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -60,7 +61,6 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 		return
 	}
 
-	upstreamURL := h.d.Config.Mirror.MavenUpstreamFor(repository) + "/" + strings.TrimLeft(docPath, "/")
 	reqCtx, cancel := context.WithTimeout(ctx, mavenMetadataTimeout)
 	defer cancel()
 	hdr := make(http.Header)
@@ -71,7 +71,7 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 			hdr.Set("If-Modified-Since", *cached.LastModified)
 		}
 	}
-	res, fetchErr := h.upstream.Do(reqCtx, http.MethodGet, upstreamURL, hdr)
+	res, fetchErr := h.fetchUpstream(reqCtx, repository, docPath, hdr)
 	if fetchErr != nil {
 		if hasCached {
 			h.d.Log.Warn("maven proxy: upstream metadata fetch failed; serving stale cache", "repo", repository, "path", docPath, "error", fetchErr)
@@ -187,63 +187,109 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		return
 	}
 
-	// Cache miss: pull through from upstream.
-	upstreamURL := h.d.Config.Mirror.MavenUpstreamFor(repository) + "/" + strings.TrimLeft(path, "/")
-	reqCtx, cancel := context.WithTimeout(ctx, mavenFetchTimeout)
+	// Cache miss: coalesce concurrent upstream fetches for the same artifact.
+	h.mu.Lock()
+	if call, ok := h.inflight[volumePath]; ok {
+		h.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-call.done:
+		}
+		if call.status != 0 {
+			httpkit.Text(w, call.status, call.msg)
+			return
+		}
+		h.serveFromVolume(w, r, repository, path, volumePath)
+		return
+	}
+	call := &inflightFetch{done: make(chan struct{})}
+	h.inflight[volumePath] = call
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.inflight, volumePath)
+		h.mu.Unlock()
+		close(call.done)
+	}()
+
+	fetchCtx, cancel := context.WithTimeout(context.Background(), mavenFetchTimeout)
 	defer cancel()
-	res, err := h.upstream.Do(reqCtx, http.MethodGet, upstreamURL, nil)
+	res, err := h.fetchUpstream(fetchCtx, repository, path, nil)
 	if err != nil {
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven error for "+path)
+		if digest, ok := h.cachedChecksumFallback(fetchCtx, repository, path); ok {
+			call.status, call.msg = http.StatusOK, digest
+			httpkit.Text(w, http.StatusOK, digest)
+			return
+		}
+		call.status, call.msg = http.StatusBadGateway, "upstream maven error for "+path
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
 	defer res.Body.Close()
 
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		httpkit.Text(w, http.StatusNotFound, "no such artifact: "+path)
+		call.status, call.msg = http.StatusNotFound, "no such artifact: "+path
+		httpkit.Text(w, call.status, call.msg)
 		return
 	case http.StatusOK:
 	default:
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven error for "+path)
+		if digest, ok := h.cachedChecksumFallback(fetchCtx, repository, path); ok {
+			call.status, call.msg = http.StatusOK, digest
+			httpkit.Text(w, http.StatusOK, digest)
+			return
+		}
+		call.status, call.msg = http.StatusBadGateway, "upstream maven error for "+path
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
 
 	limit := d.Config.Limits.Maven
 	if res.ContentLength > limit {
-		httpkit.Text(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(limit))
+		call.status, call.msg = http.StatusRequestEntityTooLarge, httpkit.CapMessage(limit)
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
-	temp, err := d.Volume.Stage(ctx, res.Body, blobfs.WriteOptions{MaxBytes: limit, Hashes: checksumHashes})
+	temp, err := d.Volume.Stage(fetchCtx, res.Body, blobfs.WriteOptions{MaxBytes: limit, Hashes: checksumHashes})
 	var tooLarge *blobfs.TooLargeError
 	if errors.As(err, &tooLarge) {
-		httpkit.Text(w, http.StatusRequestEntityTooLarge, httpkit.CapMessage(tooLarge.Limit))
+		call.status, call.msg = http.StatusRequestEntityTooLarge, httpkit.CapMessage(tooLarge.Limit)
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
 	if err != nil {
-		httpkit.Text(w, http.StatusBadGateway, "upstream maven download failed for "+path)
+		call.status, call.msg = http.StatusBadGateway, "upstream maven download failed for "+path
+		httpkit.Text(w, call.status, call.msg)
 		return
 	}
 	defer temp.Discard()
 
-	_, _, err = d.Files.Publish(ctx, temp, files.New{
+	_, _, err = d.Files.Publish(fetchCtx, temp, files.New{
 		Path:       volumePath,
 		Repository: repository,
 		Source:     files.SourceUpstream,
 	}, func(q *store.Queries) error {
-		return upsertFile(ctx, q, repository, path, volumePath)
+		return upsertFile(fetchCtx, q, repository, path, volumePath)
 	})
 	if err != nil {
+		call.status, call.msg = http.StatusInternalServerError, "caching "+path+" failed"
 		h.fail(w, "caching "+path, err)
 		return
 	}
 
-	f, row, err := d.Files.Open(ctx, volumePath)
+	h.serveFromVolume(w, r, repository, path, volumePath)
+}
+
+func (h *handler) serveFromVolume(w http.ResponseWriter, r *http.Request, repository, path, volumePath string) {
+	ctx := r.Context()
+	f, row, err := h.d.Files.Open(ctx, volumePath)
 	if err != nil {
 		h.fail(w, "opening cached "+path, err)
 		return
 	}
 	defer f.Close()
-	if err := d.Files.Touch(ctx, volumePath); err != nil {
+	if err := h.d.Files.Touch(ctx, volumePath); err != nil {
 		h.fail(w, "access tracking of "+path, err)
 		return
 	}
@@ -257,6 +303,51 @@ func (h *handler) sendCachedArtifact(w http.ResponseWriter, r *http.Request, pat
 	if err := httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, h.d.Config.DownloadStallTimeout); err != nil {
 		h.d.Log.Debug("maven: a download ended early", "path", path, "error", err)
 	}
+}
+
+func (h *handler) fetchUpstream(ctx context.Context, repository, relPath string, hdr http.Header) (*http.Response, error) {
+	upstreams := h.d.Config.Mirror.MavenUpstreamsFor(repository)
+	if len(upstreams) == 0 {
+		return nil, fmt.Errorf("no maven upstream configured for %s", repository)
+	}
+	trimmed := strings.TrimLeft(relPath, "/")
+	var lastErr error
+	for i, base := range upstreams {
+		targetURL := base + "/" + trimmed
+		res, err := h.upstream.Do(ctx, http.MethodGet, targetURL, hdr)
+		if err != nil {
+			h.d.Log.Warn("maven proxy: upstream fetch error", "repo", repository, "path", relPath, "upstream", base, "error", err)
+			lastErr = err
+			continue
+		}
+		switch res.StatusCode {
+		case http.StatusOK, http.StatusNotModified, http.StatusNotFound:
+			return res, nil
+		}
+		h.d.Log.Warn("maven proxy: upstream status",
+			"repo", repository, "path", relPath, "upstream", base,
+			"status", res.StatusCode, "retry_after", res.Header.Get("Retry-After"))
+		retryable := res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500
+		if !retryable || i == len(upstreams)-1 {
+			return res, nil
+		}
+		res.Body.Close()
+	}
+	return nil, lastErr
+}
+
+func (h *handler) cachedChecksumFallback(ctx context.Context, repository, path string) (string, bool) {
+	algorithm := checksumAlgorithm(fileOf(path))
+	if algorithm == "" {
+		return "", false
+	}
+	referenced := strings.TrimSuffix(path, "."+algorithm)
+	req := (&http.Request{}).WithContext(ctx)
+	digest, refusal, err := h.checksumOf(req, repository, referenced, algorithm)
+	if err != nil || refusal != nil || digest == "" {
+		return "", false
+	}
+	return digest, true
 }
 
 func optText(v string) *string {

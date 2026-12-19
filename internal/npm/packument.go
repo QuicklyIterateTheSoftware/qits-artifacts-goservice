@@ -142,8 +142,8 @@ func externalBase(r *http.Request, mount, repository string) (string, error) {
 
 // packument answers GET and HEAD of a package: the full document, whatever
 // the Accept header asks for.
-func (h *registry) packument(w http.ResponseWriter, r *http.Request, mount, repository, rawPkg string, proxyOnly bool) error {
-	typ, err := h.repository(r, repository, proxyOnly)
+func (h *registry) packument(w http.ResponseWriter, r *http.Request, repository, rawPkg string) error {
+	typ, err := h.repository(r, repository)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (h *registry) packument(w http.ResponseWriter, r *http.Request, mount, repo
 	if err != nil {
 		return err
 	}
-	base, err := externalBase(r, mount, repository)
+	base, err := externalBase(r, Mount, repository)
 	if err != nil {
 		return err
 	}

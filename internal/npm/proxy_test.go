@@ -52,10 +52,14 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 	agent := env.Idp.Agent(t)
 	ci := env.Idp.CIRun(t)
 
-	// Packument via /npm/npmjs rewrites dist.tarball to /npm/npmjs/... and via /artifacts/npm/npmjs rewrites to /artifacts/npm/npmjs/...
-	r1, b1 := env.Request(t, "GET", "/npm/npmjs/@scope%2fpkg", agent, "")
+	// Packument via /artifacts/npm/npmjs rewrites dist.tarball to /artifacts/npm/npmjs/...; removed /npm/npmjs returns 404.
+	r404Alias, _ := env.Request(t, "GET", "/npm/npmjs/@scope%2fpkg", agent, "")
+	if r404Alias.StatusCode != http.StatusNotFound || packHits.Load() != 0 {
+		t.Fatalf("removed /npm/npmjs alias: status=%d hits=%d", r404Alias.StatusCode, packHits.Load())
+	}
+	r1, b1 := env.Request(t, "GET", "/artifacts/npm/npmjs/@scope%2fpkg", agent, "")
 	if r1.StatusCode != 200 {
-		t.Fatalf("GET /npm/npmjs: %d %s", r1.StatusCode, b1)
+		t.Fatalf("GET /artifacts/npm/npmjs: %d %s", r1.StatusCode, b1)
 	}
 	var p1 struct {
 		Versions map[string]struct {
@@ -68,7 +72,7 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 	if err := json.Unmarshal([]byte(b1), &p1); err != nil {
 		t.Fatalf("invalid rewritten json: %v: %s", err, b1)
 	}
-	wantTgz1 := env.URL + "/npm/npmjs/@scope/pkg/-/pkg-1.0.0.tgz"
+	wantTgz1 := env.URL + "/artifacts/npm/npmjs/@scope/pkg/-/pkg-1.0.0.tgz"
 	if got := p1.Versions["1.0.0"].Dist.Tarball; got != wantTgz1 {
 		t.Fatalf("tarball url = %q, want %q", got, wantTgz1)
 	}
@@ -76,7 +80,7 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 		t.Fatalf("integrity altered: %q", got)
 	}
 
-	// Second request within TTL hits DB cache, and on /artifacts/npm rewrites to /artifacts/npm/npmjs/...
+	// Second request within TTL hits DB cache, and rewrites to /artifacts/npm/npmjs/...
 	r2, b2 := env.Request(t, "GET", "/artifacts/npm/npmjs/@scope/pkg", agent, "")
 	if r2.StatusCode != 200 || packHits.Load() != 1 {
 		t.Fatalf("cached packument: status=%d hits=%d", r2.StatusCode, packHits.Load())
@@ -86,20 +90,20 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 	}
 
 	// Dist-tags endpoint works on proxy repo.
-	rdt, bdt := env.Request(t, "GET", "/npm/npmjs/-/package/@scope%2fpkg/dist-tags", agent, "")
+	rdt, bdt := env.Request(t, "GET", "/artifacts/npm/npmjs/-/package/@scope%2fpkg/dist-tags", agent, "")
 	if rdt.StatusCode != 200 || bdt != `{"latest":"1.0.0"}` {
 		t.Fatalf("dist-tags: %d %s", rdt.StatusCode, bdt)
 	}
 
 	// Advance clock past TTL -> 304 revalidation.
 	now = now.Add(6 * time.Minute)
-	r3, _ := env.Request(t, "GET", "/npm/npmjs/@scope/pkg", agent, "")
+	r3, _ := env.Request(t, "GET", "/artifacts/npm/npmjs/@scope/pkg", agent, "")
 	if r3.StatusCode != 200 || packHits.Load() != 2 {
 		t.Fatalf("expected 304 revalidation: status=%d hits=%d", r3.StatusCode, packHits.Load())
 	}
 
 	// Tarball pull-through and immutable caching.
-	rt1, bt1 := env.Request(t, "GET", "/npm/npmjs/@scope/pkg/-/pkg-1.0.0.tgz", agent, "")
+	rt1, bt1 := env.Request(t, "GET", "/artifacts/npm/npmjs/@scope/pkg/-/pkg-1.0.0.tgz", agent, "")
 	if rt1.StatusCode != 200 || bt1 != "fake-tgz-bytes" || !strings.HasPrefix(rt1.Header.Get("X-Npm-Integrity"), "sha512-") {
 		t.Fatalf("tarball 1: %d %q hdr=%v", rt1.StatusCode, bt1, rt1.Header)
 	}
@@ -109,7 +113,7 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 	}
 
 	// Cold 404 returns 404.
-	r404, _ := env.Request(t, "GET", "/npm/npmjs/no-such-pkg", agent, "")
+	r404, _ := env.Request(t, "GET", "/artifacts/npm/npmjs/no-such-pkg", agent, "")
 	if r404.StatusCode != 404 {
 		t.Fatalf("cold 404: got %d", r404.StatusCode)
 	}
@@ -127,7 +131,7 @@ func TestNpmProxyPackumentRewriteTarballAndWriteRefusal(t *testing.T) {
 	}
 
 	// Writes to proxy repos return 405.
-	for _, p := range []string{"/npm/npmjs/foo", "/artifacts/npm/npmjs/foo", "/npm/npmjs/-/package/foo/dist-tags/latest", "/artifacts/npm/npmjs/-/package/foo/dist-tags/latest"} {
+	for _, p := range []string{"/artifacts/npm/npmjs/foo", "/artifacts/npm/npmjs/-/package/foo/dist-tags/latest"} {
 		rw, _ := env.Request(t, "PUT", p, ci, "{}")
 		if rw.StatusCode != http.StatusMethodNotAllowed {
 			t.Errorf("PUT %s: got %d, want 405", p, rw.StatusCode)

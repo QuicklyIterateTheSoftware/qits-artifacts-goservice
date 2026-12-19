@@ -33,8 +33,8 @@ type answer struct {
 
 // serve answers GET and HEAD. Hosted repositories derive metadata/checksums;
 // proxy repositories pull through from their configured upstream.
-func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path string, proxyOnly bool) {
-	typ, ok := h.repository(w, r, repository, proxyOnly)
+func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path string) {
+	typ, ok := h.repository(w, r, repository)
 	if !ok {
 		return
 	}

@@ -42,11 +42,8 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
 
-// Mount is the family's path prefix. MirrorMount is the temporary cutover alias.
-const (
-	Mount       = "/artifacts/go"
-	MirrorMount = "/mirror/go"
-)
+// Mount is the family's path prefix.
+const Mount = "/artifacts/go"
 
 // Family is this package's entry in internal/families.
 func Family() app.Family { return app.Family{Name: "gomod", Register: Register} }
@@ -70,8 +67,6 @@ func Register(mux app.Mux, d *app.Deps) {
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
-	mux.Handle(MirrorMount, h)
-	mux.Handle(MirrorMount+"/", h)
 }
 
 // Refuse is the body of a refused publish on this surface: plain text, the
@@ -89,24 +84,14 @@ var repositoryRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 // ServeHTTP is the route table: GET, HEAD and PUT on <repository>/<tail>,
 // 405 for every DELETE, 404 for the rest.
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rest, ok := strings.CutPrefix(r.URL.Path, Mount+"/")
-	proxyOnly := false
-	if !ok {
-		rest, ok = strings.CutPrefix(r.URL.Path, MirrorMount+"/")
-		proxyOnly = ok
-	}
-	if ok {
+	if rest, ok := strings.CutPrefix(r.URL.Path, Mount+"/"); ok {
 		repository, tail, found := strings.Cut(rest, "/")
 		if found && tail != "" && repositoryRE.MatchString(repository) {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead:
-				h.serve(w, r, repository, tail, proxyOnly)
+				h.serve(w, r, repository, tail)
 				return
 			case http.MethodPut:
-				if proxyOnly {
-					fail(w, http.StatusMethodNotAllowed, "this go proxy repository does not accept uploads")
-					return
-				}
 				h.publish(w, r, repository, tail)
 				return
 			}
@@ -156,11 +141,8 @@ func (h *handler) modulePrefix() string {
 
 // repository answers the 404 for a repository that is absent or of another
 // type, and the 500 for a database that did not answer.
-func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string, proxyOnly bool) (repositories.Type, bool) {
+func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string) (repositories.Type, bool) {
 	wants := []repositories.Type{repositories.GoModules, repositories.GoProxy}
-	if proxyOnly {
-		wants = []repositories.Type{repositories.GoProxy}
-	}
 	_, typ, err := repositories.FindAny(r.Context(), h.d.DB, name, wants...)
 	switch {
 	case err == nil:

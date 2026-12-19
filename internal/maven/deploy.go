@@ -30,7 +30,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // The order of the checks is the Java service's.
 func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, path string) {
 	d := h.d
-	typ, ok := h.repository(w, r, repository, false)
+	typ, ok := h.repository(w, r, repository)
 	if !ok {
 		return
 	}

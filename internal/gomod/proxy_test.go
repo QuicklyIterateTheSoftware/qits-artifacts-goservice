@@ -70,13 +70,18 @@ func TestGoProxyDocsFilesSumdbAndInternalPrefix(t *testing.T) {
 	ci := env.Idp.CIRun(t)
 
 	// Internal module prefix qits.localhost must return 404 without hitting upstream.
-	ri, _ := env.Request(t, "GET", "/mirror/go/golang/qits."+testkit.Domain+"/lib/@v/list", agent, "")
+	ri, _ := env.Request(t, "GET", "/artifacts/go/golang/qits."+testkit.Domain+"/lib/@v/list", agent, "")
 	if ri.StatusCode != http.StatusNotFound || upstreamHits.Load() != 0 {
 		t.Fatalf("internal prefix leaked or wrong status: %d hits=%d", ri.StatusCode, upstreamHits.Load())
 	}
+	// Removed /mirror/go/ cutover alias returns 404 without hitting upstream.
+	r404Alias, _ := env.Request(t, "GET", "/mirror/go/golang/github.com/!azure/pkg/@v/list", agent, "")
+	if r404Alias.StatusCode != http.StatusNotFound || upstreamHits.Load() != 0 {
+		t.Fatalf("removed mirror go alias: status=%d hits=%d", r404Alias.StatusCode, upstreamHits.Load())
+	}
 
 	// List & latest caching + TTL revalidation.
-	rl1, bl1 := env.Request(t, "GET", "/mirror/go/golang/github.com/!azure/pkg/@v/list", agent, "")
+	rl1, bl1 := env.Request(t, "GET", "/artifacts/go/golang/github.com/!azure/pkg/@v/list", agent, "")
 	if rl1.StatusCode != 200 || bl1 != "v1.0.0\n" {
 		t.Fatalf("list: %d %q", rl1.StatusCode, bl1)
 	}
@@ -85,13 +90,13 @@ func TestGoProxyDocsFilesSumdbAndInternalPrefix(t *testing.T) {
 		t.Fatalf("list cached: %d hits=%d", rl2.StatusCode, upstreamHits.Load())
 	}
 	now = now.Add(15 * time.Minute)
-	rl3, _ := env.Request(t, "GET", "/mirror/go/golang/github.com/!azure/pkg/@v/list", agent, "")
+	rl3, _ := env.Request(t, "GET", "/artifacts/go/golang/github.com/!azure/pkg/@v/list", agent, "")
 	if rl3.StatusCode != 200 || upstreamHits.Load() != 2 {
 		t.Fatalf("list revalidation: %d hits=%d", rl3.StatusCode, upstreamHits.Load())
 	}
 
 	// Non-canonical query passes through uncached.
-	rq, bq := env.Request(t, "GET", "/mirror/go/golang/github.com/!azure/pkg/@v/main.info", agent, "")
+	rq, bq := env.Request(t, "GET", "/artifacts/go/golang/github.com/!azure/pkg/@v/main.info", agent, "")
 	if rq.StatusCode != 200 || bq == "" {
 		t.Fatalf("query info: %d %q", rq.StatusCode, bq)
 	}
@@ -103,7 +108,7 @@ func TestGoProxyDocsFilesSumdbAndInternalPrefix(t *testing.T) {
 		if r.StatusCode != 200 {
 			t.Fatalf("GET .%s: %d", kind, r.StatusCode)
 		}
-		rAgain, _ := env.Request(t, "GET", "/mirror/go/golang/github.com/!azure/pkg/@v/v1.0.0."+kind, agent, "")
+		rAgain, _ := env.Request(t, "GET", "/artifacts/go/golang/github.com/!azure/pkg/@v/v1.0.0."+kind, agent, "")
 		if rAgain.StatusCode != 200 {
 			t.Fatalf("GET cached .%s: %d", kind, rAgain.StatusCode)
 		}
@@ -113,21 +118,19 @@ func TestGoProxyDocsFilesSumdbAndInternalPrefix(t *testing.T) {
 	}
 
 	// Sumdb supported & passthrough.
-	rs, bs := env.Request(t, "GET", "/mirror/go/golang/sumdb/sum.golang.org/supported", agent, "")
+	rs, bs := env.Request(t, "GET", "/artifacts/go/golang/sumdb/sum.golang.org/supported", agent, "")
 	if rs.StatusCode != 200 || bs != "" || sumdbHits.Load() != 0 {
 		t.Fatalf("sumdb supported: %d %q hits=%d", rs.StatusCode, bs, sumdbHits.Load())
 	}
 	rsl, _ := env.Request(t, "GET", "/artifacts/go/golang/sumdb/sum.golang.org/latest", agent, "")
-	rslu, _ := env.Request(t, "GET", "/mirror/go/golang/sumdb/sum.golang.org/lookup/github.com/!azure/pkg@v1.0.0", agent, "")
+	rslu, _ := env.Request(t, "GET", "/artifacts/go/golang/sumdb/sum.golang.org/lookup/github.com/!azure/pkg@v1.0.0", agent, "")
 	if rsl.StatusCode != 200 || rslu.StatusCode != 200 || sumdbHits.Load() != 2 {
 		t.Fatalf("sumdb passthrough: latest=%d lookup=%d hits=%d", rsl.StatusCode, rslu.StatusCode, sumdbHits.Load())
 	}
 
 	// Writes to proxy repos refused with 405.
-	for _, p := range []string{"/mirror/go/golang/example.com/x/@v/v1.0.0.mod", "/artifacts/go/golang/example.com/x/@v/v1.0.0.mod"} {
-		rw, _ := env.Request(t, "PUT", p, ci, "module example.com/x\n")
-		if rw.StatusCode != http.StatusMethodNotAllowed {
-			t.Errorf("PUT %s: got %d, want 405", p, rw.StatusCode)
-		}
+	rw, _ := env.Request(t, "PUT", "/artifacts/go/golang/example.com/x/@v/v1.0.0.mod", ci, "module example.com/x\n")
+	if rw.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("PUT /artifacts/go/golang/example.com/x/@v/v1.0.0.mod: got %d, want 405", rw.StatusCode)
 	}
 }

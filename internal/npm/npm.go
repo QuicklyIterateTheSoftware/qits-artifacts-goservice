@@ -36,7 +36,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/contenthash"
@@ -46,11 +45,8 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
 
-// Mount is the family's path prefix. MirrorMount is the temporary cutover alias.
-const (
-	Mount       = "/artifacts/npm"
-	MirrorMount = "/npm"
-)
+// Mount is the family's path prefix.
+const Mount = "/artifacts/npm"
 
 // Family is this package's entry in internal/families.
 func Family() app.Family { return app.Family{Name: "npm", Register: Register} }
@@ -72,8 +68,6 @@ func Register(mux app.Mux, d *app.Deps) {
 	}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
-	mux.Handle(MirrorMount, h)
-	mux.Handle(MirrorMount+"/", h)
 }
 
 // Refuse is the body of a refused publish on this surface:
@@ -134,44 +128,34 @@ func (h *registry) fail(w http.ResponseWriter, what string, err error) {
 // ServeHTTP is the route table of the Java service, in its order.
 func (h *registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.EscapedPath()
-	mount := Mount
-	proxyOnly := false
-	if strings.HasPrefix(path, MirrorMount+"/") || path == MirrorMount {
-		mount = MirrorMount
-		proxyOnly = true
-	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	var err error
 	what := r.Method + " " + path
 	switch {
 	case r.Method == http.MethodGet && routeDistTags.MatchString(path):
 		m := routeDistTags.FindStringSubmatch(path)
-		err = h.distTags(w, r, m[1], m[2], proxyOnly)
+		err = h.distTags(w, r, m[1], m[2])
 	case r.Method == http.MethodPut && routeDistTag.MatchString(path):
 		m := routeDistTag.FindStringSubmatch(path)
-		if proxyOnly {
-			err = refuse(http.StatusMethodNotAllowed, "this npm proxy registry does not implement publish")
-		} else if err = h.putDistTag(w, r, m[1], m[2], m[3]); err != nil {
+		if err = h.putDistTag(w, r, m[1], m[2], m[3]); err != nil {
 			httpkit.Close(w) // the body may not be read to its end
 		}
 	case read && routeTarball.MatchString(path):
 		m := routeTarball.FindStringSubmatch(path)
-		err = h.tarball(w, r, m[1], m[2], m[3], proxyOnly)
+		err = h.tarball(w, r, m[1], m[2], m[3])
 	case read && routePackument.MatchString(path):
 		m := routePackument.FindStringSubmatch(path)
-		err = h.packument(w, r, mount, m[1], m[2], proxyOnly)
+		err = h.packument(w, r, m[1], m[2])
 	case r.Method == http.MethodPut && routePackument.MatchString(path):
 		m := routePackument.FindStringSubmatch(path)
-		if proxyOnly {
-			err = refuse(http.StatusMethodNotAllowed, "this npm proxy registry does not implement publish")
-		} else if err = h.publish(w, r, m[1], m[2]); err != nil {
+		if err = h.publish(w, r, m[1], m[2]); err != nil {
 			httpkit.Close(w)
 		}
 	case r.Method == http.MethodDelete:
 		err = refuse(http.StatusMethodNotAllowed, "this registry does not implement unpublish")
 	case read && routePing.MatchString(path):
 		m := routePing.FindStringSubmatch(path)
-		err = h.ping(w, r, m[1], proxyOnly)
+		err = h.ping(w, r, m[1])
 	default:
 		err = refuse(http.StatusNotFound, "not a route this npm registry serves: "+path)
 	}
@@ -183,12 +167,9 @@ func (h *registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // errAnswered: the handler wrote its own answer; write nothing more.
 var errAnswered = errors.New("npm: answered")
 
-// repository checks that name is an npm repository (hosted or proxy, or proxy-only on MirrorMount).
-func (h *registry) repository(r *http.Request, name string, proxyOnly bool) (repositories.Type, error) {
+// repository checks that name is an npm repository (hosted or proxy).
+func (h *registry) repository(r *http.Request, name string) (repositories.Type, error) {
 	wants := []repositories.Type{repositories.NPMPackages, repositories.NPMProxy}
-	if proxyOnly {
-		wants = []repositories.Type{repositories.NPMProxy}
-	}
 	_, typ, err := repositories.FindAny(r.Context(), h.d.DB, name, wants...)
 	if errors.Is(err, repositories.ErrNotFound) || errors.Is(err, repositories.ErrWrongType) {
 		return repositories.Type{}, refuse(http.StatusNotFound, "no such npm repository '"+name+
@@ -198,8 +179,8 @@ func (h *registry) repository(r *http.Request, name string, proxyOnly bool) (rep
 }
 
 // ping answers npm ping: {} for an npm repository.
-func (h *registry) ping(w http.ResponseWriter, r *http.Request, repository string, proxyOnly bool) error {
-	if _, err := h.repository(r, repository, proxyOnly); err != nil {
+func (h *registry) ping(w http.ResponseWriter, r *http.Request, repository string) error {
+	if _, err := h.repository(r, repository); err != nil {
 		return err
 	}
 	sendJSON(w, http.StatusOK, []byte("{}"))

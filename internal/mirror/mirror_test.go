@@ -102,49 +102,48 @@ func TestMirrorAPIAndSweepLifecycle(t *testing.T) {
 	agent := env.Idp.Agent(t)
 	sys := env.Idp.System(t)
 
-	// 1. Repositories listing (canonical & hidden alias).
-	for _, path := range []string{"/artifacts/api/mirror/repositories", "/mirror/api/repositories"} {
-		res, body := req(t, http.MethodGet, env.URL+path, admin, nil)
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("%s: %d %s", path, res.StatusCode, body)
+	// 1. Repositories listing (/artifacts/api/mirror/repositories only; removed /mirror/api/... returns 404).
+	res, body := req(t, http.MethodGet, env.URL+"/artifacts/api/mirror/repositories", admin, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("/artifacts/api/mirror/repositories: %d %s", res.StatusCode, body)
+	}
+	var list struct {
+		Repositories []struct {
+			Name           string  `json:"name"`
+			Type           string  `json:"type"`
+			Upstream       *string `json:"upstream"`
+			EvictionWindow *string `json:"evictionWindow"`
+		} `json:"repositories"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Repositories) != 7 {
+		t.Fatalf("got %d mirror repositories, want 7: %s", len(list.Repositories), body)
+	}
+	byName := map[string]string{}
+	for _, r := range list.Repositories {
+		if r.Upstream != nil {
+			byName[r.Name] = *r.Upstream
 		}
-		var list struct {
-			Repositories []struct {
-				Name           string  `json:"name"`
-				Type           string  `json:"type"`
-				Upstream       *string `json:"upstream"`
-				EvictionWindow *string `json:"evictionWindow"`
-			} `json:"repositories"`
-		}
-		if err := json.Unmarshal(body, &list); err != nil {
-			t.Fatal(err)
-		}
-		if len(list.Repositories) != 7 {
-			t.Fatalf("got %d mirror repositories, want 7: %s", len(list.Repositories), body)
-		}
-		byName := map[string]string{}
-		for _, r := range list.Repositories {
-			if r.Upstream != nil {
-				byName[r.Name] = *r.Upstream
-			}
-			if r.EvictionWindow == nil {
-				t.Fatalf("repo %s missing evictionWindow", r.Name)
-			}
-		}
-		if byName["google"] != "https://maven.google.com" || byName["hub"] != "docker.io" {
-			t.Fatalf("unexpected upstreams map: %+v", byName)
+		if r.EvictionWindow == nil {
+			t.Fatalf("repo %s missing evictionWindow", r.Name)
 		}
 	}
+	if byName["google"] != "https://maven.google.com" || byName["hub"] != "docker.io" {
+		t.Fatalf("unexpected upstreams map: %+v", byName)
+	}
+	if r404, _ := req(t, http.MethodGet, env.URL+"/mirror/api/repositories", admin, nil); r404.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /mirror/api/repositories: got %d, want 404", r404.StatusCode)
+	}
 
-	// 2. Upstreams listing (canonical & hidden alias).
-	for _, path := range []string{"/artifacts/api/mirror/upstreams", "/mirror/api/upstreams"} {
-		res, body := req(t, http.MethodGet, env.URL+path, agent, nil)
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("%s: %d %s", path, res.StatusCode, body)
-		}
-		if !strings.Contains(string(body), `"docker.io"`) || !strings.Contains(string(body), `"quay.io"`) || !strings.Contains(string(body), `"registry.access.redhat.com"`) {
-			t.Fatalf("missing OCI upstreams in %s: %s", path, body)
-		}
+	// 2. Upstreams listing.
+	res, body = req(t, http.MethodGet, env.URL+"/artifacts/api/mirror/upstreams", agent, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("/artifacts/api/mirror/upstreams: %d %s", res.StatusCode, body)
+	}
+	if !strings.Contains(string(body), `"docker.io"`) || !strings.Contains(string(body), `"quay.io"`) || !strings.Contains(string(body), `"registry.access.redhat.com"`) {
+		t.Fatalf("missing OCI upstreams: %s", body)
 	}
 
 	// 3. Populate maven and OCI mirrors via pull-through.
@@ -163,7 +162,7 @@ func TestMirrorAPIAndSweepLifecycle(t *testing.T) {
 	}
 
 	// 4. Packages listing for maven (metadata excluded) and oci.
-	res, body := req(t, http.MethodGet, env.URL+"/artifacts/api/mirror/repositories/central/packages", admin, nil)
+	res, body = req(t, http.MethodGet, env.URL+"/artifacts/api/mirror/repositories/central/packages", admin, nil)
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"com.acme:lib"`) || strings.Contains(string(body), "maven-metadata.xml") {
 		t.Fatalf("central packages: %d %s", res.StatusCode, body)
 	}
@@ -185,9 +184,9 @@ func TestMirrorAPIAndSweepLifecycle(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"kind":"metadata"`) {
 		t.Fatalf("delete metadata via .sha1: %d %s", res.StatusCode, body)
 	}
-	res, body = req(t, http.MethodDelete, env.URL+"/mirror/api/repositories/central/entries?path=/com/acme/lib/1.0.0/lib-1.0.0.jar", sys, nil)
+	res, body = req(t, http.MethodDelete, env.URL+"/artifacts/api/mirror/repositories/central/entries?path=/com/acme/lib/1.0.0/lib-1.0.0.jar", sys, nil)
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"kind":"file"`) {
-		t.Fatalf("delete maven jar via alias: %d %s", res.StatusCode, body)
+		t.Fatalf("delete maven jar: %d %s", res.StatusCode, body)
 	}
 	res, _ = req(t, http.MethodDelete, env.URL+"/artifacts/api/mirror/repositories/central/entries?path=com/acme/lib/1.0.0/lib-1.0.0.jar", admin, nil)
 	if res.StatusCode != http.StatusNotFound {
@@ -234,7 +233,7 @@ func TestMirrorAPIAndSweepLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, body = req(t, http.MethodPost, env.URL+"/mirror/api/gc/sweep", sys,
+	res, body = req(t, http.MethodPost, env.URL+"/artifacts/api/mirror/gc/sweep", sys,
 		[]byte(`{"pins":{"images":[{"name":"alpine","version":"3.21"}]}}`))
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("sweep past grace: %d %s", res.StatusCode, body)

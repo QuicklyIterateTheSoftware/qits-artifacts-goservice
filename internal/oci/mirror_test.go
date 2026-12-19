@@ -155,7 +155,7 @@ func TestOciMirrorPullThroughBearerMountCollectionAndHostAlias(t *testing.T) {
 		t.Fatalf("expected single HEAD revalidation without GET, head=%d get=%d", headCalls.Load(), getManifestCalls.Load())
 	}
 
-	// 3. Legacy mirror.* host resolves bare hub paths (/v2/base/manifests/1 and /v2/library/base/manifests/1).
+	// 3. Bare image references without an explicit repository are refused even with mirror.* Host after Phase 5.
 	req, err := http.NewRequest(http.MethodGet, env.URL+"/v2/base/manifests/1", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -168,8 +168,8 @@ func TestOciMirrorPullThroughBearerMountCollectionAndHostAlias(t *testing.T) {
 	}
 	mBody, _ := io.ReadAll(mRes.Body)
 	mRes.Body.Close()
-	if mRes.StatusCode != http.StatusOK || string(mBody) != string(manifest.raw) {
-		t.Fatalf("mirror host alias GET /v2/base/manifests/1: %d %s", mRes.StatusCode, mBody)
+	if mRes.StatusCode != http.StatusBadRequest {
+		t.Fatalf("removed mirror host alias GET /v2/base/manifests/1: %d %s, want 400", mRes.StatusCode, mBody)
 	}
 
 	// 4. Lazy multi-arch index pull (child manifests not fetched yet) + Repair succeeds cleanly.

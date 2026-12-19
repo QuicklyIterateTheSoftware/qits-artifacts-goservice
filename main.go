@@ -334,8 +334,7 @@ func every(ctx context.Context, interval time.Duration, fn func()) {
 // application name, fixed.
 const Publisher = "qits-artifacts-goservice"
 
-// servedHosts passes QITS_SERVED_HOSTS through and temporarily adds a mirror.<d>
-// alias beside each registry.<d> host while callers migrate off mirror.qits.<d>.
+// servedHosts passes QITS_SERVED_HOSTS through.
 func servedHosts() []string {
 	raw := strings.TrimSpace(os.Getenv("QITS_SERVED_HOSTS"))
 	if raw == "" {
@@ -351,11 +350,7 @@ func servedHosts() []string {
 		out = append(out, h)
 	}
 	for _, part := range strings.Split(raw, ",") {
-		h := strings.ToLower(strings.TrimSpace(part))
-		add(h)
-		if rest, ok := strings.CutPrefix(h, "registry."); ok {
-			add("mirror." + rest)
-		}
+		add(strings.ToLower(strings.TrimSpace(part)))
 	}
 	return out
 }

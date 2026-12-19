@@ -28,7 +28,7 @@ var (
 // run in. Every check before the body is read answers without reading it.
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, tail string) {
 	ctx := r.Context()
-	typ, ok := h.repository(w, r, repository, false)
+	typ, ok := h.repository(w, r, repository)
 	if !ok {
 		return
 	}

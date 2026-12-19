@@ -131,7 +131,7 @@ func (h *registry) publish(w http.ResponseWriter, r *http.Request, repository, r
 	if r.ContentLength > limit {
 		return tooLarge("the publish document", limit)
 	}
-	typ, err := h.repository(r, repository, false)
+	typ, err := h.repository(r, repository)
 	if err != nil {
 		return err
 	}

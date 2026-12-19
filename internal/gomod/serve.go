@@ -15,8 +15,8 @@ import (
 )
 
 // serve answers GET and HEAD below a repository.
-func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, tail string, proxyOnly bool) {
-	typ, ok := h.repository(w, r, repository, proxyOnly)
+func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, tail string) {
+	typ, ok := h.repository(w, r, repository)
 	if !ok {
 		return
 	}

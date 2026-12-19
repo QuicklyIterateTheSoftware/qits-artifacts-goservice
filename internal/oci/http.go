@@ -133,18 +133,10 @@ func (g *Registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolveRoute validates the repository segment, enforces repository type
-// (OCI_IMAGES or OCI_MIRROR), normalizes Docker Hub single-segment images, and
-// remaps bare Docker Hub pulls on the temporary mirror.* host.
+// (OCI_IMAGES or OCI_MIRROR), and normalizes Docker Hub single-segment images.
 func (g *Registry) resolveRoute(w http.ResponseWriter, r *http.Request, rt route, read bool) (route, string, bool) {
-	mirrorHost := isMirrorHost(r.Host)
 	repository, image, ok := split(rt.name)
 	if !ok {
-		if mirrorHost && read && rt.name != "" {
-			if _, err := repositories.Find(r.Context(), g.db, "hub", repositories.OCIMirror); err == nil {
-				rt.name = "hub/library/" + rt.name
-				return rt, repositories.OCIMirror.Key, true
-			}
-		}
 		writeError(w, http.StatusBadRequest, "NAME_INVALID", "image references must be <repository>/<image>, e.g. qits/alpine", map[string]any{"name": rt.name})
 		return route{}, "", false
 	}
@@ -156,12 +148,6 @@ func (g *Registry) resolveRoute(w http.ResponseWriter, r *http.Request, rt route
 		}
 		return rt, repoType.Key, true
 	case errors.Is(err, repositories.ErrNotFound), errors.Is(err, repositories.ErrWrongType):
-		if mirrorHost && read {
-			if _, hubErr := repositories.Find(r.Context(), g.db, "hub", repositories.OCIMirror); hubErr == nil {
-				rt.name = "hub/" + rt.name
-				return rt, repositories.OCIMirror.Key, true
-			}
-		}
 		writeError(w, http.StatusNotFound, "NAME_UNKNOWN",
 			`no such image repository; create it with PUT /artifacts/api/repositories/`+repository+` {"type":"oci-images"}`,
 			map[string]any{"name": rt.name})
@@ -173,14 +159,6 @@ func (g *Registry) resolveRoute(w http.ResponseWriter, r *http.Request, rt route
 		writeError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "the registry's database could not be reached; retry", nil)
 		return route{}, "", false
 	}
-}
-
-func isMirrorHost(host string) bool {
-	h := strings.ToLower(strings.TrimSpace(host))
-	if i := strings.IndexByte(h, ':'); i >= 0 {
-		h = h[:i]
-	}
-	return strings.HasPrefix(h, "mirror.")
 }
 
 // pusher reports whether the caller is a CI run: the only caller that

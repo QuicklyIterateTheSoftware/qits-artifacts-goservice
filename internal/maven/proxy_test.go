@@ -58,7 +58,7 @@ func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
 	})
 	s.Deps.Now = func() time.Time { return now }
 
-	// Pull through /artifacts/maven/central and temporary /mirror/maven/central.
+	// Pull through /artifacts/maven/central and verify removed /mirror/maven/ returns 404.
 	res, body := s.send("GET", "", s.agent, nil)
 	_ = res
 	r1, b1 := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
@@ -66,9 +66,12 @@ func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
 		t.Fatalf("central jar: %d %q", r1.StatusCode, b1)
 	}
 	// Second read hits local cache, not upstream.
-	r2, b2 := s.Env.Request(t, "GET", "/mirror/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
+	r2, b2 := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, "")
 	if r2.StatusCode != 200 || b2 != "central jar bytes" {
-		t.Fatalf("mirror mount jar: %d %q", r2.StatusCode, b2)
+		t.Fatalf("cached central jar: %d %q", r2.StatusCode, b2)
+	}
+	if r404Alias, _ := s.Env.Request(t, "GET", "/mirror/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar", s.agent, ""); r404Alias.StatusCode != http.StatusNotFound {
+		t.Fatalf("removed mirror maven alias: got %d, want 404", r404Alias.StatusCode)
 	}
 	if got := centralHits.Load(); got != 1 {
 		t.Fatalf("expected 1 upstream hit for cached jar, got %d", got)
@@ -97,18 +100,16 @@ func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
 	}
 
 	// Google Maven proxy hits google upstream.
-	rg, bg := s.Env.Request(t, "GET", "/mirror/maven/google/com/android/tools/build/gradle/8.0.0/gradle-8.0.0.pom", s.agent, "")
+	rg, bg := s.Env.Request(t, "GET", "/artifacts/maven/google/com/android/tools/build/gradle/8.0.0/gradle-8.0.0.pom", s.agent, "")
 	if rg.StatusCode != 200 || bg != "<project>agp</project>" || googleHits.Load() != 1 {
 		t.Fatalf("google maven: %d %q hits=%d", rg.StatusCode, bg, googleHits.Load())
 	}
 
-	// Writes to proxy repos are refused with 405 (both mounts).
+	// Writes to proxy repos are refused with 405.
 	ci := s.Idp.CIRun(t)
-	for _, p := range []string{"/artifacts/maven/central/org/example/x/1.0/x-1.0.jar", "/mirror/maven/central/org/example/x/1.0/x-1.0.jar"} {
-		rw, _ := s.Env.Request(t, "PUT", p, ci, "nope")
-		if rw.StatusCode != http.StatusMethodNotAllowed {
-			t.Errorf("PUT %s: got %d, want 405", p, rw.StatusCode)
-		}
+	rw, _ := s.Env.Request(t, "PUT", "/artifacts/maven/central/org/example/x/1.0/x-1.0.jar", ci, "nope")
+	if rw.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("PUT /artifacts/maven/central/org/example/x/1.0/x-1.0.jar: got %d, want 405", rw.StatusCode)
 	}
 
 	// Cold 404 is returned directly (not negatively cached).

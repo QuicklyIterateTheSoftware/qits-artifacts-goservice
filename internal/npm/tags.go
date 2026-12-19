@@ -35,8 +35,8 @@ func (h *registry) inTx(ctx context.Context, fn func(q *store.Queries) error) er
 }
 
 // distTags answers GET .../-/package/<pkg>/dist-tags: the bare map.
-func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, rawPkg string, proxyOnly bool) error {
-	typ, err := h.repository(r, repository, proxyOnly)
+func (h *registry) distTags(w http.ResponseWriter, r *http.Request, repository, rawPkg string) error {
+	typ, err := h.repository(r, repository)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (h *registry) putDistTag(w http.ResponseWriter, r *http.Request, repository
 	if r.ContentLength > maxDistTagBody {
 		return tooLarge("the body of a dist-tag PUT", maxDistTagBody)
 	}
-	typ, err := h.repository(r, repository, false)
+	typ, err := h.repository(r, repository)
 	if err != nil {
 		return err
 	}

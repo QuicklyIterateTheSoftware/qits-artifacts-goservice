@@ -50,17 +50,14 @@ func Family() app.Family {
 	return app.Family{
 		Name:     "inventory",
 		Register: Register,
-		Hidden:   []string{"GET /mirror/api/inventory/digests"},
 	}
 }
 
-// Register registers the two lists (plus the temporary /mirror/api/inventory/digests
-// cutover alias). The four read roles may read them; the node mirror's credential
-// holds qits:agent.
+// Register registers the two lists. The four read roles may read them; the
+// node mirror's credential holds qits:agent.
 func Register(mux app.Mux, d *app.Deps) {
 	mux.Handle("GET /artifacts/api/inventory/files", d.Read(files(d)))
 	mux.Handle("GET /artifacts/api/inventory/digests", d.Read(digests(d)))
-	mux.Handle("GET /mirror/api/inventory/digests", d.Read(digests(d)))
 }
 
 type filesPage struct {

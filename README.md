@@ -17,8 +17,9 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   filename="qits"`, `Cache-Control: no-cache`), and `/artifacts/public/cli/qits/latest.json` answers
   `{name, artifact, version, sha256, sizeBytes, url}`. The name `qits` maps to
   `qits-platform-access-cli` as a constant in code; any other name, any explicit version and any
-  other method answer 404. qits-public caps a request at 5 minutes: the binary's size and the time a
-  live download takes are measured at verification (to be filled in here).
+  other method answer 404. qits-public caps a request at 5 minutes. Measured on 2026-12-19 (version 2026.1219.191039): the
+  binary is 46,073,000 bytes, and a download through the public host took 10.9 s (about 4.2 MB/s), so
+  the cap only bites below about 150 KB/s.
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.

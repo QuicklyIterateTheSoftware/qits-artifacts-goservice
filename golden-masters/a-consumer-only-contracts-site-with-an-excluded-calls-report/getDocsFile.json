@@ -1,0 +1,27 @@
+{
+  "formatVersion": 1,
+  "repository": "qits-stt-service",
+  "guard": "java",
+  "excluded": [
+    {
+      "kind": "call-site",
+      "name": "WhisperClient.transcribe",
+      "reason": "the speech model runs outside the platform",
+      "where": [
+        "src/main/java/eu/wohlben/qits/stt/WhisperClient.java:57"
+      ],
+      "count": 2,
+      "stale": false
+    },
+    {
+      "kind": "library",
+      "name": "java.net.http.HttpClient",
+      "reason": "downloads the model weights once at start",
+      "where": [
+        "src/main/java/eu/wohlben/qits/stt/ModelStore.java:31"
+      ],
+      "count": 1,
+      "stale": false
+    }
+  ]
+}

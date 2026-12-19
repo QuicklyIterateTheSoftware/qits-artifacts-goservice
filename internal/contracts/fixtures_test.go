@@ -591,12 +591,14 @@ func TestFixturesArchivesRead(t *testing.T) {
 		packed []byte
 		files  map[string][]byte
 	}{
-		"docs":      {fxDocsBundle, fxText(map[string]string{stDocsPath: fxDocsIndexHTML})},
-		"userflows": {fxUserflowsBundle, fxUserflowsFiles},
-		"routes":    {fxRoutesBundle, fxRoutesFiles},
-		"viewports": {fxRoutesViewportsBundle, fxRoutesViewportsFiles},
-		"contracts": {fxContractsBundle, fxText(fxContractsFiles)},
-		"githost":   {fxGithostContractsBundle, fxText(fxGithostContractsFiles)},
+		"docs":          {fxDocsBundle, fxText(map[string]string{stDocsPath: fxDocsIndexHTML})},
+		"userflows":     {fxUserflowsBundle, fxUserflowsFiles},
+		"routes":        {fxRoutesBundle, fxRoutesFiles},
+		"viewports":     {fxRoutesViewportsBundle, fxRoutesViewportsFiles},
+		"contracts":     {fxContractsBundle, fxText(fxContractsFiles)},
+		"githost":       {fxGithostContractsBundle, fxText(fxGithostContractsFiles)},
+		"excluded":      {fxExcludedContractsBundle, fxText(fxExcludedContractsFiles)},
+		"consumer-only": {fxConsumerOnlyContractsBundle, fxText(fxConsumerOnlyContractsFiles)},
 	} {
 		unzipped, err := gzip.NewReader(bytes.NewReader(bundle.packed))
 		if err != nil {
@@ -692,28 +694,36 @@ func fxDocsOf(state string) map[string]map[string][]byte {
 	routes := map[string]map[string][]byte{stRoutesVersion: fxRoutesFiles}
 	projects := map[string]map[string][]byte{stDocsVersion: fxText(fxContractsFiles)}
 	githost := map[string]map[string][]byte{stDocsVersion: fxText(fxGithostContractsFiles)}
+	excluded := map[string]map[string][]byte{stDocsVersion: fxText(fxExcludedContractsFiles)}
+	consumerOnly := map[string]map[string][]byte{stDocsVersion: fxText(fxConsumerOnlyContractsFiles)}
 	userflows := map[string]map[string][]byte{
 		stUserflowsVersion:      fxUserflowsFiles,
 		stUserflowsOtherVersion: fxText(map[string]string{stUserflowsReadme: fxUserflowsOtherReadmeMd}),
 	}
 	return map[string]map[string]map[string][]byte{
-		"a published docs site":                                   {stDocsVersion: index},
-		"a docs site published from two branches":                 {stDocsVersion: index, stDocsFeatureVersion: index},
-		"a docs site published with a content hash":               {stDocsVersion: index},
-		"a store holding one artifact of every kind":              {stDocsVersion: index},
-		"a docs site published by two releases":                   {stDocsVersion: changelog, stDocsFeatureVersion: fxText(map[string]string{stChangelogFile: fxNextChangelogMd})},
-		"a repository with published changelogs":                  {stChangelogVersion: changelog},
-		"a published markdown docs bundle":                        userflows,
-		"a published markdown docs bundle image":                  userflows,
-		"a published apidocs bundle":                              {stApidocsVersion: fxText(map[string]string{stApidocsPath: fxApidocsOpenapiYml})},
-		"a published routes bundle":                               routes,
-		"a published routes bundle freeze":                        routes,
-		"a published routes bundle font":                          routes,
-		"a published routes bundle with kinds and viewports":      {stRoutesViewportsVersion: fxRoutesViewportsFiles},
-		"a published contracts bundle with an entity map":         projects,
-		"a published contracts bundle a dependency points into":   projects,
-		"a published contracts bundle with a golden-master index": githost,
-		"a published contracts bundle with a projection entity":   githost,
+		"a published docs site":                                          {stDocsVersion: index},
+		"a docs site published from two branches":                        {stDocsVersion: index, stDocsFeatureVersion: index},
+		"a docs site published with a content hash":                      {stDocsVersion: index},
+		"a store holding one artifact of every kind":                     {stDocsVersion: index},
+		"a docs site published by two releases":                          {stDocsVersion: changelog, stDocsFeatureVersion: fxText(map[string]string{stChangelogFile: fxNextChangelogMd})},
+		"a repository with published changelogs":                         {stChangelogVersion: changelog},
+		"a published markdown docs bundle":                               userflows,
+		"a published markdown docs bundle image":                         userflows,
+		"a published apidocs bundle":                                     {stApidocsVersion: fxText(map[string]string{stApidocsPath: fxApidocsOpenapiYml})},
+		"a published routes bundle":                                      routes,
+		"a published routes bundle freeze":                               routes,
+		"a published routes bundle font":                                 routes,
+		"a published routes bundle with kinds and viewports":             {stRoutesViewportsVersion: fxRoutesViewportsFiles},
+		"a published contracts bundle with an entity map":                projects,
+		"a published contracts bundle a dependency points into":          projects,
+		"a published contracts bundle with a golden-master index":        githost,
+		"a published contracts bundle with a projection entity":          githost,
+		"a contracts site with excluded calls":                           excluded,
+		"a contracts site with an excluded-calls report":                 excluded,
+		"a contracts site with excluded calls and a golden-master index": excluded,
+		"a consumer-only contracts site":                                 consumerOnly,
+		"a consumer-only contracts site with an excluded-calls report":   consumerOnly,
+		"a consumer-only contracts site without golden masters":          consumerOnly,
 	}[state]
 }
 
@@ -769,8 +779,8 @@ func TestFixturesResponseHeaders(t *testing.T) {
 			}
 		}
 	}
-	if checked != 29 {
-		t.Errorf("%d operations with byte headers were checked, the index has 29", checked)
+	if checked != 34 {
+		t.Errorf("%d operations with byte headers were checked, the index has 34", checked)
 	}
 }
 
@@ -808,8 +818,8 @@ func TestFixturesAnswerFiles(t *testing.T) {
 			checked++
 		}
 	}
-	if checked != 10 {
-		t.Errorf("%d docs answer files were checked, the index has 10 (6 .json, 2 .md, .yml, .html)", checked)
+	if checked != 15 {
+		t.Errorf("%d docs answer files were checked, the index has 15 (11 .json, 2 .md, .yml, .html)", checked)
 	}
 }
 
@@ -870,8 +880,8 @@ func TestFixturesAnswerValues(t *testing.T) {
 			}
 		}
 	}
-	if docsVersions != 21 {
-		t.Errorf("%d docs version entries were checked, the answers have 21", docsVersions)
+	if docsVersions != 23 {
+		t.Errorf("%d docs version entries were checked, the answers have 23", docsVersions)
 	}
 	fxWant(t, "listDocsSiteSummaries sizeBytes",
 		fxAt(t, answer("a store holding one artifact of every kind|listDocsSiteSummaries"), "sites", 0, "sizeBytes"), len(fxDocsIndexHTML))
@@ -988,9 +998,10 @@ func TestFixturesStatesAndParams(t *testing.T) {
 		}
 	}
 	// The Java service's 54, the two inventory states, the apk state and the
-	// eight mirror states of this service.
-	if len(index.States) != 65 {
-		t.Errorf("the index has %d states, want 65", len(index.States))
+	// eight mirror states and the six excluded-calls contracts states of
+	// this service.
+	if len(index.States) != 71 {
+		t.Errorf("the index has %d states, want 71", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

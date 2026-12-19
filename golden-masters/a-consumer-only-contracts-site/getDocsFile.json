@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "application": "qits-stt",
+  "version": "2100.1.0",
+  "packages": [],
+  "excluded": {
+    "callSites": 2,
+    "mirror": []
+  }
+}

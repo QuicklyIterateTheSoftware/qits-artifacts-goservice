@@ -658,6 +658,231 @@ const fxGithostGetGitRepositoryJSON = `{
 }
 `
 
+// --- the contracts bundles with excluded calls (qits-3877) ---
+
+const (
+	// A service bundle that lists the outbound calls no pact holds, beside
+	// its golden masters, and a consumer-only bundle that lists only those
+	// calls (no golden-masters/ at all).
+	stExcludedContractsSite     = "@contracts/qits-events"
+	stConsumerOnlyContractsSite = "@contracts/qits-stt"
+	stContractsJSON             = "contracts.json"
+	stExcludedCallsPath         = "excluded-calls.json"
+)
+
+var (
+	stExcludedContractsMetadata = map[string]string{
+		stContentHashKey: "sha256:" + strings.Repeat("e", 64),
+		stCommitKey:      strings.Repeat("8", 40),
+		stRepositoryKey:  "qits-events-goservice",
+	}
+	stConsumerOnlyContractsMetadata = map[string]string{
+		stContentHashKey: "sha256:" + strings.Repeat("f", 64),
+		stCommitKey:      strings.Repeat("7", 40),
+		stRepositoryKey:  "qits-stt-service",
+	}
+)
+
+// fxExcludedContractsFiles are the files of @contracts/qits-events:
+// contracts.json with its excluded block, the excluded-calls report, the
+// golden-master index and its one answer file.
+var fxExcludedContractsFiles = map[string]string{
+	stContractsJSON:     fxEventsContractsJSON,
+	stExcludedCallsPath: fxEventsExcludedCallsJSON,
+	stGoldenIndexPath:   fxEventsGoldenIndexJSON,
+	"golden-masters/a-topic-with-events/listTopicEvents.json": fxEventsListTopicEventsJSON,
+}
+
+// fxConsumerOnlyContractsFiles are the files of @contracts/qits-stt, a
+// consumer-only repository: contracts.json and the excluded-calls report.
+var fxConsumerOnlyContractsFiles = map[string]string{
+	stContractsJSON:     fxSttContractsJSON,
+	stExcludedCallsPath: fxSttExcludedCallsJSON,
+}
+
+var (
+	fxExcludedContractsBundle     = fxTarGz(fxExcludedContractsFiles)
+	fxConsumerOnlyContractsBundle = fxTarGz(fxConsumerOnlyContractsFiles)
+)
+
+// stExcludedContractsBundles publishes both bundles with excluded calls, so
+// the catalog lists the two.
+func stExcludedContractsBundles(c *states.Context) error {
+	if err := stPublishDocs(c, stExcludedContractsSite, stDocsVersion, fxExcludedContractsBundle, stExcludedContractsMetadata); err != nil {
+		return err
+	}
+	return stPublishDocs(c, stConsumerOnlyContractsSite, stDocsVersion, fxConsumerOnlyContractsBundle, stConsumerOnlyContractsMetadata)
+}
+
+// contracts.json of qits-events: one package, four excluded call sites, and
+// two mirror rows, one of them a whole provider ("*").
+const fxEventsContractsJSON = `{
+  "formatVersion": 1,
+  "application": "qits-events",
+  "version": "2100.1.0",
+  "packages": [
+    {
+      "ecosystem": "npm",
+      "coordinate": "@qits/events-golden-masters",
+      "version": "2100.1.0",
+      "published": true
+    }
+  ],
+  "excluded": {
+    "callSites": 4,
+    "mirror": [
+      {
+        "provider": "qits-idp-service",
+        "operation": "deleteUser",
+        "reason": "the idp's users page deletes users"
+      },
+      {
+        "provider": "qits-observability-service",
+        "operation": "*",
+        "reason": "the mirror calls no door of it"
+      }
+    ]
+  }
+}
+`
+
+// The excluded-calls report of qits-events (the Go guard): a stale call site,
+// a call site made three times on two lines, a library and an exempt library.
+const fxEventsExcludedCallsJSON = `{
+  "formatVersion": 1,
+  "repository": "qits-events-goservice",
+  "guard": "go",
+  "excluded": [
+    {
+      "kind": "call-site",
+      "name": "internal/gone.Call",
+      "reason": "the old fan-out, removed with qits-3877",
+      "where": [],
+      "count": 0,
+      "stale": true
+    },
+    {
+      "kind": "call-site",
+      "name": "internal/probe.Ping",
+      "reason": "a liveness probe of the subscriber's own URL",
+      "where": [
+        "internal/probe/probe.go:42",
+        "internal/probe/probe.go:57"
+      ],
+      "count": 3,
+      "stale": false
+    },
+    {
+      "kind": "library",
+      "name": "telemetry.Setup",
+      "reason": "exports traces to the collector, no API of the platform",
+      "where": [
+        "main.go:31"
+      ],
+      "count": 1,
+      "stale": false
+    },
+    {
+      "kind": "library-exempt",
+      "name": "auth.SessionGate",
+      "reason": "the gate checks the token the edge already verified",
+      "where": [
+        "internal/api/router.go:18"
+      ],
+      "count": 1,
+      "stale": false
+    }
+  ]
+}
+`
+
+// The golden-master index of qits-events: one state.
+const fxEventsGoldenIndexJSON = `{
+  "formatVersion": 1,
+  "provider": "qits-events",
+  "states": [
+    {
+      "name": "a topic with events",
+      "slug": "a-topic-with-events",
+      "params": {
+        "topic": "qits-release"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listTopicEvents",
+          "method": "GET",
+          "path": "/events/api/topics/{topic}/events",
+          "status": 200,
+          "file": "a-topic-with-events/listTopicEvents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}
+`
+
+// The one answer file of that index.
+const fxEventsListTopicEventsJSON = `{
+  "topic": "qits-release",
+  "events": [
+    {
+      "type": "SCMRelease",
+      "count": 1
+    }
+  ]
+}
+`
+
+// contracts.json of qits-stt: no packages, two excluded call sites, no mirror rows.
+const fxSttContractsJSON = `{
+  "formatVersion": 1,
+  "application": "qits-stt",
+  "version": "2100.1.0",
+  "packages": [],
+  "excluded": {
+    "callSites": 2,
+    "mirror": []
+  }
+}
+`
+
+// The excluded-calls report of qits-stt (the Java guard): a call site and a library.
+const fxSttExcludedCallsJSON = `{
+  "formatVersion": 1,
+  "repository": "qits-stt-service",
+  "guard": "java",
+  "excluded": [
+    {
+      "kind": "call-site",
+      "name": "WhisperClient.transcribe",
+      "reason": "the speech model runs outside the platform",
+      "where": [
+        "src/main/java/eu/wohlben/qits/stt/WhisperClient.java:57"
+      ],
+      "count": 2,
+      "stale": false
+    },
+    {
+      "kind": "library",
+      "name": "java.net.http.HttpClient",
+      "reason": "downloads the model weights once at start",
+      "where": [
+        "src/main/java/eu/wohlben/qits/stt/ModelStore.java:31"
+      ],
+      "count": 1,
+      "stale": false
+    }
+  ]
+}
+`
+
 // --- the docs catalog ---
 
 // stCatalogVersion is one version of a catalog site: when the Java class
@@ -790,6 +1015,27 @@ func init() {
 	stRegister("a published contracts bundle with a projection entity", func() map[string]string {
 		return stContractsParams(stGithostContractsSite, stContractsEntities)
 	}, twoBundles)
+
+	// qits-3877: one state per file the landing app reads, all on the same
+	// two bundles with excluded calls.
+	stRegister("a contracts site with excluded calls", func() map[string]string {
+		return stContractsParams(stExcludedContractsSite, stContractsJSON)
+	}, stExcludedContractsBundles)
+	stRegister("a contracts site with an excluded-calls report", func() map[string]string {
+		return stContractsParams(stExcludedContractsSite, stExcludedCallsPath)
+	}, stExcludedContractsBundles)
+	stRegister("a contracts site with excluded calls and a golden-master index", func() map[string]string {
+		return stContractsParams(stExcludedContractsSite, stGoldenIndexPath)
+	}, stExcludedContractsBundles)
+	stRegister("a consumer-only contracts site", func() map[string]string {
+		return stContractsParams(stConsumerOnlyContractsSite, stContractsJSON)
+	}, stExcludedContractsBundles)
+	stRegister("a consumer-only contracts site with an excluded-calls report", func() map[string]string {
+		return stContractsParams(stConsumerOnlyContractsSite, stExcludedCallsPath)
+	}, stExcludedContractsBundles)
+	stRegister("a consumer-only contracts site without golden masters", func() map[string]string {
+		return stContractsParams(stConsumerOnlyContractsSite, stGoldenIndexPath)
+	}, stExcludedContractsBundles)
 
 	stRegister("a repository with published changelogs", stChangelogParams, func(c *states.Context) error {
 		return stPublishDocs(c, stChangelogSite, stChangelogVersion, fxChangelogBundle, map[string]string{stBranchKey: stDocsBranch})

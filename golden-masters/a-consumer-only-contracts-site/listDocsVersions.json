@@ -1,0 +1,17 @@
+{
+  "name": "@contracts/qits-stt",
+  "versions": [
+    {
+      "name": "@contracts/qits-stt",
+      "version": "2100.1.0",
+      "fileCount": 2,
+      "totalBytes": 799,
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "metadata": {
+        "content.hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "git.commit.hash": "7777777777777777777777777777777777777777",
+        "git.repository.name": "qits-stt-service"
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "repository": "qits-events-goservice",
+  "guard": "go",
+  "excluded": [
+    {
+      "kind": "call-site",
+      "name": "internal/gone.Call",
+      "reason": "the old fan-out, removed with qits-3877",
+      "where": [],
+      "count": 0,
+      "stale": true
+    },
+    {
+      "kind": "call-site",
+      "name": "internal/probe.Ping",
+      "reason": "a liveness probe of the subscriber's own URL",
+      "where": [
+        "internal/probe/probe.go:42",
+        "internal/probe/probe.go:57"
+      ],
+      "count": 3,
+      "stale": false
+    },
+    {
+      "kind": "library",
+      "name": "telemetry.Setup",
+      "reason": "exports traces to the collector, no API of the platform",
+      "where": [
+        "main.go:31"
+      ],
+      "count": 1,
+      "stale": false
+    },
+    {
+      "kind": "library-exempt",
+      "name": "auth.SessionGate",
+      "reason": "the gate checks the token the edge already verified",
+      "where": [
+        "internal/api/router.go:18"
+      ],
+      "count": 1,
+      "stale": false
+    }
+  ]
+}

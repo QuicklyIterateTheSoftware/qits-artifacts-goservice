@@ -1,0 +1,17 @@
+{
+  "name": "@contracts/qits-events",
+  "versions": [
+    {
+      "name": "@contracts/qits-events",
+      "version": "2100.1.0",
+      "fileCount": 4,
+      "totalBytes": 2414,
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "metadata": {
+        "content.hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "git.commit.hash": "8888888888888888888888888888888888888888",
+        "git.repository.name": "qits-events-goservice"
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "application": "qits-events",
+  "version": "2100.1.0",
+  "packages": [
+    {
+      "ecosystem": "npm",
+      "coordinate": "@qits/events-golden-masters",
+      "version": "2100.1.0",
+      "published": true
+    }
+  ],
+  "excluded": {
+    "callSites": 4,
+    "mirror": [
+      {
+        "provider": "qits-idp-service",
+        "operation": "deleteUser",
+        "reason": "the idp's users page deletes users"
+      },
+      {
+        "provider": "qits-observability-service",
+        "operation": "*",
+        "reason": "the mirror calls no door of it"
+      }
+    ]
+  }
+}

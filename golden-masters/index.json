@@ -3604,6 +3604,225 @@
           }
         }
       ]
+    },
+    {
+      "name": "a contracts site with excluded calls",
+      "slug": "a-contracts-site-with-excluded-calls",
+      "params": {
+        "path": "contracts.json",
+        "site": "@contracts/qits-events",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-contracts-site-with-excluded-calls/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "598",
+            "Content-Type": "application/json",
+            "ETag": "\"1cfd661cf5a5f11deac90c6ba17cb1e38d4e94355804631ce3bc0cd6b81c852b\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsSites",
+          "method": "GET",
+          "path": "/artifacts/docs/docs",
+          "status": 200,
+          "file": "a-contracts-site-with-excluded-calls/listDocsSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.sites[*].latestPublishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-contracts-site-with-excluded-calls/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a contracts site with an excluded-calls report",
+      "slug": "a-contracts-site-with-an-excluded-calls-report",
+      "params": {
+        "path": "excluded-calls.json",
+        "site": "@contracts/qits-events",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-contracts-site-with-an-excluded-calls-report/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "1059",
+            "Content-Type": "application/json",
+            "ETag": "\"2dc9373ebe498872f7d5b48f7556d9c891d689ff41c88615107476101c43c4d1\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a contracts site with excluded calls and a golden-master index",
+      "slug": "a-contracts-site-with-excluded-calls-and-a-golden-master-index",
+      "params": {
+        "path": "golden-masters/index.json",
+        "site": "@contracts/qits-events",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-contracts-site-with-excluded-calls-and-a-golden-master-index/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "651",
+            "Content-Type": "application/json",
+            "ETag": "\"3a55416a1ff98750c76a093d7335b58e89ddb080370d50c5850f1683fcc96039\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a consumer-only contracts site",
+      "slug": "a-consumer-only-contracts-site",
+      "params": {
+        "path": "contracts.json",
+        "site": "@contracts/qits-stt",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-consumer-only-contracts-site/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "155",
+            "Content-Type": "application/json",
+            "ETag": "\"7c62579e7edae0cb7ef75dcb26ecf50c4c157f56161b65af3fb43d7a31e43c11\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsVersions",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}",
+          "status": 200,
+          "file": "a-consumer-only-contracts-site/listDocsVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a consumer-only contracts site with an excluded-calls report",
+      "slug": "a-consumer-only-contracts-site-with-an-excluded-calls-report",
+      "params": {
+        "path": "excluded-calls.json",
+        "site": "@contracts/qits-stt",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "file": "a-consumer-only-contracts-site-with-an-excluded-calls-report/getDocsFile.json",
+          "responseHeaders": {
+            "Content-Length": "644",
+            "Content-Type": "application/json",
+            "ETag": "\"2aa24ea42a8c1f3b03f5153a764e20d8b41cf45b38aa4e6cc003b01e2c633ad8\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a consumer-only contracts site without golden masters",
+      "slug": "a-consumer-only-contracts-site-without-golden-masters",
+      "params": {
+        "path": "golden-masters/index.json",
+        "site": "@contracts/qits-stt",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getDocsFile",
+          "method": "GET",
+          "path": "/artifacts/docs/docs/{site}/-/{version}/{path}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
     }
   ]
 }

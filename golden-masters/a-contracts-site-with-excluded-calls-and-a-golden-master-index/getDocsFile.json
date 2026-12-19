@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "provider": "qits-events",
+  "states": [
+    {
+      "name": "a topic with events",
+      "slug": "a-topic-with-events",
+      "params": {
+        "topic": "qits-release"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listTopicEvents",
+          "method": "GET",
+          "path": "/events/api/topics/{topic}/events",
+          "status": 200,
+          "file": "a-topic-with-events/listTopicEvents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    }
+  ]
+}

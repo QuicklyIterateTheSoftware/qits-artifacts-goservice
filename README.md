@@ -60,7 +60,7 @@ authentication.
 | `QITS_INGRESS_TLS_ENABLED`, `QITS_INGRESS_CORS_ENABLED` | `true` | Switches for TLS and CORS. Neither turns the gate off. |
 | `QITS_ARTIFACTS_UPLOAD_IDLE_TIMEOUT`, `..._DOWNLOAD_STALL_TIMEOUT` | `1m` | A client that stands still loses the connection. |
 | `QITS_ARTIFACTS_TEMP_MAX_AGE` | `24h` | Age at which a leftover temp file is removed. |
-| `QITS_ARTIFACTS_MAX_BODY_SIZE` | `1088M` | The ceiling for every request body. |
+| `QITS_ARTIFACTS_MAX_BODY_SIZE` | `2112M` | The ceiling for every request body. |
 | `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
 | `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
 | `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |

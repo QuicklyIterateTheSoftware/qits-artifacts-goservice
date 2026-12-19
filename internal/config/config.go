@@ -29,8 +29,8 @@ var Required = []string{
 // The size caps of the Java service (java-surface.md, 14.6 and 18.8).
 const (
 	// BodyCeiling is the largest declared Content-Length any route accepts:
-	// 1 GiB (the OCI layer cap) plus 64 MiB. A longer request gets a bare 413.
-	BodyCeiling = 1088 << 20
+	// 2 GiB (the OCI layer cap) plus 64 MiB. A longer request gets a bare 413.
+	BodyCeiling = 2112 << 20
 	MiB         = 1 << 20
 	// DefaultIdle is the upload idle timeout and the download stall timeout.
 	DefaultIdle = time.Minute
@@ -56,7 +56,7 @@ type Limits struct {
 func DefaultLimits() Limits {
 	return Limits{
 		Body:        BodyCeiling,
-		OCILayer:    1024 * MiB,
+		OCILayer:    2048 * MiB,
 		OCIManifest: 4 * MiB,
 		NPMPublish:  32 * MiB,
 		Maven:       512 * MiB,

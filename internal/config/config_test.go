@@ -41,7 +41,7 @@ func TestLoadDefaults(t *testing.T) {
 	if c.DataDir != "/data" || c.TempDir() != "/data/.tmp" || c.Addr != ":8080" || c.TLSAddr != ":443" {
 		t.Errorf("defaults: %+v", c)
 	}
-	if c.Limits.Body != 1088<<20 || c.Limits.Maven != 512<<20 || c.Limits.NPMPublish != 32<<20 {
+	if c.Limits.Body != 2112<<20 || c.Limits.OCILayer != 2048<<20 || c.Limits.Maven != 512<<20 || c.Limits.NPMPublish != 32<<20 {
 		t.Errorf("limits: %+v", c.Limits)
 	}
 	if c.UploadIdleTimeout != time.Minute || c.DownloadStallTimeout != time.Minute || !c.SeedRepositories || !c.Ingress.TLS || !c.Ingress.CORS {

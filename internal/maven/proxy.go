@@ -187,6 +187,13 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		return
 	}
 
+	// If the referenced artifact is already cached locally, serve its checksum
+	// directly from stored hashes without hitting upstream a second time.
+	if digest, ok := h.cachedChecksumFallback(ctx, repository, path); ok {
+		httpkit.Text(w, http.StatusOK, digest)
+		return
+	}
+
 	// Cache miss: coalesce concurrent upstream fetches for the same artifact.
 	h.mu.Lock()
 	if call, ok := h.inflight[volumePath]; ok {

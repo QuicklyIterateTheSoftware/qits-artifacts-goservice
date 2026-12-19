@@ -74,10 +74,10 @@ func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
 		t.Fatalf("expected 1 upstream hit for cached jar, got %d", got)
 	}
 
-	// Upstream artifact checksum is cached verbatim, not re-derived.
+	// Checksum for a cached artifact is answered from stored hashes without hitting upstream.
 	rc, bc := s.Env.Request(t, "GET", "/artifacts/maven/central/org/example/lib/1.0.0/lib-1.0.0.jar.sha1", s.agent, "")
-	if rc.StatusCode != 200 || bc != "deadbeef" {
-		t.Fatalf("artifact checksum: %d %q", rc.StatusCode, bc)
+	if rc.StatusCode != 200 || bc != digest("sha1", "central jar bytes") || centralHits.Load() != 1 {
+		t.Fatalf("artifact checksum: %d %q hits=%d", rc.StatusCode, bc, centralHits.Load())
 	}
 
 	// Metadata caching, derived checksum, and 304 revalidation after TTL.

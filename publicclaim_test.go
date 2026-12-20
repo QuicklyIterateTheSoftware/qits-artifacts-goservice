@@ -86,7 +86,7 @@ func TestRunServesWithThePublicClaimOn(t *testing.T) {
 	}
 }
 
-// The claim's handler routes the two public prefixes and nothing else.
+// The claim's handler routes the three public prefixes and nothing else.
 func TestThePublicHandlerRoutesOnlyItsPrefixes(t *testing.T) {
 	h := publicHandler(&app.Deps{Log: quiet})
 	for _, p := range []string{"/artifacts/public/cli", "/artifacts/public/x/latest", "/artifacts/daemons/qits-platform-access-cli/1", "/artifacts/q/health/ready"} {
@@ -96,10 +96,13 @@ func TestThePublicHandlerRoutesOnlyItsPrefixes(t *testing.T) {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
 	}
-	// A path under the CLI prefix reaches the CLI handler, which 404s other names before any database read.
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/artifacts/public/cli/other/latest", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("other: %d", rec.Code)
+	// A path under the CLI or the companion prefix reaches its handler, which
+	// 404s other paths before any database read.
+	for _, p := range []string{"/artifacts/public/cli/other/latest", "/artifacts/public/companion", "/artifacts/public/companion/other/latest"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, rec.Code)
+		}
 	}
 }

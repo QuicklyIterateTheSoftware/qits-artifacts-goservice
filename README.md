@@ -20,6 +20,20 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   other method answer 404. qits-public caps a request at 5 minutes. Measured on 2026-12-19 (version 2026.1219.191039): the
   binary is 46,073,000 bytes, and a download through the public host took 10.9 s (about 4.2 MB/s), so
   the cap only bites below about 150 KB/s.
+- A third public prefix, `https://public.qits.<domain>/artifacts/public/companion` (qits-2749): the
+  network-access companion image, so a workstation joining with `qits onboarding` (no tunnel, no
+  session) can `docker load` it (`internal/oci/public.go`). The companion is the image
+  `qits/qits-network-access-goservice`, run with its companion entrypoint; that one image is the only
+  public one, a constant in code. GET and HEAD only: `/artifacts/public/companion/latest` streams the
+  newest release tag of it (`<year>.<month><day>.<time>` by number; `latest` and commit tags are no
+  release) as `application/x-tar` (`Content-Disposition: attachment;
+  filename="qits-network-access-goservice-<version>.tar"`, `Cache-Control: no-cache`), and
+  `/artifacts/public/companion/latest.json` answers `{name, image, version, reference, sha256,
+  sizeBytes, url}`. The tar is both a docker-archive (`manifest.json` with `RepoTags: [reference]`)
+  and an OCI image layout, of the linux/amd64 image when the tag names an index; the layers are the
+  store's compressed blobs, streamed, with every mtime 0, so the bytes are the same on every request
+  and match `sha256` and `sizeBytes`. The sha256 is summed once per release and process (one pass
+  over the blobs, kept in memory by manifest digest). Any other path and any other method answer 404.
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.
@@ -73,7 +87,7 @@ authentication.
 | `QITS_ARTIFACTS_MAX_BODY_SIZE` | `2112M` | The ceiling for every request body. |
 | `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
 | `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
-| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk` and `/artifacts/public/cli` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
+| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk`, `/artifacts/public/cli` and `/artifacts/public/companion` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |

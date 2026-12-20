@@ -27,6 +27,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/memlimit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/server"
 	"qits.wohlben.eu/qits-artifacts-goservice/migrations"
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -233,7 +234,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}
-	// The claim of /artifacts/public/apk on qits-public (qits-4176), beside
+	// The claim of the public prefixes on qits-public (qits-4176), beside
 	// the service's own server and never in its way. It releases and drains
 	// when ctx ends, alongside the server's own drain, or when the server
 	// fails.
@@ -250,7 +251,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 // some slack, as qits-githost-goservice.
 var publicClaimWait = 25 * time.Second
 
-// startPublicClaim claims apk.PublicPrefix and daemons.PublicPrefix on qits-public with the workload
+// startPublicClaim claims apk.PublicPrefix, daemons.PublicPrefix and oci.PublicPrefix on qits-public with the workload
 // certificate and serves publicHandler there until ctx ends (qits-4176). It runs
 // only with the switch on (QITS_PUBLIC_CLAIM_ENABLED, default true) and a
 // public address (QITS_DOMAIN); else it returns nil. Its failure only logs:
@@ -271,7 +272,7 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 	go func() {
 		defer close(done)
 		err := publicclaim.Serve(ctx, publicclaim.Options{
-			Prefixes: []string{apk.PublicPrefix, daemons.PublicPrefix},
+			Prefixes: []string{apk.PublicPrefix, daemons.PublicPrefix, oci.PublicPrefix},
 			Handler:  publicHandler(d),
 			Workload: workload,
 			Log:      log,
@@ -284,10 +285,11 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 }
 
 // publicHandler routes what the claim receives by prefix: the APK store's
-// public routes and the one public CLI binary. Nothing else is served: the
-// claim's handler is not the service's own mux.
+// public routes, the one public CLI binary and the one public image, the
+// network-access companion (qits-2749). Nothing else is served: the claim's
+// handler is not the service's own mux.
 func publicHandler(d *app.Deps) http.Handler {
-	apkPublic, cliPublic := apk.Public(d), daemons.Public(d)
+	apkPublic, cliPublic, companionPublic := apk.Public(d), daemons.Public(d), oci.Public(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
@@ -295,6 +297,8 @@ func publicHandler(d *app.Deps) http.Handler {
 			apkPublic.ServeHTTP(w, r)
 		case strings.HasPrefix(path, daemons.PublicPrefix+"/"):
 			cliPublic.ServeHTTP(w, r)
+		case strings.HasPrefix(path, oci.PublicPrefix+"/"):
+			companionPublic.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}

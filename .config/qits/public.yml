@@ -15,7 +15,16 @@
 # qits CLI) and /artifacts/public/cli/qits/latest.json (what that version is); everything else under
 # the prefix 404. No cookies. Only that one artifact is public, no other daemon and no explicit
 # version; the name qits maps to it as a constant in code.
+#
+# /artifacts/public/companion: anonymous, public routes only (internal/oci/public.go, qits-2749):
+# GET and HEAD /artifacts/public/companion/latest (the newest release of the image
+# qits/qits-network-access-goservice, which a workstation runs as its network-access companion, as a
+# tar docker load reads) and /artifacts/public/companion/latest.json (what that version is);
+# everything else under the prefix 404. No cookies. Only that one image is public, its linux/amd64
+# platform, no other image and no explicit version; the name is a constant in code. A workstation
+# joining with qits onboarding has no tunnel and no session yet.
 version: 1
 claims:
   - prefix: /artifacts/public/apk
   - prefix: /artifacts/public/cli
+  - prefix: /artifacts/public/companion

@@ -27,7 +27,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/maven` | `/artifacts/maven/` | built |
 | `internal/npm` | `/artifacts/npm/` | built |
 | `internal/gomod` | `/artifacts/go/` | built |
-| `internal/oci` | `/v2/` | built; distribution's filesystem driver at `/data/oci`, with the platform's own front (`http.go`) |
+| `internal/oci` | `/v2/`, and `/artifacts/public/companion/` on qits-public (`public.go`, claimed in `main.go`) | built; distribution's filesystem driver at `/data/oci`, with the platform's own front (`http.go`); public: qits-2749 |
 | `internal/docs` | `/artifacts/docs/` | built |
 | `internal/sbom` | `/artifacts/sboms/` | built |
 | `internal/daemons` | `/artifacts/daemons/`, and `/artifacts/public/cli/` on qits-public (`public.go`, claimed in `main.go`) | built (public: qits-4236) |

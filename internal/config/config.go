@@ -105,7 +105,8 @@ type Config struct {
 	AccessLog string
 	Limits    Limits
 	Ingress   Ingress
-	// PublicClaim turns the claim of /artifacts/public/apk on qits-public on
+	// PublicClaim turns the claim of /artifacts/public/apk, /artifacts/public/cli
+	// and /artifacts/public/companion on qits-public on
 	// (QITS_PUBLIC_CLAIM_ENABLED, default true; qits-4176). It needs a
 	// public address (QITS_DOMAIN) too.
 	PublicClaim bool

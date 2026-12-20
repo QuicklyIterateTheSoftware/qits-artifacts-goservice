@@ -226,3 +226,113 @@ func TestGoProxyCoalescesConcurrentMisses(t *testing.T) {
 		t.Fatalf("repeat read hit upstream: list=%d zip=%d", infoHits.Load(), zipHits.Load())
 	}
 }
+
+// lateCaller drives the losing interleaving: caller A leads and blocks in
+// upstream; caller B misses the cache while A is in flight and is parked
+// before coalescing; A finishes and stores; B is then released. B must serve
+// from the cache A filled rather than lead a second upstream fetch.
+func lateCaller(t *testing.T, upstreamURL, path, want string, entered, release chan struct{}, hits *atomic.Int32) {
+	t.Helper()
+	const timeout = 10 * time.Second
+	env := testkit.Start(t, testkit.Options{
+		Families: []app.Family{repositories.Family(), gomod.Family()},
+		Config: func(c *config.Config) {
+			c.Mirror.GoUpstream = upstreamURL
+			c.Mirror.GoDocumentTTL = 10 * time.Minute
+		},
+	})
+	agent := env.Idp.Agent(t)
+
+	var calls atomic.Int32
+	parked := make(chan struct{})
+	releaseB := make(chan struct{})
+	t.Cleanup(gomod.SetAfterCacheMiss(func(string, string) {
+		if calls.Add(1) == 2 {
+			close(parked)
+			<-releaseB
+		}
+	}))
+
+	type result struct {
+		status int
+		body   string
+	}
+	do := func() chan result {
+		c := make(chan result, 1)
+		go func() {
+			res, body := env.Request(t, "GET", path, agent, "")
+			c <- result{res.StatusCode, body}
+		}()
+		return c
+	}
+	wait := func(c chan result, what string) result {
+		select {
+		case r := <-c:
+			return r
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+			return result{}
+		}
+	}
+	waitCh := func(c chan struct{}, what string) {
+		select {
+		case <-c:
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+
+	a := do()
+	waitCh(entered, "caller A to reach upstream")
+	b := do()
+	waitCh(parked, "caller B to park after its cache miss")
+	close(release)
+	if r := wait(a, "caller A"); r.status != http.StatusOK || r.body != want {
+		t.Fatalf("caller A: %d %q", r.status, r.body)
+	}
+	close(releaseB)
+	if r := wait(b, "caller B"); r.status != http.StatusOK || r.body != want {
+		t.Fatalf("caller B: %d %q", r.status, r.body)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1", got)
+	}
+}
+
+func TestGoProxyDocumentLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/example.com/latedoc/@v/list" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		_, _ = w.Write([]byte("v1.0.0\n"))
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "/artifacts/go/golang/example.com/latedoc/@v/list", "v1.0.0\n", entered, release, &hits)
+}
+
+func TestGoProxyFileLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/example.com/latefile/@v/v1.0.0.zip" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		_, _ = w.Write([]byte("late-zip-bytes"))
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "/artifacts/go/golang/example.com/latefile/@v/v1.0.0.zip", "late-zip-bytes", entered, release, &hits)
+}

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,6 +93,11 @@ func (h *handler) serveSumdb(w http.ResponseWriter, r *http.Request, name, rest 
 	respond(w, res.StatusCode, ct, res.Header.Get("Cache-Control"), body)
 }
 
+// afterCacheMiss, when set (tests only), runs after a proxy request found the
+// cache empty and before it takes h.mu to coalesce. kind is "doc" or "file",
+// key the in-flight key.
+var afterCacheMiss atomic.Pointer[func(kind, key string)]
+
 func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, repository, module string, req request) {
 	ctx := r.Context()
 	q := h.d.Queries()
@@ -120,6 +126,9 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 	}
 
 	key := repository + ":" + module + ":" + docName
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("doc", key)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflightDoc[key]; ok {
 		h.mu.Unlock()
@@ -144,6 +153,22 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// The cache was read before taking the in-flight slot, so a leader that
+	// finished in between has already stored and left. Leaders store before
+	// their deferred cleanup, hence one re-read here is enough.
+	if row, rerr := q.MirrorGetGoDocument(ctx, store.MirrorGetGoDocumentParams{
+		Repository: repository,
+		ModulePath: module,
+		Name:       docName,
+	}); rerr == nil {
+		cached, hasCached = row, true
+		if now.Sub(row.FetchedAt.Time) <= h.d.Config.Mirror.GoDocumentTTL {
+			call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, []byte(row.Doc)
+			respond(w, http.StatusOK, ct, noCache, call.body)
+			return
+		}
+	}
 
 	rel := req.module + "/@v/list"
 	if docName == kindLatest {
@@ -295,6 +320,9 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 
 	// Cache miss: coalesce concurrent upstream fetches for the same module file.
 	flightKey := repository + ":" + module + "@" + version + "." + req.kind
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("file", flightKey)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflightFile[flightKey]; ok {
 		h.mu.Unlock()
@@ -319,6 +347,16 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// Re-read the store: a leader that finished between our first lookup and
+	// winning the slot has stored the file already (call.status stays 0, so
+	// followers serve the stored file too).
+	if again, aerr := q.GomodFilesOfVersion(ctx, key); aerr == nil {
+		if _, stored := kindsOf(again)[req.kind]; stored {
+			h.serveStoredProxyFile(w, r, repository, module, version, req.kind)
+			return
+		}
+	}
 
 	target, err := underURL(h.d.Config.Mirror.GoUpstream, req.module+"/@v/"+req.version+"."+req.kind)
 	if err != nil {

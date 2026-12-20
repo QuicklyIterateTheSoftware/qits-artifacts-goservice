@@ -7,7 +7,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-deployments-service",
+            "app": "qits-deployments-goservice",
             "operationId": "listPins"
           },
           "qits-trigger": {
@@ -115,6 +115,6 @@
     }
   },
   "provider": {
-    "name": "qits-deployments-service"
+    "name": "qits-deployments-goservice"
   }
 }

@@ -494,7 +494,12 @@ func (a *Adapter) Delete(ctx context.Context, plan engine.Plan, grace engine.Gra
 				}
 			}
 			now := im.tagCandidate(row)
-			if grace.Holds(now.StampedAt, now.Blobs) {
+			// Deleting a tag removes only the tag pointer, never its manifest or
+			// blobs. Check only the tag's own stamp (max(t.UpdatedAt, m.CreatedAt)):
+			// checking now.Blobs would read oci_manifest.pushed_at, which resets on
+			// every re-push of an identical digest under a newer tag and permanently
+			// withholds older tags pointing to that digest.
+			if grace.Young(now.StampedAt) {
 				results[i] = withheld
 				continue
 			}

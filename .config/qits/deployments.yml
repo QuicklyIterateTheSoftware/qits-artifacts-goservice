@@ -45,9 +45,10 @@ update_order: start-first
 volumes: private:data:/data
 
 # Measured: 8 concurrent 1 GiB layer pushes and pulls with maven, npm and go publishes pass at 96m;
-# at 64m the process is killed. Process memory (anon) peaks at about 55 MiB; the rest is page cache
-# and socket buffers, which the kernel reclaims at the cap. 256m keeps full speed and leaves room.
-memory: 256m
+# at 64m the process is killed. Process memory (anon) normally sits around 36-55 MiB, but spiked to
+# 133.6 MiB during large docs/sourcemaps publishes (~290 MB), causing 2 OOM kills at 256m when
+# overlapping with page cache. 512m (paired with cgroup-aware GOMEMLIMIT) leaves headroom.
+memory: 512m
 
 # Own database, the eventstream library's database, and its own idp client.
 resources: postgresql:db, postgresql:eventstream:qits_artifacts_goservice_eventstream, idp:client

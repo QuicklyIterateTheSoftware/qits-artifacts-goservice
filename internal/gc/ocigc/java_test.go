@@ -334,35 +334,37 @@ func TestJavaAChildOfATaggedIndexIsNoCandidate(t *testing.T) {
 }
 
 // Java: anIdentityWhoseBlobIsStillInsideTheGraceWindowIsWithheldWholeRowsIntact.
-// In Java the manifest's blob was young. The Go store has no row per blob;
-// the stamp of a manifest's bytes is pushed_at, the last PUT of the manifest.
+// In Java a blob's stored_at was immutable; the Go store has no row per blob
+// and uses oci_manifest.pushed_at, which moves on every re-PUT. Tag deletions
+// therefore check only max(updated_at, created_at) (see
+// TestRepushedManifestDoesNotWithholdOldTags), while untagged manifests still
+// honor pushed_at so an in-flight re-push is withheld whole.
 func TestJavaAnIdentityWithAYoungBlobIsWithheldWhole(t *testing.T) {
 	w := start(t)
-	doomed := w.push("qits-projects", shaA)
-	w.push("qits-projects", "2026.801.85448")
+	doomed := w.pushUntagged("qits-projects")
 	w.age(300 * 24 * time.Hour)
-	w.exec(`update oci_manifest set pushed_at = now() where digest = $1`, digestOf(t, doomed))
+	d := digestOf(t, doomed)
+	w.exec(`update oci_manifest set pushed_at = now() where digest = $1`, d)
 
+	id := "qits-projects@" + d
 	r := w.plan(pins.None())
-	if !equal(deadOf(r.plan), []string{"qits-projects:" + shaA}) {
+	if !equal(deadOf(r.plan), []string{id}) {
 		t.Fatalf("dead: %v", deadOf(r.plan))
 	}
 	applied := w.delete(r, settings.DefaultGrace)
-	if len(applied.Deleted) != 0 || !equal(named(applied.Withheld), []string{"qits-projects:" + shaA}) {
+	if len(applied.Deleted) != 0 || !equal(named(applied.Withheld), []string{id}) {
 		t.Fatalf("deleted %v, withheld %v", named(applied.Deleted), named(applied.Withheld))
 	}
 	// Withheld is not an error: it is the window working.
 	if len(applied.Errors) != 0 || len(applied.Freed) != 0 {
 		t.Fatalf("errors %v, freed %v", applied.Errors, applied.Freed)
 	}
-	if _, ok := w.tagRow("qits-projects", shaA); !ok || !w.tagOnDisk("qits-projects", shaA) {
-		t.Fatal("the withheld tag is gone")
+	if !w.manifestRow("qits-projects", d) || !w.revisionLinked("qits-projects", d) {
+		t.Fatal("the withheld manifest is gone")
 	}
-	// The dry run says the same: the blobs of the withheld tag are held
-	// by its manifest anyway.
 	grace := engine.GraceAt(time.Now(), settings.DefaultGrace)
-	if f := r.plan.Figures("", &grace); len(f.Sweepable) != 0 {
-		t.Fatalf("sweepable: %+v", f.Sweepable)
+	if f := r.plan.Figures("", &grace); len(f.Sweepable) != 0 || len(f.Withheld) == 0 {
+		t.Fatalf("figures: sweepable=%+v withheld=%+v", f.Sweepable, f.Withheld)
 	}
 }
 

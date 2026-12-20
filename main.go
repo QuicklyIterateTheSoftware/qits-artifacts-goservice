@@ -26,6 +26,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/memlimit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/server"
 	"qits.wohlben.eu/qits-artifacts-goservice/migrations"
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -80,6 +81,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	defer shutdown(context.Background())
 	log := newLogger(Publisher, exporting, os.Stderr)
 	slog.SetDefault(log)
+	if hard, soft := memlimit.Apply("/sys/fs/cgroup"); hard > 0 {
+		log.Info("cgroup memory limit applied", "hardBytes", hard, "softBytes", soft)
+	}
 	// Runs before the shutdown above, so the cause also reaches the
 	// telemetry endpoint.
 	defer func() {

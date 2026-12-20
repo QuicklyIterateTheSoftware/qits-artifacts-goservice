@@ -261,6 +261,34 @@ func TestAYoungPushIsWithheld(t *testing.T) {
 	}
 }
 
+// Re-pushing the same manifest digest under a newer tag refreshes
+// oci_manifest.pushed_at, which must not withhold older tags pointing to that
+// digest: removing a tag never deletes its manifest or blobs.
+func TestRepushedManifestDoesNotWithholdOldTags(t *testing.T) {
+	w := start(t)
+	img := newImage(w.t, 600)
+	for _, tag := range []string{"2026.801.1", "2026.802.1", "2026.803.1"} {
+		w.pushAs(img, "base", tag)
+	}
+	w.age(month)
+	w.pushAs(img, "base", "2026.804.1")
+
+	r := w.plan(pins.None())
+	wantDead := sorted("base:2026.801.1", "base:2026.802.1")
+	if !equal(deadOf(r.plan), wantDead) {
+		t.Fatalf("dead = %v, want %v", deadOf(r.plan), wantDead)
+	}
+	applied := w.delete(r, settings.DefaultGrace)
+	if !equal(named(applied.Deleted), wantDead) || len(applied.Withheld) != 0 || len(applied.Errors) != 0 {
+		t.Fatalf("applied: %+v", applied)
+	}
+	for _, ref := range []string{"base:2026.803.1", "base:2026.804.1"} {
+		if !w.pulls(ref) {
+			t.Fatalf("%s does not pull", ref)
+		}
+	}
+}
+
 // A tag that was pushed again between the plan and the delete names
 // another image than the plan judged. It is kept, also with no grace
 // period at all.

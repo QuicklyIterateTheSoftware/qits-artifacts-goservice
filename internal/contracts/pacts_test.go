@@ -16,6 +16,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	certificatesgoldenmasters "qits.wohlben.eu/qits-certificates-golden-masters"
+	deploymentsgoldenmasters "qits.wohlben.eu/qits-deployments-goservice-golden-masters"
 	eventsgoldenmasters "qits.wohlben.eu/qits-events-golden-masters"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	idpgoldenmasters "qits.wohlben.eu/qits-idp-golden-masters"
@@ -117,7 +118,7 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 		})
 	}
 	return []contracts.ConsumerPact{
-		pact(contracts.MustReadGoldenMasters(t, copied("qits-deployments-golden-masters"), "qits-deployments-service"), 0,
+		pact(contracts.MustReadGoldenMasters(t, deploymentsgoldenmasters.FS, "qits-deployments-goservice"), 0,
 			"an application deployed in an environment", "listPins", "/pins",
 			// An application usually pins two versions: current and rollback.
 			[]string{"pins[].shas"},

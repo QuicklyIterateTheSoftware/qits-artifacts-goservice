@@ -245,7 +245,7 @@ func TestRunRefusesToStart(t *testing.T) {
 			return map[string]string{"QITS_RESOURCE_DB_URL": schema(t, "create table repository (x int)")}
 		}, "repository"},
 		{"an eventstream database that is not there", func(t *testing.T) map[string]string {
-			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": strings.Replace(pgtest.DSN(t), "/postgres?", "/no_such_db?", 1)}
+			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": otherDatabase(t, pgtest.DSN(t), "no_such_db")}
 		}, "no_such_db"},
 		{"a data directory below a file", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_ARTIFACTS_DATA_DIR": filepath.Join(file, "data")}
@@ -297,4 +297,17 @@ func ownGrant(t *testing.T, idp *testkit.Idp) (url string, grants *atomic.Int32)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/idp", grants
+}
+
+// otherDatabase is dsn naming the database name instead. It swaps the URL's
+// path rather than a "/postgres" substring, so it holds whatever database
+// pgtest hands out.
+func otherDatabase(t *testing.T, dsn, name string) string {
+	t.Helper()
+	u, err := neturl.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	return u.String()
 }

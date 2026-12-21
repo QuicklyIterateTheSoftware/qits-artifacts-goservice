@@ -42,7 +42,7 @@ func TestTheBinaryNamesAFailedStartOnStderr(t *testing.T) {
 			return map[string]string{"QITS_RESOURCE_DB_URL": schema(t, "create table repository (x int)")}
 		}, "repository"},
 		{"a database that does not exist", func(t *testing.T) map[string]string {
-			return map[string]string{"QITS_RESOURCE_DB_URL": strings.Replace(pgtest.DSN(t), "/postgres?", "/no_such_db?", 1)}
+			return map[string]string{"QITS_RESOURCE_DB_URL": otherDatabase(t, pgtest.DSN(t), "no_such_db")}
 		}, "no_such_db"},
 		{"a port in use", func(*testing.T) map[string]string { return map[string]string{"QITS_HTTP_ADDR": busy.Addr().String()} }, "address already in use"},
 		{"a volume below a file", func(*testing.T) map[string]string {

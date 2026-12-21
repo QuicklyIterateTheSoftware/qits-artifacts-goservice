@@ -88,6 +88,11 @@ type Registry struct {
 	tokenMu sync.Mutex
 	tokens  map[string]cachedToken
 
+	// tagListMu guards tagLists: the upstream tag lists of mirrored images,
+	// by <repository>/<image> (mirror_tags.go).
+	tagListMu sync.Mutex
+	tagLists  map[string]cachedTagList
+
 	// app is distribution's handler. ns and driver are the same objects it
 	// works on, handed out by the capture middleware below.
 	app    *handlers.App
@@ -164,7 +169,7 @@ func open(d *app.Deps) (*Registry, error) {
 	}
 	g := &Registry{
 		volume: d.Volume, db: db, limits: d.Config.Limits, mirror: d.Config.Mirror,
-		upstream: proxyhttp.NewClient(), tokens: map[string]cachedToken{},
+		upstream: proxyhttp.NewClient(), tokens: map[string]cachedToken{}, tagLists: map[string]cachedTagList{},
 		idle: d.Config.UploadIdleTimeout, stall: d.Config.DownloadStallTimeout,
 		log: log, now: d.Clock, dir: dir,
 	}

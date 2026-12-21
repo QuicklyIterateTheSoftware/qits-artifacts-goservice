@@ -747,6 +747,11 @@ paths:
     get:
       operationId: listImageTags
       summary: "The tags of one image, paged by n and last."
+      description: "A hosted (oci-images) repository answers the tags in its store.\
+        \ A mirror (oci-mirror) repository answers the tags its upstream registry\
+        \ lists for the image (every upstream page, kept for QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL,\
+        \ default 1h) merged with the tags pulled through the mirror; an upstream\
+        \ that cannot be asked contributes nothing, and the local tags are answered."
       parameters:
       - name: name
         in: path
@@ -763,8 +768,9 @@ paths:
           type: string
       responses:
         "200":
-          description: "{name, tags:[tag]}; an empty list for a name nothing was pushed\
-            \ under."
+          description: "{name, tags:[tag]}, sorted, with a Link rel=\"next\" when\
+            \ n cut the list; an empty list for a name nothing was pushed under (on\
+            \ a mirror: that neither the upstream nor the mirror knows)."
   /artifacts/go/go/{module}/@v/list:
     get:
       operationId: listGoModuleVersions

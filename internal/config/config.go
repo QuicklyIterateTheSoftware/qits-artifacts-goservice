@@ -127,13 +127,17 @@ type Mirror struct {
 	GoDocumentTTL           time.Duration
 	OCIEndpointOverride     string
 	OCITagTTL               time.Duration
-	OCIManifestTimeout      time.Duration
-	OCIBlobTimeout          time.Duration
-	EvictionEnabled         bool
-	EvictionDryRun          bool
-	EvictionWindows         map[string]time.Duration // wire type -> duration
-	EvictionOCIConfigPins   []string
-	EvictionGracePeriod     time.Duration
+	// OCITagListTTL is how long the upstream tag list of a mirrored image
+	// is kept in memory before GET /v2/<name>/tags/list asks the upstream
+	// again (QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL, default 1h).
+	OCITagListTTL         time.Duration
+	OCIManifestTimeout    time.Duration
+	OCIBlobTimeout        time.Duration
+	EvictionEnabled       bool
+	EvictionDryRun        bool
+	EvictionWindows       map[string]time.Duration // wire type -> duration
+	EvictionOCIConfigPins []string
+	EvictionGracePeriod   time.Duration
 }
 
 // DefaultMirror returns the shipped pull-through cache and eviction defaults.
@@ -153,6 +157,7 @@ func DefaultMirror() Mirror {
 		GoSumdbUpstream:    "https://sum.golang.org",
 		GoDocumentTTL:      30 * time.Minute,
 		OCITagTTL:          time.Hour,
+		OCITagListTTL:      time.Hour,
 		OCIManifestTimeout: 30 * time.Second,
 		OCIBlobTimeout:     10 * time.Minute,
 		EvictionEnabled:    true,
@@ -298,6 +303,7 @@ func Load() (Config, error) {
 	c.Mirror.GoDocumentTTL = dur("QITS_ARTIFACTS_GO_PROXY_DOCUMENT_TTL", c.Mirror.GoDocumentTTL)
 	c.Mirror.OCIEndpointOverride = strings.TrimRight(text("QITS_ARTIFACTS_OCI_MIRROR_ENDPOINT_OVERRIDE", ""), "/")
 	c.Mirror.OCITagTTL = dur("QITS_ARTIFACTS_OCI_MIRROR_TAG_TTL", c.Mirror.OCITagTTL)
+	c.Mirror.OCITagListTTL = dur("QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL", c.Mirror.OCITagListTTL)
 	c.Mirror.OCIManifestTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_MANIFEST_TIMEOUT", c.Mirror.OCIManifestTimeout)
 	c.Mirror.OCIBlobTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_BLOB_TIMEOUT", c.Mirror.OCIBlobTimeout)
 	c.Mirror.EvictionEnabled = flag("QITS_MIRROR_EVICTION_ENABLED", c.Mirror.EvictionEnabled)

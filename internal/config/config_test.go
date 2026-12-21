@@ -104,3 +104,21 @@ func TestMavenUpstreamsFor(t *testing.T) {
 		t.Fatalf("custom central upstreams = %v", c)
 	}
 }
+
+func TestLoadOCITagListTTL(t *testing.T) {
+	setRequired(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mirror.OCITagListTTL != time.Hour {
+		t.Errorf("default OCITagListTTL = %v, want 1h", c.Mirror.OCITagListTTL)
+	}
+	t.Setenv("QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL", "15m")
+	if c, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Mirror.OCITagListTTL != 15*time.Minute {
+		t.Errorf("OCITagListTTL = %v, want 15m", c.Mirror.OCITagListTTL)
+	}
+}

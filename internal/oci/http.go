@@ -107,7 +107,7 @@ func (g *Registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case resolved.kind == v2.RouteNameManifest:
 			g.readMirrorManifest(w, req, resolved)
 		case resolved.kind == v2.RouteNameTags:
-			g.listTags(w, req, resolved)
+			g.listMirrorTags(w, req, resolved)
 		case resolved.kind == v2.RouteNameBlob:
 			g.readMirrorBlob(w, req, resolved)
 		default:
@@ -176,38 +176,66 @@ type tagPage struct {
 	Tags []string `json:"tags"`
 }
 
-// listTags answers GET /v2/<name>/tags/list: the tags in the store. An
-// image nobody pushed
+// listTags answers GET /v2/<name>/tags/list for a hosted (oci-images)
+// repository: the tags in the store, nothing else. An image nobody pushed
 // answers 200 with an empty list (a pact of qits-maintenance reads it so);
-// distribution alone would answer 404 NAME_UNKNOWN.
+// distribution alone would answer 404 NAME_UNKNOWN. A mirror repository is
+// answered by listMirrorTags instead (mirror_tags.go).
 func (g *Registry) listTags(w http.ResponseWriter, r *http.Request, rt route) {
-	q := r.URL.Query()
-	limit := -1
-	if n := q.Get("n"); n != "" {
-		parsed, err := strconv.Atoi(n)
-		if err != nil || parsed < 0 {
-			writeError(w, http.StatusBadRequest, "PAGINATION_NUMBER_INVALID", "invalid number of results requested", map[string]any{"n": n})
-			return
-		}
-		limit = parsed
+	limit, ok := tagLimit(w, r)
+	if !ok {
+		return
 	}
-	ctx := r.Context()
 	set := map[string]struct{}{}
-	repo, err := g.repository(ctx, rt.name)
-	if err == nil {
-		local, err := repo.Tags(ctx).All(ctx)
-		var unknown distribution.ErrRepositoryUnknown
-		if err != nil && !errors.As(err, &unknown) {
-			g.log.Error("oci: could not list the tags", "name", rt.name, "error", err)
-			writeError(w, http.StatusInternalServerError, "UNKNOWN", "the tags could not be listed", nil)
-			return
-		}
-		for _, t := range local {
-			set[t] = struct{}{}
-		}
+	if !g.addLocalTags(w, r, rt, set) {
+		return
 	}
+	writeTagPage(w, r, rt, set, limit)
+}
+
+// tagLimit reads the client's n: -1 when it gave none. A bad n is answered
+// 400 here, and ok is false.
+func tagLimit(w http.ResponseWriter, r *http.Request) (limit int, ok bool) {
+	n := r.URL.Query().Get("n")
+	if n == "" {
+		return -1, true
+	}
+	parsed, err := strconv.Atoi(n)
+	if err != nil || parsed < 0 {
+		writeError(w, http.StatusBadRequest, "PAGINATION_NUMBER_INVALID", "invalid number of results requested", map[string]any{"n": n})
+		return 0, false
+	}
+	return parsed, true
+}
+
+// addLocalTags adds the tags in the store under rt.name to set. A name the
+// store does not know adds nothing. A store that cannot be read is answered
+// 500 here, and the result is false.
+func (g *Registry) addLocalTags(w http.ResponseWriter, r *http.Request, rt route, set map[string]struct{}) bool {
+	ctx := r.Context()
+	repo, err := g.repository(ctx, rt.name)
+	if err != nil {
+		return true
+	}
+	local, err := repo.Tags(ctx).All(ctx)
+	var unknown distribution.ErrRepositoryUnknown
+	if err != nil && !errors.As(err, &unknown) {
+		g.log.Error("oci: could not list the tags", "name", rt.name, "error", err)
+		writeError(w, http.StatusInternalServerError, "UNKNOWN", "the tags could not be listed", nil)
+		return false
+	}
+	for _, t := range local {
+		set[t] = struct{}{}
+	}
+	return true
+}
+
+// writeTagPage answers one page of the tags in set: sorted, after the
+// client's last, at most limit of them (all for -1), with a Link to the
+// next page when there is more.
+func writeTagPage(w http.ResponseWriter, r *http.Request, rt route, set map[string]struct{}, limit int) {
 	tags := make([]string, 0, len(set))
-	last := q.Get("last")
+	last := r.URL.Query().Get("last")
 	for t := range set {
 		if t > last {
 			tags = append(tags, t)

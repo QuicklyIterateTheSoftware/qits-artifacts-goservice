@@ -3,6 +3,7 @@
 // itself:
 //
 //	TestOpenAPI             docs/openapi.yml against the registered routes
+//	TestRoles               who may call each operation of docs/openapi.yml (roles_test.go)
 //	TestGoldenMasters       the Java recordings in golden-masters/, replayed (golden_test.go)
 //	TestConsumerPacts       the pacts the consumers published for contracts.provider
 //	TestOwnPacts            pacts/: this service's own calls (pacts_test.go)
@@ -45,7 +46,10 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 )
 
-func TestMain(m *testing.M) { testkit.Main(m) }
+func TestMain(m *testing.M) {
+	contracts.RoleFindingsFail = true
+	testkit.Main(m)
+}
 
 // TestOpenAPI keeps docs/openapi.yml in step with the routes. The routes the
 // Java service leaves out of its document (app.Family.Hidden) are left out

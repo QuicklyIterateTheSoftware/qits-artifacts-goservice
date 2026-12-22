@@ -25,6 +25,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DocsSiteCatalog"
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
   /artifacts/docs/{repository}/{site}:
     get:
       operationId: listDocsVersions
@@ -52,6 +53,7 @@ paths:
                 $ref: "#/components/schemas/DocsVersionList"
         "404":
           description: No such site.
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
   /artifacts/docs/{repository}/{site}/-/{version}:
     get:
       operationId: getDocsVersion
@@ -83,6 +85,7 @@ paths:
                 $ref: "#/components/schemas/DocsVersionDetail"
         "404":
           description: No such version.
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
     put:
       operationId: putDocs
       summary: Publishes one version of a docs site from a .tar.gz bundle. X-Artifacts-Meta-<key>
@@ -115,8 +118,13 @@ paths:
         "201":
           description: "The receipt, {name, version, fileCount, totalBytes, publishedAt,\
             \ metadata?}."
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
         "409":
           description: The version exists; versions are immutable.
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/docs/{repository}/{site}/-/{version}/{path}:
     get:
       operationId: getDocsFile
@@ -156,6 +164,7 @@ paths:
                 format: binary
         "404":
           description: No such file.
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too, so that the docs reader can show images."
   /artifacts/sboms/{packageType}/{packageName}:
     get:
       operationId: listSbomVersions
@@ -183,6 +192,7 @@ paths:
                 $ref: "#/components/schemas/SbomVersionList"
         "404":
           description: No SBOM for the package.
+      x-qits-any-caller: Every client reads the published SBOMs.
   /artifacts/sboms/{packageType}/{packageName}/-/{version}:
     get:
       operationId: getSbom
@@ -209,6 +219,7 @@ paths:
           description: "The document, application/vnd.cyclonedx+json."
         "404":
           description: No document for the release.
+      x-qits-any-caller: Every client reads the published SBOMs.
     head:
       operationId: headSbom
       summary: Whether a document is published for one release; its digest in Docker-Content-Digest.
@@ -234,6 +245,7 @@ paths:
           description: Published.
         "404":
           description: Not published.
+      x-qits-any-caller: Every client reads the published SBOMs.
     put:
       operationId: putSbom
       summary: Publishes the CycloneDX document of one release. First write wins.
@@ -267,6 +279,11 @@ paths:
         "200":
           description: "A document was already published; the receipt of the stored\
             \ one, with alreadyPublished: true."
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/daemons/{daemon}/{version}:
     get:
       operationId: getDaemon
@@ -287,6 +304,7 @@ paths:
           description: The binary.
         "404":
           description: Not published.
+      x-qits-any-caller: Every node, container and CLI downloads the published daemons.
     head:
       operationId: headDaemon
       summary: Whether one daemon version is published; its digest in Docker-Content-Digest
@@ -307,6 +325,7 @@ paths:
           description: Published.
         "404":
           description: Not published.
+      x-qits-any-caller: Every node, container and CLI downloads the published daemons.
     put:
       operationId: putDaemon
       summary: Publishes one daemon binary version.
@@ -331,8 +350,13 @@ paths:
       responses:
         "201":
           description: "The receipt, {name, version, digest, sizeBytes, publishedAt}."
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
         "409":
           description: The version exists; versions are immutable.
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/apk/{name}/{version}:
     get:
       operationId: getApk
@@ -431,6 +455,8 @@ paths:
             \ certificateSha256, publishedAt}."
         "400":
           description: A header is missing or malformed, or the body is empty.
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
         "409":
           description: The version exists; versions are immutable.
         "413":
@@ -468,6 +494,7 @@ paths:
             \ when none was recorded."
         "404":
           description: No such version.
+      x-qits-any-caller: A publisher compares its build with what is published.
   /artifacts/content-hashes/{type}/{name}/-/newest:
     get:
       operationId: getNewestContentHash
@@ -493,6 +520,7 @@ paths:
           description: "{ecosystem, name, version, contentHash}."
         "404":
           description: No version of the package exists.
+      x-qits-any-caller: A publisher compares its build with what is published.
   /artifacts/maven/{repository}/{groupPath}/{artifact}/maven-metadata.xml:
     get:
       operationId: getMavenMetadata
@@ -520,6 +548,7 @@ paths:
             \ deployed version."
         "404":
           description: Nothing is deployed under the artifact.
+      x-qits-any-caller: Every build resolves Maven packages here.
   /artifacts/maven/{repository}/{groupPath}/{artifact}/{version}/{file}:
     get:
       operationId: getMavenFile
@@ -555,6 +584,7 @@ paths:
           description: The file's bytes.
         "404":
           description: Not deployed.
+      x-qits-any-caller: Every build resolves Maven packages here.
     put:
       operationId: putMavenFile
       summary: Deploys one file of a maven version. X-Artifacts-Content-Hash on the
@@ -596,8 +626,11 @@ paths:
         "201":
           description: "Deployed, or the same bytes were already deployed."
         "403":
-          description: Different bytes are already deployed at the path; releases
-            are immutable.
+          description: "Different bytes are already deployed at the path; releases\
+            \ are immutable. Or not a CI run: every other caller is refused, qits:system and qits:admin too."
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/npm/{repository}/{package}:
     get:
       operationId: getNpmPackument
@@ -620,6 +653,7 @@ paths:
             \ dist}}, time}."
         "404":
           description: No such package.
+      x-qits-any-caller: Every build resolves npm packages here.
     put:
       operationId: putNpmPackage
       summary: "Publishes one version of a package, as npm publish sends it (the tarball\
@@ -645,7 +679,10 @@ paths:
         "201":
           description: Published.
         "403":
-          description: The version exists; versions are immutable.
+          description: "The version exists; versions are immutable. Or not a CI run: every other caller is refused, qits:system and qits:admin too."
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/npm/{repository}/{package}/-/{tarball}:
     head:
       operationId: headNpmTarball
@@ -671,6 +708,7 @@ paths:
           description: Published.
         "404":
           description: Not published.
+      x-qits-any-caller: Every build resolves npm packages here.
   /artifacts/npm/{repository}/-/package/{package}/dist-tags/{tag}:
     put:
       operationId: putNpmDistTag
@@ -701,8 +739,13 @@ paths:
       responses:
         "200":
           description: The tag moved.
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
         "404":
           description: No such package or version.
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /v2/{name}/manifests/{reference}:
     get:
       operationId: getImageManifest
@@ -724,6 +767,7 @@ paths:
           description: The manifest; its digest in Docker-Content-Digest.
         "404":
           description: MANIFEST_UNKNOWN or NAME_UNKNOWN.
+      x-qits-any-caller: Every node and build pulls images here.
     head:
       operationId: headImageManifest
       summary: Whether an image tag or digest resolves; its digest in Docker-Content-Digest.
@@ -743,6 +787,7 @@ paths:
           description: Resolves.
         "404":
           description: MANIFEST_UNKNOWN or NAME_UNKNOWN.
+      x-qits-any-caller: Every node and build pulls images here.
   /v2/{name}/tags/list:
     get:
       operationId: listImageTags
@@ -771,6 +816,7 @@ paths:
           description: "{name, tags:[tag]}, sorted, with a Link rel=\"next\" when\
             \ n cut the list; an empty list for a name nothing was pushed under (on\
             \ a mirror: that neither the upstream nor the mirror knows)."
+      x-qits-any-caller: Every node and build pulls images here.
   /artifacts/go/go/{module}/@v/list:
     get:
       operationId: listGoModuleVersions
@@ -788,6 +834,7 @@ paths:
           description: "text/plain, one version per line, in semver order."
         "404":
           description: No version of the module is published.
+      x-qits-any-caller: Every build resolves Go modules here.
   /artifacts/go/go/{module}/@v/{version}.mod:
     put:
       operationId: putGoModuleMod
@@ -815,6 +862,11 @@ paths:
       responses:
         "201":
           description: Stored (text/plain `stored`).
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/go/go/{module}/@v/{version}.zip:
     put:
       operationId: putGoModuleZip
@@ -849,6 +901,11 @@ paths:
       responses:
         "201":
           description: Stored (text/plain `stored`).
+        "403":
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
+      security:
+      - SecurityScheme:
+        - qits:ci-run
   /artifacts/api/applications/{application}/purge:
     post:
       operationId: purgeApplication
@@ -1950,6 +2007,197 @@ paths:
         - qits:admin
         - qits:system
         - qits:agent
+        - qits:ci-run
+# The routes a handler serves below one prefix, for every method and path that
+# has no operation under paths. The credential is a Bearer or a Basic one
+# (docker, npm, maven and go send Basic); a publish takes a Bearer only.
+x-qits-subtrees:
+  /artifacts/apk:
+    get:
+      operationId: apkRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: apkRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/apk/:
+    get:
+      operationId: apkRead
+      x-qits-any-caller: "Every path without an operation of its own answers 404. The packages themselves need a role."
+    head:
+      operationId: apkReadHead
+      x-qits-any-caller: "Every path without an operation of its own answers 404. The packages themselves need a role."
+    put:
+      operationId: apkPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/content-hashes:
+    get:
+      operationId: contentHashRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: contentHashRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/content-hashes/:
+    get:
+      operationId: contentHashRead
+      x-qits-any-caller: "A publisher compares its build with what is published."
+    head:
+      operationId: contentHashReadHead
+      x-qits-any-caller: "A publisher asks whether a version exists."
+  /artifacts/daemons:
+    get:
+      operationId: daemonRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: daemonRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/daemons/:
+    get:
+      operationId: daemonRead
+      x-qits-any-caller: "Every node, container and CLI downloads the published daemons."
+    head:
+      operationId: daemonReadHead
+      x-qits-any-caller: "Every node, container and CLI downloads the published daemons."
+    put:
+      operationId: daemonPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/docs:
+    get:
+      operationId: docsRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: docsRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/docs/:
+    get:
+      operationId: docsRead
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
+    head:
+      operationId: docsReadHead
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
+    put:
+      operationId: docsPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/go:
+    get:
+      operationId: goRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: goRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/go/:
+    get:
+      operationId: goRead
+      x-qits-any-caller: "Every build resolves Go modules here: hosted ones and the cached ones of the proxy."
+    head:
+      operationId: goReadHead
+      x-qits-any-caller: "Every build resolves Go modules here: hosted ones and the cached ones of the proxy."
+    put:
+      operationId: goPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/maven:
+    get:
+      operationId: mavenRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: mavenRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/maven/:
+    get:
+      operationId: mavenRead
+      x-qits-any-caller: "Every build resolves Maven packages here: hosted ones and the cached ones of the proxies."
+    head:
+      operationId: mavenReadHead
+      x-qits-any-caller: "Every build resolves Maven packages here: hosted ones and the cached ones of the proxies."
+    put:
+      operationId: mavenPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/npm:
+    get:
+      operationId: npmRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: npmRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/npm/:
+    get:
+      operationId: npmRead
+      x-qits-any-caller: "Every build resolves npm packages here: hosted ones and the cached ones of the proxy."
+    head:
+      operationId: npmReadHead
+      x-qits-any-caller: "Every build resolves npm packages here: hosted ones and the cached ones of the proxy."
+    put:
+      operationId: npmPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/q/:
+    get:
+      operationId: probesAndApiDocument
+      x-qits-any-caller: "Health and below needs no sign-in: /artifacts/q/health, /live, /ready and /started. The API document and swagger-ui need any valid credential, or a live browser session (the qits-session cookie)."
+  /artifacts/sboms:
+    get:
+      operationId: sbomRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: sbomRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/sboms/:
+    get:
+      operationId: sbomRead
+      x-qits-any-caller: "Every client reads the published SBOMs."
+    head:
+      operationId: sbomReadHead
+      x-qits-any-caller: "Every client reads the published SBOMs."
+    put:
+      operationId: sbomPublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+  /artifacts/token:
+    get:
+      operationId: registryToken
+      x-qits-any-caller: "It answers 401 to everybody. docker gets its token at /token, which the gate serves."
+    post:
+      operationId: registryTokenPost
+      x-qits-any-caller: "It answers 401 to everybody. docker gets its token at /token, which the gate serves."
+  /v2:
+    get:
+      operationId: imageRoot
+      x-qits-any-caller: "The version check of the registry API, which docker sends to test its credential."
+    head:
+      operationId: imageRootHead
+      x-qits-any-caller: "The version check of the registry API, which docker sends to test its credential."
+  /v2/:
+    get:
+      operationId: imageRead
+      x-qits-any-caller: "Every node and build pulls images here: hosted ones and the cached ones of the mirrors."
+    head:
+      operationId: imageReadHead
+      x-qits-any-caller: "Every node and build pulls images here: hosted ones and the cached ones of the mirrors."
+    put:
+      operationId: imagePublish
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+    post:
+      operationId: imageUploadStart
+      security:
+      - SecurityScheme:
+        - qits:ci-run
+    patch:
+      operationId: imageUploadChunk
+      security:
+      - SecurityScheme:
         - qits:ci-run
 components:
   schemas:

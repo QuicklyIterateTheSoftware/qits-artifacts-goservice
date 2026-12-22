@@ -91,7 +91,9 @@ func Start(ctx context.Context, d *app.Deps) error {
 	if err != nil {
 		return err
 	}
+	started := d.StartWork()
 	go func() {
+		defer started()
 		if _, err := g.Repair(ctx); err != nil && ctx.Err() == nil {
 			g.log.Warn("oci: the repair of the image rows failed", "error", err)
 		}
@@ -103,6 +105,7 @@ func Start(ctx context.Context, d *app.Deps) error {
 			} else if n > 0 {
 				g.log.Info("oci: removed old upload sessions", "count", n)
 			}
+			started()
 			select {
 			case <-ctx.Done():
 				return

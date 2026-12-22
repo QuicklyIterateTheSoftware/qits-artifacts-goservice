@@ -14,6 +14,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,7 +73,27 @@ type Deps struct {
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 
-	counters map[string]Counter
+	counters  map[string]Counter
+	startWork []<-chan struct{}
+}
+
+// StartWork says that a family's Start has background work that belongs to
+// the start, such as a repair of its rows. The family calls the returned
+// function when that work is over. Start calls it on its own goroutine, before
+// it starts the work's.
+func (d *Deps) StartWork() (done func()) {
+	over := make(chan struct{})
+	d.startWork = append(d.startWork, over)
+	return sync.OnceFunc(func() { close(over) })
+}
+
+// AwaitStartWork waits until all start work is over. The service itself
+// serves without waiting; a test waits, so that the work does not change the
+// rows the test then writes.
+func (d *Deps) AwaitStartWork() {
+	for _, over := range d.startWork {
+		<-over
+	}
 }
 
 // Counter gives one repository's figures in GET /artifacts/api/repositories:

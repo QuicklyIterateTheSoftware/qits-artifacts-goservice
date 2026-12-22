@@ -130,7 +130,8 @@ type Env struct {
 
 // Start runs the service for the test: the families' routes behind the real
 // gate and the real publish guard, on a fresh database and volume. It calls
-// each family's Start (so repositories.Family() seeds the ten repositories).
+// each family's Start (so repositories.Family() seeds the ten repositories)
+// and returns when the families' start work is over.
 func Start(t testing.TB, opts Options) *Env {
 	t.Helper()
 	volume := Volume(t)
@@ -166,6 +167,10 @@ func Start(t testing.TB, opts Options) *Env {
 			t.Fatalf("starting %s: %v", f.Name, err)
 		}
 	}
+	// The image repair removes rows that have no file in the store. A test
+	// that writes such rows lost them when the repair was still running
+	// (qits-4761).
+	d.AwaitStartWork()
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
 	probes.AddReadiness("volume", volume.Ping)

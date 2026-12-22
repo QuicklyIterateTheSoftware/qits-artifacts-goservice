@@ -1,0 +1,15 @@
+{
+  "scopes": [
+    {
+      "scope": "",
+      "docs": [
+        {
+          "name": "contract-docs-site",
+          "shortName": "contract-docs-site",
+          "versionCount": 1,
+          "latestVersion": "2100.1.0"
+        }
+      ]
+    }
+  ]
+}

@@ -366,7 +366,7 @@ func FamilyOf(method, path string) string {
 		return "npm"
 	case has("/artifacts/go/"):
 		return "gomod"
-	case has("/artifacts/docs/"):
+	case has("/artifacts/docs/"), has("/docs/"):
 		return "docs"
 	case has("/artifacts/sboms/"):
 		return "sbom"

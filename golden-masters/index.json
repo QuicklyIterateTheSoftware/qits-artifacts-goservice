@@ -414,6 +414,25 @@
       "dependsOn": [],
       "operations": [
         {
+          "operationId": "listDocsPageVersions",
+          "method": "GET",
+          "path": "/docs/api/versions",
+          "query": {
+            "site": "contract-docs-site",
+            "branch": "main"
+          },
+          "status": 200,
+          "file": "a-docs-site-published-from-two-branches/listDocsPageVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "listDocsVersions",
           "method": "GET",
           "path": "/artifacts/docs/docs/{site}",
@@ -988,6 +1007,59 @@
           }
         },
         {
+          "operationId": "getDocsPageFile",
+          "method": "GET",
+          "path": "/docs/{site}/-/{version}/{path}",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "44",
+            "Content-Type": "text/html; charset=utf-8",
+            "ETag": "\"b5b5c49e35d128ab5d50b2413c6bbddd2d77feeb6f6ea387d6ed9e4e12ad263b\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsPageIndex",
+          "method": "GET",
+          "path": "/docs/{site}/-/{version}/",
+          "status": 200,
+          "responseHeaders": {
+            "Content-Length": "44",
+            "Content-Type": "text/html; charset=utf-8",
+            "ETag": "\"b5b5c49e35d128ab5d50b2413c6bbddd2d77feeb6f6ea387d6ed9e4e12ad263b\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsPageVersion",
+          "method": "GET",
+          "path": "/docs/api/version",
+          "query": {
+            "site": "contract-docs-site",
+            "version": "2100.1.0"
+          },
+          "status": 200,
+          "file": "a-published-docs-site/getDocsPageVersion.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "getDocsVersion",
           "method": "GET",
           "path": "/artifacts/docs/docs/{site}/-/{version}",
@@ -997,6 +1069,37 @@
             "ids": [],
             "instants": [
               "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsPageSites",
+          "method": "GET",
+          "path": "/docs/api/sites",
+          "status": 200,
+          "file": "a-published-docs-site/listDocsPageSites.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsPageVersions",
+          "method": "GET",
+          "path": "/docs/api/versions",
+          "query": {
+            "site": "contract-docs-site"
+          },
+          "status": 200,
+          "file": "a-published-docs-site/listDocsPageVersions.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.versions[*].publishedAt"
             ],
             "strings": [],
             "listFilteredTo": null
@@ -2830,9 +2933,52 @@
           }
         },
         {
+          "operationId": "getDocsPageIndex",
+          "method": "GET",
+          "path": "/docs/{site}/-/{version}/",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getDocsPageVersion",
+          "method": "GET",
+          "path": "/docs/api/version",
+          "query": {
+            "site": "contract-docs-site",
+            "version": "2100.1.0"
+          },
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "getDocsVersion",
           "method": "GET",
           "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "status": 404,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "listDocsPageVersions",
+          "method": "GET",
+          "path": "/docs/api/versions",
+          "query": {
+            "site": "contract-docs-site"
+          },
           "status": 404,
           "frozen": {
             "ids": [],

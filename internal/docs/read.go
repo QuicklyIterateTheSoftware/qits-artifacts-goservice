@@ -3,7 +3,9 @@ package docs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,62 +18,82 @@ import (
 
 const cacheForever = "public, max-age=31536000, immutable"
 
-// file is GET and HEAD of one file. The path is matched exactly: there is
-// no index.html fallback and no directory listing.
-func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name, version, path string) {
-	d, ctx := h.d, r.Context()
-	if !h.repository(w, r, repository) {
-		return
-	}
-	absent := func() {
-		httpkit.Text(w, http.StatusNotFound, "no such file in "+name+"@"+version+": "+path)
-	}
-	unstored := func() {
-		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" in "+name+"@"+version+" are not stored")
-	}
+// errAbsent: the version or the path is not published. errUnstored: it is,
+// and its bytes never arrived (a version copied from the retired Java
+// service).
+var (
+	errAbsent   = errors.New("docs: no such file")
+	errUnstored = errors.New("docs: the bytes are not stored")
+)
+
+// opened is one file of a version, ready to send.
+type opened struct {
+	*os.File
+	mediaType, sha256 string
+	size              int64
+}
+
+// open finds one file. The path is matched exactly: there is no index.html
+// fallback and no directory listing. The caller sends or closes the file.
+func (h *handler) open(ctx context.Context, repository, name, version, path string) (*opened, error) {
+	d := h.d
 	_, found, err := getSite(ctx, d.DB, repository, name, version)
 	if err != nil {
-		h.fail(w, "reading a version", err)
-		return
+		return nil, fmt.Errorf("the version: %w", err)
 	}
 	if !found {
-		absent()
-		return
+		return nil, errAbsent
 	}
 	row, err := d.Queries().DocsGetFile(ctx, store.DocsGetFileParams{Repository: repository, Name: name, Version: version, Path: path})
 	if errors.Is(err, pgx.ErrNoRows) {
-		absent()
-		return
+		return nil, errAbsent
 	}
 	if err != nil {
-		h.fail(w, "reading a file row", err)
-		return
+		return nil, fmt.Errorf("the file row: %w", err)
 	}
 	dir, err := Dir(repository, name, version)
 	if err != nil {
-		absent()
-		return
+		return nil, errAbsent
 	}
 	target, err := blobfs.JoinPath(dir, path)
 	if err != nil {
-		unstored() // a path copied from the Java service that cannot be a file here
-		return
+		return nil, errUnstored // a path copied from the Java service that cannot be a file here
 	}
 	f, stored, err := d.Files.Open(ctx, target)
+	if errors.Is(err, files.ErrNotFound) || errors.Is(err, blobfs.ErrNotFound) {
+		return nil, errUnstored
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the bytes: %w", err)
+	}
+	h.touch(ctx, repository, name, version)
+	return &opened{f, row.MediaType, stored.Sha256, stored.SizeBytes}, nil
+}
+
+// send answers with the file and closes it.
+func (h *handler) send(w http.ResponseWriter, r *http.Request, f *opened, cache string) {
+	defer f.Close()
+	w.Header().Set("Content-Type", f.mediaType)
+	w.Header().Set("ETag", `"`+f.sha256+`"`)
+	w.Header().Set("Cache-Control", cache)
+	_ = httpkit.SendFile(w, r, http.StatusOK, f.File, f.size, h.d.Config.DownloadStallTimeout)
+}
+
+// file is GET and HEAD of one file.
+func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name, version, path string) {
+	if !h.repository(w, r, repository) {
+		return
+	}
+	f, err := h.open(r.Context(), repository, name, version, path)
 	switch {
-	case err == nil:
-		defer f.Close()
-		h.touch(ctx, repository, name, version)
-		w.Header().Set("Content-Type", row.MediaType)
-		w.Header().Set("ETag", `"`+stored.Sha256+`"`)
-		w.Header().Set("Cache-Control", cacheForever)
-		_ = httpkit.SendFile(w, r, http.StatusOK, f, stored.SizeBytes, d.Config.DownloadStallTimeout)
-	case !errors.Is(err, files.ErrNotFound) && !errors.Is(err, blobfs.ErrNotFound):
-		h.fail(w, "opening a file", err)
+	case errors.Is(err, errAbsent):
+		httpkit.Text(w, http.StatusNotFound, "no such file in "+name+"@"+version+": "+path)
+	case errors.Is(err, errUnstored):
+		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" in "+name+"@"+version+" are not stored")
+	case err != nil:
+		h.fail(w, "reading a file", err)
 	default:
-		// A file of a version copied from the retired Java service whose
-		// bytes never arrived.
-		unstored()
+		h.send(w, r, f, cacheForever)
 	}
 }
 
@@ -89,23 +111,29 @@ func (h *handler) touch(ctx context.Context, repository, name, version string) {
 
 // version is GET of the version document: the description and every path.
 func (h *handler) version(w http.ResponseWriter, r *http.Request, repository, name, version string) {
-	ctx := r.Context()
 	if !h.repository(w, r, repository) {
 		return
 	}
-	site, found, err := getSite(ctx, h.d.DB, repository, name, version)
-	if err != nil {
+	out, found, err := h.detail(r.Context(), repository, name, version)
+	switch {
+	case err != nil:
 		h.fail(w, "reading a version", err)
-		return
-	}
-	if !found {
+	case !found:
 		httpkit.Text(w, http.StatusNotFound, "no such docs version: "+name+"@"+version)
-		return
+	default:
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+// detail reads one version and its file list.
+func (h *handler) detail(ctx context.Context, repository, name, version string) (description, bool, error) {
+	site, found, err := getSite(ctx, h.d.DB, repository, name, version)
+	if err != nil || !found {
+		return description{}, false, err
 	}
 	list, err := Files(ctx, h.d.DB, repository, name, version)
 	if err != nil {
-		h.fail(w, "listing files", err)
-		return
+		return description{}, false, err
 	}
 	paths := make([]string, len(list))
 	for i, f := range list {
@@ -113,7 +141,7 @@ func (h *handler) version(w http.ResponseWriter, r *http.Request, repository, na
 	}
 	out := describe(site)
 	out.Files = &paths
-	writeJSON(w, http.StatusOK, out)
+	return out, true, nil
 }
 
 // versions is GET of a site: its versions, newest first, filtered by the

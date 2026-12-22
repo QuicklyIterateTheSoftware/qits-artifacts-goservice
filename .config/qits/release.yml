@@ -10,6 +10,8 @@ artifacts:
   - { type: docker, name: qits/qits-artifacts-goservice, sbom: .sbom/sbom.json }
   # The API document: the Java service's, which this service must serve unchanged.
   - { type: docs, name: "@apidocs/qits-artifacts-goservice", path: docs/openapi.yml }
+  # The platform's guides, docs/guides/*.md: one file is one page. They came from qits-docs (qits-4628).
+  - { type: docs, name: "@guides/qits-platform" }
 
 # The contracts (internal/contracts; AGENTS.md "Contract states"). `application` is this
 # repository, so the golden masters are qits-artifacts-goservice-golden-masters. `provider` is this

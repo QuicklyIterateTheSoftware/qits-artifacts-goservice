@@ -165,6 +165,176 @@ paths:
         "404":
           description: No such file.
       x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too, so that the docs reader can show images."
+  /docs/api/sites:
+    get:
+      operationId: listDocsPageSites
+      summary: "Every published docs site, grouped by the scope of its name, in name order."
+      responses:
+        "200":
+          description: "The catalog. A site without a scope is in the group whose scope is the empty string."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsPageCatalog"
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
+  /docs/api/versions:
+    get:
+      operationId: listDocsPageVersions
+      summary: "Every version of one docs site, newest first. ?branch= keeps the versions of one git branch."
+      parameters:
+      - name: site
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: branch
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The versions; an empty list when the branch has none."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsPageVersionList"
+        "400":
+          description: "?site= is missing."
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: Nothing is published under the site.
+          content:
+            text/plain:
+              schema:
+                type: string
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
+  /docs/api/version:
+    get:
+      operationId: getDocsPageVersion
+      summary: "One version with the paths of its files: the document of /artifacts/docs."
+      parameters:
+      - name: site
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: version
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The version."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsVersionDetail"
+        "400":
+          description: "?site= or ?version= is missing."
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: No such version.
+          content:
+            text/plain:
+              schema:
+                type: string
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
+  /docs/{site}/-/{version}:
+    get:
+      operationId: openDocsPage
+      summary: "Sends a browser to the same path with a slash at the end. The files of a bundle are named relative to it."
+      parameters:
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "302":
+          description: "To the same path with a slash, whether or not the version exists."
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
+  /docs/{site}/-/{version}/:
+    get:
+      operationId: getDocsPageIndex
+      summary: "The entry page of a bundle, its index.html."
+      parameters:
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The page. A cache asks again each time."
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: "No such site, version or file."
+          content:
+            text/plain:
+              schema:
+                type: string
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
+  /docs/{site}/-/{version}/{path}:
+    get:
+      operationId: getDocsPageFile
+      summary: "One file of a bundle, as a web page uses it."
+      parameters:
+      - name: site
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: path
+        in: path
+        required: true
+        allowReserved: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The bytes, as published. An index.html is revalidated, every other file is immutable."
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: "No such site, version or file."
+          content:
+            text/plain:
+              schema:
+                type: string
+      x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too: a frame and its files send nothing else."
   /artifacts/sboms/{packageType}/{packageName}:
     get:
       operationId: listSbomVersions
@@ -2361,6 +2531,20 @@ x-qits-subtrees:
       security:
       - SecurityScheme:
         - qits:ci-run
+  /docs:
+    get:
+      operationId: docsPagesRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: docsPagesRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /docs/:
+    get:
+      operationId: docsPagesRead
+      x-qits-any-caller: "The published docs as web pages, for every client. A live browser session (the qits-session cookie) opens them too."
+    head:
+      operationId: docsPagesReadHead
+      x-qits-any-caller: "The published docs as web pages, for every client. A live browser session (the qits-session cookie) opens them too."
 x-qits-action-groups:
   artifacts: { summary: "The platform's artifacts store, qits-artifacts." }
   artifacts daemon: { summary: The daemons and CLI binaries in the store. }
@@ -2469,6 +2653,81 @@ components:
         files:
           type: array
           items:
+            type: string
+    DocsPageCatalog:
+      type: object
+      required:
+      - scopes
+      properties:
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsPageScope"
+    DocsPageScope:
+      type: object
+      required:
+      - scope
+      - docs
+      properties:
+        scope:
+          type: string
+          description: "The @scope of the names, or the empty string."
+        docs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsPageSite"
+    DocsPageSite:
+      type: object
+      required:
+      - name
+      - shortName
+      - versionCount
+      - latestVersion
+      properties:
+        name:
+          type: string
+        shortName:
+          type: string
+          description: "The name after the scope; the whole name when it has none."
+        versionCount:
+          type: integer
+          format: int32
+        latestVersion:
+          type: string
+    DocsPageVersionList:
+      type: object
+      required:
+      - name
+      - versions
+      properties:
+        name:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocsPageVersion"
+    DocsPageVersion:
+      type: object
+      required:
+      - version
+      - fileCount
+      - totalBytes
+      - publishedAt
+      properties:
+        version:
+          type: string
+        fileCount:
+          type: integer
+          format: int32
+        totalBytes:
+          type: integer
+          format: int64
+        publishedAt:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
             type: string
     SbomVersionList:
       type: object

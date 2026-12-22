@@ -1,5 +1,6 @@
 // Package docs is the documentation bundles: /artifacts/docs/<repository>/...
-// (java-surface.md, 15.1).
+// (java-surface.md, 15.1), and the same bundles as web pages: /docs/...
+// (pages.go).
 //
 // # Routes
 //
@@ -93,6 +94,8 @@ func Register(mux app.Mux, d *app.Deps) {
 	h := &handler{d}
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
+	mux.Handle(PagesMount, pages{h})
+	mux.Handle(PagesMount+"/", pages{h})
 }
 
 // Refuse is the body of a refused publish on this surface: plain text, the

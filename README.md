@@ -38,6 +38,43 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.
 
+## The docs pages
+
+`/docs` shows the docs bundles as web pages (`internal/docs/pages.go`). It took over from the Java
+service qits-docs (qits-4628). qits-landing-app's docs reader frames it.
+
+| Path | Answer |
+| --- | --- |
+| `/docs/<site>/-/<version>` | `302` to the same path with a slash, so that the bundle's relative links work |
+| `/docs/<site>/-/<version>/` | `index.html` |
+| `/docs/<site>/-/<version>/<path>` | that file |
+| `/docs/api/sites`, `/docs/api/versions?site=[&branch=]`, `/docs/api/version?site=&version=` | the catalog as JSON |
+
+- An `index.html` is revalidated, every other file is immutable, everything else is `no-store`.
+- Errors are plain text. What is not published is `404`; a store that cannot answer is `500`.
+- Any valid credential reads. A browser session does too, because a frame sends only the cookie. A
+  frame without a session goes to the login.
+- A bundle's scripts run on this host with the viewer's session. That is accepted: only the
+  platform's own pipelines publish bundles (owner decision, qits-4628).
+- `/artifacts/docs` could not do this: there the version path without a slash is the JSON document
+  that the store's clients read, and its `index.html` is immutable.
+
+`docs/guides/` holds the platform's guides, published as `@guides/qits-platform`. One file is one page.
+
+### Taking over from qits-docs (qits-4628)
+
+1. **Release this service.** Nothing else changes: qits-docs still answers on `docs.qits.<domain>`.
+   Check, with a site and version from `qits artifacts docs versions --site <site>`:
+   `https://registry.qits.<domain>/docs/<site>/-/<version>/` shows the page in a signed-in browser,
+   and its scripts load.
+2. **Release qits-landing-app**, and check a Storybook site in its docs reader. The frame's address
+   must start with `https://registry.qits.<domain>/docs/`.
+3. **Retire qits-docs.** Its name `docs.qits.<domain>` goes with it, and nothing redirects from it. A
+   browser tab opened before step 2 frames the old address until it is loaded again.
+
+To go back before step 3, release qits-landing-app with the old address: qits-docs still runs and
+both read the same store. After step 3, deploy qits-docs again first. It keeps no data of its own.
+
 ## The volume
 
     /data/<type>/<repository>/...    each client's own layout
@@ -104,7 +141,8 @@ Every request needs a credential, on 443 and on 8080. Only `/artifacts/q/health`
 - Accepted: `Bearer <JWT>`, `Bearer qits_tok_...`, `Basic <any>:qits_tok_...`, `Basic oauth2:<JWT>`,
   `Basic <client id>:<client secret>`. The handler always sees `Bearer <JWT>`.
 - `GET /token` is docker's token realm. The `401` on `/v2/` names it.
-- The browser session cookie opens the API document, swagger-ui and the docs files for a read.
+- The browser session cookie opens the API document, swagger-ui, the docs files and the docs pages
+  for a read.
 - Only a token with `qits:ci-run` publishes on a wire surface. `qits:system` and `qits:admin` are refused.
 - The explorer API under `/artifacts/api` checks roles per route.
 

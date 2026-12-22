@@ -11,8 +11,9 @@
 host: registry
 
 # The Java service's paths: /artifacts (registries, API, health) and /v2 (docker and podman take
-# no prefix before /v2/). The gate also answers /token, docker's token realm.
-routes: /artifacts,/v2
+# no prefix before /v2/). /docs is the docs bundles as web pages (qits-4628). The gate also answers
+# /token, docker's token realm.
+routes: /artifacts,/v2,/docs
 
 # Served by the private edges only, as the Java service.
 exposure: private

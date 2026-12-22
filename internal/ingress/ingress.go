@@ -35,8 +35,9 @@ import (
 const HealthPrefix = "/artifacts/q/health"
 
 // SessionPaths are the paths a live browser session opens for a read, with
-// no other credential: the API document, swagger-ui, and the docs files (an
-// <img> in the landing app's docs reader). An entry that ends in "/*" also
+// no other credential: the API document, swagger-ui, the docs files (an <img>
+// in the landing app's docs reader) and the docs pages (that reader's frame and
+// what the page in it loads; a frame sends only the cookie). An entry that ends in "/*" also
 // covers everything below it. A session gives no identity: a route behind it
 // that needs a role still answers 401.
 var SessionPaths = []string{
@@ -44,6 +45,7 @@ var SessionPaths = []string{
 	"/artifacts/q/swagger-ui/*",
 	"/artifacts/q/openapi",
 	"/artifacts/docs/*",
+	"/docs/*",
 }
 
 // The answers this package writes itself, in the Java service's words.

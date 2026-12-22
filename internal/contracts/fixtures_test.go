@@ -760,7 +760,8 @@ func TestFixturesResponseHeaders(t *testing.T) {
 			}
 			key := state.Name + "|" + op.OperationID
 			fixture, known := served[key]
-			if op.OperationID == "getDocsFile" {
+			switch op.OperationID {
+			case "getDocsFile", "getDocsPageFile", "getDocsPageIndex":
 				fixture, known = fxDocsFile(t, state), true
 			}
 			if !known {
@@ -779,8 +780,8 @@ func TestFixturesResponseHeaders(t *testing.T) {
 			}
 		}
 	}
-	if checked != 34 {
-		t.Errorf("%d operations with byte headers were checked, the index has 34", checked)
+	if checked != 36 {
+		t.Errorf("%d operations with byte headers were checked, the index has 36", checked)
 	}
 }
 

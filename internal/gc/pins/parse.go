@@ -26,6 +26,7 @@ const (
 	serviceMaintenance = "qits-platform-maintenance"
 	serviceWorkspaces  = "qits-workspaces"
 	serviceProjects    = "qits-projects"
+	serviceSystem      = "qits-system"
 )
 
 // applicationPin is one application with the image tags its deployments pin.
@@ -42,6 +43,14 @@ type dependencyPin struct {
 // launchPin is one image a service would start today.
 type launchPin struct {
 	image, version string
+}
+
+// runnerPin is one runner image a target is pinned to or runs. targets and
+// service decide nothing; they are only counted for the report.
+type runnerPin struct {
+	image, version string
+	targets        int
+	service        bool
 }
 
 // decode parses one JSON document. Numbers keep their text. An empty
@@ -199,4 +208,65 @@ func parseLaunches(doc any, service, origin string) ([]launchPin, error) {
 		pins = append(pins, launchPin{image: image, version: version})
 	}
 	return pins, nil
+}
+
+// parseRunnerImages reads the answer of GET /system/api/pins (qits-4786):
+//
+//	{"generatedAt":"…","pins":[{"image":"qits/qits-system-runner-go","version":"…",
+//	  "targets":[{"name":"qits-laptop","reason":"PINNED"}],"service":true}]}
+//
+// image is "<repository>/<image>" with no registry host and no tag, version
+// is the tag: anything else could never match a tag of this store, and a
+// pin that matches nothing loses its keep without a word. An empty list is
+// an answer: a fleet with no target pins nothing. "targets" and "service"
+// decide nothing; they are counted for the report.
+func parseRunnerImages(doc any, origin string) ([]runnerPin, error) {
+	if _, ok := doc.(map[string]any); !ok {
+		return nil, errors.New(serviceSystem + " answered a non-object body for " + origin)
+	}
+	list, _ := field(doc, "pins")
+	rows, ok := list.([]any)
+	if !ok {
+		return nil, errors.New(serviceSystem + " answered without a 'pins' array for " + origin)
+	}
+	pins := make([]runnerPin, 0, len(rows))
+	for _, row := range rows {
+		image, i := required(row, "image")
+		version, v := required(row, "version")
+		if !i || !v {
+			return nil, errors.New(serviceSystem + " returned a pin with no image or no version")
+		}
+		if !isRepositoryImage(image) {
+			return nil, errors.New(serviceSystem + " returned a runner image that is not <repository>/<image>: " + image)
+		}
+		if strings.ContainsAny(version, ":@/") {
+			return nil, errors.New(serviceSystem + " returned a runner image version that is not a tag: " + version)
+		}
+		pin := runnerPin{image: image, version: version}
+		if targets, there := field(row, "targets"); there {
+			if named, ok := targets.([]any); ok {
+				pin.targets = len(named)
+			}
+		}
+		if service, there := field(row, "service"); there {
+			pin.service = service == true
+		}
+		pins = append(pins, pin)
+	}
+	return pins, nil
+}
+
+// isRepositoryImage: "<repository>/<image>", every segment non-empty, no
+// tag or digest, and a first segment that is no registry host.
+func isRepositoryImage(image string) bool {
+	segments := strings.Split(image, "/")
+	if len(segments) < 2 || strings.ContainsAny(image, ":@") || strings.Contains(segments[0], ".") {
+		return false
+	}
+	for _, s := range segments {
+		if s == "" {
+			return false
+		}
+	}
+	return true
 }

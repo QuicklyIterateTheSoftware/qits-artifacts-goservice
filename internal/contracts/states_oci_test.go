@@ -21,6 +21,12 @@ const (
 	fxImageContent = "a contract image\n"
 	// The build that the untagged-manifest state pushes first.
 	fxSupersededImageContent = "a superseded contract image\n"
+
+	// The Go runner image of the runner-image state (qits-4786): qits-system
+	// asks this tag list before it accepts a target's runner image pin.
+	stRunnerImage        = "qits-system-runner-go"
+	stRunnerImageTag     = "2026.1222.203357"
+	fxRunnerImageContent = "a contract runner image\n"
 )
 
 // fxImage is the three parts of a single-architecture image.
@@ -58,6 +64,13 @@ func init() {
 		}
 		return stPushImage(c, fxImageContent)
 	})
+	// qits-4786: the consumer pact of qits-system, which refuses a runner
+	// image pin to a tag the registry does not hold.
+	stRegister("the image qits/qits-system-runner-go has the tag 2026.1222.203357", func() map[string]string {
+		return map[string]string{"image": stRunnerImage, "imagesRepository": stRepoImages, "tag": stRunnerImageTag}
+	}, func(c *states.Context) error {
+		return stPushImageAs(c, stRunnerImage, stRunnerImageTag, fxRunnerImageContent)
+	})
 }
 
 func stImageParams(image string) map[string]string {
@@ -66,7 +79,13 @@ func stImageParams(image string) map[string]string {
 
 // stPushImage pushes contract-image under its tag with the given content.
 func stPushImage(c *states.Context, content string) error {
-	name := stRepoImages + "/" + stImage
+	return stPushImageAs(c, stImage, stImageTag, content)
+}
+
+// stPushImageAs pushes an image of the images repository under a tag, with
+// the given content.
+func stPushImageAs(c *states.Context, imageName, tag, content string) error {
+	name := stRepoImages + "/" + imageName
 	image := fxBuildImage(content)
 	for _, blob := range [][]byte{image.Config, image.Layer} {
 		if err := stExpect(c, states.Request{
@@ -80,7 +99,7 @@ func stPushImage(c *states.Context, content string) error {
 	}
 	return stExpect(c, states.Request{
 		Method:      "PUT",
-		Path:        "/v2/" + name + "/manifests/" + stImageTag,
+		Path:        "/v2/" + name + "/manifests/" + tag,
 		ContentType: fxOciManifestType,
 		Body:        image.Manifest,
 	}, 201)

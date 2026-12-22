@@ -29,11 +29,12 @@ const suppliedPins = `{"pins":{` +
 	`"dependencies":{"generatedAt":"2026-09-04T20:00:00Z","repositories":[{"name":"qits-githost-service","status":"OK"}],` +
 	`"pins":[{"ecosystem":"maven","name":"eu.wohlben.qits:qits-blobstore","version":"2026.903.85122","repository":"qits-githost-service","manifestPath":"pom.xml"}]},` +
 	`"workspaceLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[{"image":"qits/workspace","version":"2026.903.120000","launches":"workspace"}]},` +
-	`"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[{"image":"qits/project-agent","version":"2026.903.090000","launches":"agent"}]}}}`
+	`"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[{"image":"qits/project-agent","version":"2026.903.090000","launches":"agent"}]},` +
+	`"runnerImages":{"generatedAt":"2026-12-22T22:00:00Z","pins":[{"image":"qits/qits-system-runner-go","version":"2026.1222.191349","targets":[{"name":"qits-laptop","reason":"PINNED"}]}]}}}`
 
-// unanswered points the four pin sources at an address nothing listens on.
+// unanswered points the five pin sources at an address nothing listens on.
 func unanswered(s *settings.Settings) {
-	for _, source := range []*settings.PinSource{&s.Deployments, &s.Maintenance, &s.Workspaces, &s.Projects} {
+	for _, source := range []*settings.PinSource{&s.Deployments, &s.Maintenance, &s.Workspaces, &s.Projects, &s.System} {
 		source.BaseURL = "http://127.0.0.1:1/api"
 		source.Timeout = 2 * time.Second
 	}
@@ -140,7 +141,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 		)
 	})
 	plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.Admin(t), suppliedPins))
-	if !plan.Executable || !plan.DryRun || plan.GraceWindow != "PT6H" || len(plan.PinFailures) != 0 || len(plan.Pins) != 4 {
+	if !plan.Executable || !plan.DryRun || plan.GraceWindow != "PT6H" || len(plan.PinFailures) != 0 || len(plan.Pins) != 5 {
 		t.Fatalf("plan head: %+v", plan)
 	}
 	var got []string
@@ -314,7 +315,8 @@ func TestAnAbortedSweepAnswers200WithAZeroSweepSection(t *testing.T) {
 		source("qits-platform-deployments", "1 application pins over 2 image shas — what is serving, and what a rollback would restore", `"qits-artifacts:aaaa","qits-artifacts:bbbb"`) + "," +
 		`{"source":"supplied: qits-platform-maintenance","url":"","answered":false,"outcome":"supplied: qits-platform-maintenance dependency pins: IllegalStateException: qits-platform-maintenance returned a pin for an ecosystem this store cannot file: cargo",X,X,"pinCount":N,"keeps":[]},` +
 		source("qits-workspaces", "1 launch images over 1 coordinates — what a workspace or editor start would pull TODAY", `"qits/workspace:2026.903.120000"`) + "," +
-		source("qits-projects", "1 launch images over 1 coordinates — what an agent or refinement start would pull TODAY", `"qits/project-agent:2026.903.090000"`) +
+		source("qits-projects", "1 launch images over 1 coordinates — what an agent or refinement start would pull TODAY", `"qits/project-agent:2026.903.090000"`) + "," +
+		source("qits-system", "1 runner image pins over 1 coordinates (1 target, 0 service) — what a runner is pinned to or runs", `"qits/qits-system-runner-go:2026.1222.191349"`) +
 		`],"types":[` + types + `],"sweep":{"blobsUnlinked":0,"bytesReclaimed":0,"withheldByGraceWindow":0,"withheldBytes":0,"stillReferenced":0,"alreadyGone":0,"unlinkedBlobIds":[]},` +
 		`"disk":null,"untouchable":{"reason":"not computed: this run aborted before taking a census, and deleted nothing","blobCount":0,"bytes":0,"blobIds":[]},X}`
 	got := volatile.ReplaceAllString(strings.TrimSpace(body), "X")
@@ -336,7 +338,7 @@ func TestTheRetiredCIDaemonIsIgnored(t *testing.T) {
 	withCI := func(ci string) string {
 		return strings.Replace(suppliedPins, `"dependencies":`, `"ciDaemon":`+ci+`,"dependencies":`, 1)
 	}
-	sources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}
+	sources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"}
 	for name, body := range map[string]string{
 		"absent":   suppliedPins,
 		"null":     withCI("null"),
@@ -364,16 +366,16 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
 		return append(ciStrategies(d), fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls})
 	})
-	// Fetch mode: no body. All four readers fail.
+	// Fetch mode: no body. All five readers fail.
 	res, body := env.Request(t, "GET", "/artifacts/api/gc/plan", env.Idp.Agent(t), "")
 	if res.StatusCode != 200 {
 		t.Fatalf("GET plan: %d %s", res.StatusCode, body)
 	}
 	plan := decode[planReport](t, body)
-	if plan.Executable || plan.Summary.Executable || len(plan.PinFailures) != 4 || len(plan.Pins) != 4 {
+	if plan.Executable || plan.Summary.Executable || len(plan.PinFailures) != 5 || len(plan.Pins) != 5 {
 		t.Fatalf("plan: %+v", plan)
 	}
-	wantSources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}
+	wantSources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"}
 	for i, source := range plan.Pins {
 		if source.Source != wantSources[i] || source.Answered || len(source.Keeps) != 0 || !strings.HasPrefix(source.URL, "http://127.0.0.1:1/api/") {
 			t.Errorf("source %d: %+v", i, source)
@@ -408,8 +410,15 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	if str(sweep.Aborted) != "the run was aborted before anything was deleted: supplied: qits-workspaces launch pins: IllegalStateException: no 'workspaceLaunches' document was supplied, so this source is unanswered" {
 		t.Errorf("missing member: %s", str(sweep.Aborted))
 	}
-	// An empty pins array: a failure for deployments and maintenance, an answer for the launch sources.
-	empty := `{"pins":{"deployments":{"pins":[]},"ciDaemon":{"daemonName":"","daemonVersion":"","previousDaemonVersion":"","source":"default"},"dependencies":{"pins":[]},"workspaceLaunches":{"pins":[]},"projectLaunches":{"pins":[]}}}`
+	// qits-4786: an orchestrator that does not send runnerImages yet: the
+	// runner images are unanswered and the sweep deletes nothing.
+	withoutRunners := strings.Replace(suppliedPins, `"runnerImages":`, `"other":`, 1)
+	sweep = decode[sweepReport](t, post(t, env, "/artifacts/api/gc/sweep", env.Idp.System(t), withoutRunners))
+	if str(sweep.Aborted) != "the run was aborted before anything was deleted: supplied: qits-system runner image pins: IllegalStateException: no 'runnerImages' document was supplied, so this source is unanswered" {
+		t.Errorf("without runnerImages: %s", str(sweep.Aborted))
+	}
+	// An empty pins array: a failure for deployments and maintenance, an answer for the launch sources and the runner images.
+	empty := `{"pins":{"deployments":{"pins":[]},"ciDaemon":{"daemonName":"","daemonVersion":"","previousDaemonVersion":"","source":"default"},"dependencies":{"pins":[]},"workspaceLaunches":{"pins":[]},"projectLaunches":{"pins":[]},"runnerImages":{"pins":[]}}}`
 	plan = decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.Admin(t), empty))
 	if len(plan.PinFailures) != 2 || !strings.Contains(plan.PinFailures[0], "answered no deployment pins at all, which a live platform never has; refusing it rather than reading it as nothing pinned") ||
 		!strings.Contains(plan.PinFailures[1], "answered no dependency pins at all") {
@@ -421,8 +430,8 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 			answered++
 		}
 	}
-	if answered != 2 || len(plan.Pins) != 4 {
-		t.Errorf("workspaces and projects answer with nothing pinned, an older caller's ciDaemon is no source: %d answered of %d", answered, len(plan.Pins))
+	if answered != 3 || len(plan.Pins) != 5 {
+		t.Errorf("workspaces, projects and system answer with nothing pinned, an older caller's ciDaemon is no source: %d answered of %d", answered, len(plan.Pins))
 	}
 }
 
@@ -756,12 +765,12 @@ func TestRolesBodiesAndMethods(t *testing.T) {
 		if res.StatusCode != c.want {
 			t.Errorf("%s: %d, want %d: %s", c.name, res.StatusCode, c.want, body)
 		}
-		if c.want == 400 && !strings.HasPrefix(body, `{"message":"the gc request body must be {\"pins\":{\"deployments\":…,\"dependencies\":…,\"workspaceLaunches\":…,\"projectLaunches\":…}} or absent: `) {
+		if c.want == 400 && !strings.HasPrefix(body, `{"message":"the gc request body must be {\"pins\":{\"deployments\":…,\"dependencies\":…,\"workspaceLaunches\":…,\"projectLaunches\":…,\"runnerImages\":…}} or absent: `) {
 			t.Errorf("%s: body %s", c.name, body)
 		}
 	}
 	_, body := env.Request(t, "POST", "/artifacts/api/gc/plan", system, `{"pins":5}`)
-	if !strings.Contains(body, "'pins' must be an object holding 'deployments', 'dependencies', 'workspaceLaunches' and 'projectLaunches'") {
+	if !strings.Contains(body, "'pins' must be an object holding 'deployments', 'dependencies', 'workspaceLaunches', 'projectLaunches' and 'runnerImages'") {
 		t.Errorf("pins:5 body: %s", body)
 	}
 	_, body = env.Request(t, "POST", "/artifacts/api/gc/plan", system, `[1]`)

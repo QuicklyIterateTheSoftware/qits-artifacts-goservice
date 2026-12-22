@@ -1136,7 +1136,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: "#/components/schemas/GcSuppliedPins"
         required: false
       responses:
         "200":
@@ -1187,7 +1187,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: "#/components/schemas/GcSuppliedPins"
         required: false
       responses:
         "200":
@@ -1216,7 +1216,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: "#/components/schemas/GcSuppliedPins"
         required: false
       responses:
         "200":
@@ -2947,6 +2947,29 @@ components:
         action:
           description: What the GC did about it.
           type: string
+    GcSuppliedPins:
+      description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs, and every member is required: a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
+      type: object
+      properties:
+        pins:
+          type: object
+          nullable: true
+          properties:
+            deployments:
+              description: The answer of qits-deployments' GET /deployments/api/pins. Never empty.
+              type: object
+            dependencies:
+              description: The answer of qits-maintenance's GET /maintenance/api/pins. Never empty.
+              type: object
+            workspaceLaunches:
+              description: The answer of qits-workspaces' GET /workspaces/api/pins. May be empty.
+              type: object
+            projectLaunches:
+              description: The answer of qits-projects' GET /projects/api/pins. May be empty.
+              type: object
+            runnerImages:
+              description: "The answer of qits-system's GET /system/api/pins (qits-4786): {generatedAt, pins:[{image, version, targets, service}]}, image as <repository>/<image>, version the tag. Every pin keeps its image tag under the rule 'the runner image a target is pinned to or runs (qits-system runner image pins)'. May be empty: a fleet with no target."
+              type: object
     GcPinSource:
       type: object
       properties:

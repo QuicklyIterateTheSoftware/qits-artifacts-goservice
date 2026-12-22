@@ -14,15 +14,17 @@ import (
 //	{"pins": {"deployments":       <body of GET /deployments/api/pins>,
 //	          "dependencies":      <body of GET /maintenance/api/pins>,
 //	          "workspaceLaunches": <body of GET /workspaces/api/pins>,
-//	          "projectLaunches":   <body of GET /projects/api/pins>}}
+//	          "projectLaunches":   <body of GET /projects/api/pins>,
+//	          "runnerImages":      <body of GET /system/api/pins>}}
 //
-// A nil member is a source that did not answer. It is not "nothing is
+// All five are required (runnerImages since qits-4786). A nil member is a
+// source that did not answer. It is not "nothing is
 // pinned": the run then refuses, as it does when a service is out of reach.
 // Other members of "pins" are ignored: an old orchestrator still sends
 // configuredImages, or the "ciDaemon" of the retired qits-ci (qits-3827),
 // and neither is a pin source.
 type Supplied struct {
-	Deployments, Dependencies, WorkspaceLaunches, ProjectLaunches json.RawMessage
+	Deployments, Dependencies, WorkspaceLaunches, ProjectLaunches, RunnerImages json.RawMessage
 }
 
 // The source names of a supplied document in a report.
@@ -64,7 +66,7 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 	var members map[string]json.RawMessage
 	if !isObject(pins) || json.Unmarshal(pins, &members) != nil {
 		return nil, errors.New("'pins' must be an object holding 'deployments', 'dependencies'," +
-			" 'workspaceLaunches' and 'projectLaunches'")
+			" 'workspaceLaunches', 'projectLaunches' and 'runnerImages'")
 	}
 	member := func(name string) json.RawMessage {
 		if raw, ok := members[name]; ok && !isNull(raw) {
@@ -77,6 +79,7 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 		Dependencies:      member("dependencies"),
 		WorkspaceLaunches: member("workspaceLaunches"),
 		ProjectLaunches:   member("projectLaunches"),
+		RunnerImages:      member("runnerImages"),
 	}, nil
 }
 

@@ -38,6 +38,10 @@ func TestDefaultsAndEnv(t *testing.T) {
 	if s.Grace != 6*time.Hour || s.Deployments.BaseURL != "https://deployments.qits.example.test/deployments/api" || len(s.Types) != 11 {
 		t.Fatalf("defaults: %+v", s)
 	}
+	// qits-4786: qits-system's runner image pins.
+	if s.System.BaseURL != "https://system.qits.example.test/system/api" || s.System.Timeout != DefaultPinTimeout {
+		t.Fatalf("system default: %+v", s.System)
+	}
 	if w, err := s.RequireWindow("oci-images"); err != nil || w != 0 {
 		t.Fatalf("window: %v %v", w, err)
 	}
@@ -52,12 +56,15 @@ func TestDefaultsAndEnv(t *testing.T) {
 	t.Setenv("QITS_ARTIFACTS_GC_BLOB_GRACE_PERIOD", "PT1H")
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_CD_BASE_URL", "http://localhost:1/deployments/api/")
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_PROJECTS_TIMEOUT", "PT2S")
+	t.Setenv("QITS_ARTIFACTS_GC_PINS_SYSTEM_BASE_URL", "http://localhost:1/system/api/")
+	t.Setenv("QITS_ARTIFACTS_GC_PINS_SYSTEM_TIMEOUT", "PT3S")
 	s, err := FromEnv("example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *s.Types["oci-images"].Window != 30*24*time.Hour || s.Types["docs"].Strategy != Excluded || s.Grace != time.Hour ||
-		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.Projects.Timeout != 2*time.Second {
+		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.Projects.Timeout != 2*time.Second ||
+		s.System.BaseURL != "http://localhost:1/system/api" || s.System.Timeout != 3*time.Second {
 		t.Fatalf("env: %+v", s)
 	}
 	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "cache")

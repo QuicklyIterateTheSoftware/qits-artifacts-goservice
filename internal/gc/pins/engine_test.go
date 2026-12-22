@@ -23,6 +23,7 @@ func TestAPinnedIdentityIsKeptByTheEngineUnderThePinsOwnName(t *testing.T) {
 			`{"ecosystem":"daemon","name":"qits-some-daemon","version":"2026.805.1"}]}`),
 		WorkspaceLaunches: doc(`{"pins":[]}`),
 		ProjectLaunches:   doc(`{"pins":[]}`),
+		RunnerImages:      doc(`{"pins":[]}`),
 	})
 	if !p.Complete() {
 		t.Fatal(p.WhyIncomplete())

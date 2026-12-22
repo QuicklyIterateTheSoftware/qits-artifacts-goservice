@@ -52,6 +52,13 @@ func projectPins(coordinate string) *pins.Pins {
 	return p
 }
 
+// runnerPins: qits-system's runner image pins (qits-4786).
+func runnerPins(coordinate string) *pins.Pins {
+	p := pins.None()
+	p.RunnerImages.Add(coordinate)
+	return p
+}
+
 var dead = engine.DeadUnaccessed(0)
 
 // pushed is one tag of a case: when it was pushed and, when accessed >= 0,
@@ -202,6 +209,39 @@ func TestJavaPlanCases(t *testing.T) {
 					rules: map[string]string{"project-agent:2026.903.090000": pins.ByProjectLaunch},
 				},
 				{dead: []string{"project-agent:2026.903.090000"}},
+			},
+		},
+		{
+			// qits-4786, no Java case: the gc deleted the runner image a target
+			// was pinned to, because no pin source named runner images. With
+			// no runner pin the oldest of three releases ages out (the pattern
+			// of theLastTwoCalverReleasesOfAnImageStayAndTheThirdOneAgesOut);
+			// qits-system's runner image pin keeps it under its own sentence.
+			java: "theRunnerImageATargetIsPinnedToIsKeptAlthoughTwoNewerReleasesSitAboveIt", image: "qits-system-runner-go",
+			tags: []pushed{at("2026.1222.191349", 3), at("2026.1222.200444", 2), at("2026.1222.203357", 1)},
+			plans: []want{
+				{
+					dead: []string{"qits-system-runner-go:2026.1222.191349"},
+					rules: map[string]string{
+						"qits-system-runner-go:2026.1222.191349": dead,
+						"qits-system-runner-go:2026.1222.200444": engine.KeptRelease,
+						"qits-system-runner-go:2026.1222.203357": KeptNewest,
+					},
+				},
+				{
+					pins: runnerPins("qits/qits-system-runner-go:2026.1222.191349"),
+					dead: []string{},
+					kept: []string{"qits-system-runner-go:2026.1222.191349", "qits-system-runner-go:2026.1222.200444", "qits-system-runner-go:2026.1222.203357"},
+					rules: map[string]string{
+						"qits-system-runner-go:2026.1222.191349": pins.ByRunnerImage,
+						"qits-system-runner-go:2026.1222.203357": KeptNewest,
+					},
+					retained: []string{"2026.1222.191349"},
+				},
+				// The match is on the full name: the bare image name, or the
+				// same tag of another image, keeps nothing.
+				{pins: runnerPins("qits-system-runner-go:2026.1222.191349"), dead: []string{"qits-system-runner-go:2026.1222.191349"}},
+				{pins: runnerPins("qits/qits-system-runner:2026.1222.191349"), dead: []string{"qits-system-runner-go:2026.1222.191349"}},
 			},
 		},
 		{

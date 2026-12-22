@@ -306,7 +306,8 @@ func rowsAndFilesAgree(t testing.TB, env *testkit.Env) {
 func pinsFor(deployments, dependencies string) string {
 	return `{"pins":{"deployments":{"pins":[` + deployments + `]},` +
 		`"dependencies":{"generatedAt":"2026-09-04T20:00:00Z","repositories":[],"pins":[` + dependencies + `]},` +
-		`"workspaceLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]},"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]}}}`
+		`"workspaceLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]},"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[]},` +
+		`"runnerImages":{"generatedAt":"2026-12-22T22:00:00Z","pins":[]}}}`
 }
 
 // e2ePins pin version 1 of everything: the oldest, which nothing else keeps.

@@ -11,7 +11,8 @@ import (
 
 // fxGcPins is the pin document that qits-orchestrator supplies to the plan
 // and the sweep: one member per pin source, each in the shape of its
-// source. No ciDaemon: qits-ci is retired (qits-3878). No pin names the contract daemon. No set-up sends it; it is the
+// source. No ciDaemon: qits-ci is retired (qits-3878). runnerImages is
+// qits-system's runner image pins (qits-4786). No pin names the contract daemon. No set-up sends it; it is the
 // body of the recorded GC calls.
 const fxGcPins = "{\"pins\":{" +
 	"\"deployments\":{\"pins\":[{\"applicationName\":\"qits-artifacts\",\"shas\":[\"aaaa\",\"bbbb\"]}]}," +
@@ -23,7 +24,10 @@ const fxGcPins = "{\"pins\":{" +
 	"\"workspaceLaunches\":{\"generatedAt\":\"2026-09-05T06:00:00Z\"," +
 	"\"pins\":[{\"image\":\"qits/workspace\",\"version\":\"2026.903.120000\",\"launches\":\"workspace\"}]}," +
 	"\"projectLaunches\":{\"generatedAt\":\"2026-09-05T06:00:00Z\"," +
-	"\"pins\":[{\"image\":\"qits/project-agent\",\"version\":\"2026.903.090000\",\"launches\":\"agent\"}]}" +
+	"\"pins\":[{\"image\":\"qits/project-agent\",\"version\":\"2026.903.090000\",\"launches\":\"agent\"}]}," +
+	"\"runnerImages\":{\"generatedAt\":\"2026-12-22T22:00:00Z\"," +
+	"\"pins\":[{\"image\":\"qits/qits-system-runner-go\",\"version\":\"2026.1222.191349\"," +
+	"\"targets\":[{\"name\":\"qits-laptop\",\"reason\":\"PINNED\"}]}]}" +
 	"}}"
 
 // fxGcPinsUnfileable is fxGcPins with the one dependency pin in an
@@ -39,7 +43,7 @@ func init() {
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",
-		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1; four since qits-ci retired)")
+		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1; four since qits-ci retired, five again with qits-system's runner images, qits-4786)")
 
 	stRegister("a repository with unpinned identities", func() map[string]string {
 		return map[string]string{"daemon": stDaemon, "repository": stRepoDaemons}

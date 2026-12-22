@@ -1510,6 +1510,21 @@
                     "launches": "agent"
                   }
                 ]
+              },
+              "runnerImages": {
+                "generatedAt": "2026-12-22T22:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/qits-system-runner-go",
+                    "version": "2026.1222.191349",
+                    "targets": [
+                      {
+                        "name": "qits-laptop",
+                        "reason": "PINNED"
+                      }
+                    ]
+                  }
+                ]
               }
             }
           },
@@ -1675,6 +1690,21 @@
                     "launches": "agent"
                   }
                 ]
+              },
+              "runnerImages": {
+                "generatedAt": "2026-12-22T22:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/qits-system-runner-go",
+                    "version": "2026.1222.191349",
+                    "targets": [
+                      {
+                        "name": "qits-laptop",
+                        "reason": "PINNED"
+                      }
+                    ]
+                  }
+                ]
               }
             }
           },
@@ -1754,6 +1784,21 @@
                     "image": "qits/project-agent",
                     "version": "2026.903.090000",
                     "launches": "agent"
+                  }
+                ]
+              },
+              "runnerImages": {
+                "generatedAt": "2026-12-22T22:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/qits-system-runner-go",
+                    "version": "2026.1222.191349",
+                    "targets": [
+                      {
+                        "name": "qits-laptop",
+                        "reason": "PINNED"
+                      }
+                    ]
                   }
                 ]
               }
@@ -1980,6 +2025,21 @@
                     "image": "qits/project-agent",
                     "version": "2026.903.090000",
                     "launches": "agent"
+                  }
+                ]
+              },
+              "runnerImages": {
+                "generatedAt": "2026-12-22T22:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/qits-system-runner-go",
+                    "version": "2026.1222.191349",
+                    "targets": [
+                      {
+                        "name": "qits-laptop",
+                        "reason": "PINNED"
+                      }
+                    ]
                   }
                 ]
               }
@@ -3964,6 +4024,33 @@
           "frozen": {
             "ids": [],
             "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the image qits/qits-system-runner-go has the tag 2026.1222.203357",
+      "slug": "the-image-qits-qits-system-runner-go-has-the-tag-2026-1222-203357",
+      "params": {
+        "image": "qits-system-runner-go",
+        "imagesRepository": "qits",
+        "tag": "2026.1222.203357"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listImageTagSummaries",
+          "method": "GET",
+          "path": "/artifacts/api/repositories/{imagesRepository}/images/{image}/tags",
+          "status": 200,
+          "file": "the-image-qits-qits-system-runner-go-has-the-tag-2026-1222-203357/listImageTagSummaries.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.tags[*].createdAt"
+            ],
             "strings": [],
             "listFilteredTo": null
           }

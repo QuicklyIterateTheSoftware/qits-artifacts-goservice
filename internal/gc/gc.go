@@ -7,8 +7,9 @@
 //
 // A POST may carry the pins of the platform ({"pins":{...}}, what
 // qits-orchestrator sends); without them the service reads its five pin
-// sources itself. A pin source that does not answer is never an HTTP error:
-// the plan says executable:false and the sweep says "aborted", both with 200.
+// sources itself: qits-deployments, qits-maintenance, qits-workspaces,
+// qits-projects and qits-system (the runner images, qits-4786). A pin
+// source that does not answer is never an HTTP error: the plan says executable:false and the sweep says "aborted", both with 200.
 //
 // The parts:
 //
@@ -143,7 +144,7 @@ func (g *GC) supplied(w http.ResponseWriter, r *http.Request) (*pins.Supplied, b
 		}
 	}
 	httpkit.Message(w, http.StatusBadRequest,
-		`the gc request body must be {"pins":{"deployments":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…}} or absent: `+err.Error())
+		`the gc request body must be {"pins":{"deployments":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…,"runnerImages":…}} or absent: `+err.Error())
 	return nil, false
 }
 

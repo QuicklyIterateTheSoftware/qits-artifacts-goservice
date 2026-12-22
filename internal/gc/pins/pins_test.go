@@ -51,6 +51,12 @@ const (
 	  "pins":[
 	    {"image":"qits/project-agent","version":"2026.903.090000","launches":"agent"}
 	  ]}`
+	// runnerImagesDoc is qits-system's answer of GET /system/api/pins
+	// (qits-4786): a target's own pin, and the service pin no target runs.
+	runnerImagesDoc = `{"generatedAt":"2026-12-22T22:00:00Z","pins":[
+	    {"image":"qits/qits-system-runner-go","version":"2026.1222.191349","targets":[{"name":"qits-laptop","reason":"PINNED"}]},
+	    {"image":"qits/qits-system-runner","version":"2026.1222.221317","targets":[],"service":true}
+	  ]}`
 
 	// The smallest documents with which every source answers (GcPinsTest.answering).
 	oneDeployment = `{"pins":[{"applicationName":"qits-answering","shas":["2026.1.1"]}]}`
@@ -62,20 +68,20 @@ const (
 	closed = "http://127.0.0.1:1"
 )
 
-// documents are the four documents of one run. absent in a member means: not
+// documents are the five documents of one run. absent in a member means: not
 // supplied (supplied mode), or a service nothing listens at (fetch mode).
 type documents struct {
-	deployments, dependencies, workspaceLaunches, projectLaunches string
+	deployments, dependencies, workspaceLaunches, projectLaunches, runnerImages string
 }
 
 const absent = "\x00absent"
 
 func all() documents {
-	return documents{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc}
+	return documents{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc, runnerImagesDoc}
 }
 
 func answering() documents {
-	return documents{oneDeployment, oneDependency, noPins, noPins}
+	return documents{oneDeployment, oneDependency, noPins, noPins, noPins}
 }
 
 func (d documents) supplied() *Supplied {
@@ -85,7 +91,7 @@ func (d documents) supplied() *Supplied {
 		}
 		return json.RawMessage(doc)
 	}
-	return &Supplied{raw(d.deployments), raw(d.dependencies), raw(d.workspaceLaunches), raw(d.projectLaunches)}
+	return &Supplied{raw(d.deployments), raw(d.dependencies), raw(d.workspaceLaunches), raw(d.projectLaunches), raw(d.runnerImages)}
 }
 
 // stub is one pin source (StubPinService): it answers every path with one
@@ -123,24 +129,24 @@ func (noToken) Token(context.Context) (string, error) {
 	return "", errors.New("the idp is out of reach")
 }
 
-// reader builds a reader over the four base URLs (deployments,
-// maintenance, workspaces, projects), with no token source.
-func reader(urls [4]string) *Reader { return readerWith(nil, urls) }
+// reader builds a reader over the five base URLs (deployments,
+// maintenance, workspaces, projects, system), with no token source.
+func reader(urls [5]string) *Reader { return readerWith(nil, urls) }
 
-func readerWith(tokens app.TokenSource, urls [4]string) *Reader {
+func readerWith(tokens app.TokenSource, urls [5]string) *Reader {
 	source := func(base string) settings.PinSource {
 		return settings.PinSource{BaseURL: base, Timeout: 5 * time.Second}
 	}
 	s := settings.Defaults("example.org")
-	s.Deployments, s.Maintenance, s.Workspaces, s.Projects = source(urls[0]), source(urls[1]), source(urls[2]), source(urls[3])
+	s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System = source(urls[0]), source(urls[1]), source(urls[2]), source(urls[3]), source(urls[4])
 	return NewReader(&app.Deps{Tokens: tokens}, s)
 }
 
 // fetch reads the documents over HTTP, each from a stub of its own.
 func (d documents) fetch(t *testing.T) *Pins {
 	t.Helper()
-	var urls [4]string
-	for i, doc := range []string{d.deployments, d.dependencies, d.workspaceLaunches, d.projectLaunches} {
+	var urls [5]string
+	for i, doc := range []string{d.deployments, d.dependencies, d.workspaceLaunches, d.projectLaunches, d.runnerImages} {
 		urls[i] = closed
 		if doc != absent {
 			urls[i] = serve(t, doc).URL
@@ -187,7 +193,7 @@ func contains(t *testing.T, text string, parts ...string) {
 func bothWays(t *testing.T, d documents, check func(t *testing.T, p *Pins, prefix string)) {
 	t.Helper()
 	t.Run("supplied", func(t *testing.T) {
-		check(t, reader([4]string{closed, closed, closed, closed}).Read(context.Background(), d.supplied()), suppliedPrefix)
+		check(t, reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), d.supplied()), suppliedPrefix)
 	})
 	t.Run("fetched", func(t *testing.T) { check(t, d.fetch(t), "") })
 }
@@ -196,16 +202,16 @@ func bothWays(t *testing.T, d documents, check func(t *testing.T, p *Pins, prefi
 
 // GcPinsTest.everyPinSourceFailingIsReportedRatherThanThrown
 func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
-	p := reader([4]string{
-		closed + "/deployments/api", closed + "/maintenance/api", closed + "/workspaces/api", closed + "/projects/api",
+	p := reader([5]string{
+		closed + "/deployments/api", closed + "/maintenance/api", closed + "/workspaces/api", closed + "/projects/api", closed + "/system/api",
 	}).Read(context.Background(), nil)
 
 	if p.Complete() {
 		t.Fatal("complete with no source in reach")
 	}
-	equal(t, "failures", len(p.Failures), 4)
-	contains(t, p.WhyIncomplete(), "qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects")
-	equal(t, "sources", len(p.Sources), 4)
+	equal(t, "failures", len(p.Failures), 5)
+	contains(t, p.WhyIncomplete(), "qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system")
+	equal(t, "sources", len(p.Sources), 5)
 
 	cd := source(t, p, "qits-platform-deployments")
 	equal(t, "answered", cd.Answered, false)
@@ -216,6 +222,7 @@ func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
 	equal(t, "maintenance url", source(t, p, "qits-platform-maintenance").URL, closed+"/maintenance/api/pins")
 	equal(t, "workspaces url", source(t, p, "qits-workspaces").URL, closed+"/workspaces/api/pins")
 	equal(t, "projects url", source(t, p, "qits-projects").URL, closed+"/projects/api/pins")
+	equal(t, "system url", source(t, p, "qits-system").URL, closed+"/system/api/pins")
 
 	// The whole failure sentence: source, kind, the Java exception name, the
 	// reader's sentence with the URL.
@@ -224,6 +231,7 @@ func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
 		"qits-platform-maintenance dependency pins: IllegalStateException: qits-platform-maintenance unreachable at " + closed + "/maintenance/api/pins: ",
 		"qits-workspaces launch pins: IllegalStateException: qits-workspaces unreachable at " + closed + "/workspaces/api/pins: ",
 		"qits-projects launch pins: IllegalStateException: qits-projects unreachable at " + closed + "/projects/api/pins: ",
+		"qits-system runner image pins: IllegalStateException: qits-system unreachable at " + closed + "/system/api/pins: ",
 	} {
 		if !strings.HasPrefix(p.Failures[i], want) || !strings.Contains(p.Failures[i], "connection refused") {
 			t.Errorf("failure %d is %q, want it to start with %q and name the refused connection", i, p.Failures[i], want)
@@ -233,7 +241,7 @@ func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
 
 	for name, set := range map[string]Set{
 		"maven": p.MavenDependencies, "npm": p.NpmDependencies, "docker": p.ManifestImages, "daemon": p.DaemonDependencies,
-		"go": p.GoDependencies, "workspaces": p.WorkspaceLaunchImages, "projects": p.ProjectLaunchImages,
+		"go": p.GoDependencies, "workspaces": p.WorkspaceLaunchImages, "projects": p.ProjectLaunchImages, "runners": p.RunnerImages,
 	} {
 		if set == nil || len(set) != 0 {
 			t.Errorf("the %s set is %v, want empty and not nil", name, set)
@@ -394,8 +402,8 @@ func TestTheSmallestAnswersAreComplete(t *testing.T) {
 		if !p.Complete() {
 			t.Fatal(p.WhyIncomplete())
 		}
-		equal(t, "sources", len(p.Sources), 4)
-		for i, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"} {
+		equal(t, "sources", len(p.Sources), 5)
+		for i, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"} {
 			equal(t, "order", p.Sources[i].Source, prefix+name)
 		}
 		equal(t, "failures are empty, not nil", p.Failures, []string{})
@@ -407,7 +415,7 @@ func TestTheSmallestAnswersAreComplete(t *testing.T) {
 // GcSuppliedPinsTest.suppliedDocumentsProduceTheSameKeepsAsFetchedOnes
 func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 	fetched := all().fetch(t)
-	supplied := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), all().supplied())
+	supplied := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), all().supplied())
 
 	if !supplied.Complete() || !fetched.Complete() {
 		t.Fatal(supplied.WhyIncomplete(), fetched.WhyIncomplete())
@@ -420,12 +428,14 @@ func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 	equal(t, "go", supplied.GoDependencies, fetched.GoDependencies)
 	equal(t, "workspaces", supplied.WorkspaceLaunchImages, fetched.WorkspaceLaunchImages)
 	equal(t, "projects", supplied.ProjectLaunchImages, fetched.ProjectLaunchImages)
+	equal(t, "runners", supplied.RunnerImages, fetched.RunnerImages)
 	equal(t, "cd", supplied.PinsImageTag("qits-artifacts", "bbbb"), ByCD)
 	equal(t, "manifest", supplied.PinsMavenCoordinate("eu.wohlben.qits:qits-blobstore:2026.903.85122"), ByManifest)
 	equal(t, "carried", supplied.PinsCarriedDaemon("qits-platform-access-cli@2026.917.65806"), ByCarriedDaemon)
 	equal(t, "workspace launch", supplied.PinsWorkspaceLaunchImage("qits/workspace", "2026.903.120000"), ByWorkspaceLaunch)
 	equal(t, "project launch", supplied.PinsProjectLaunchImage("qits/project-agent", "2026.903.090000"), ByProjectLaunch)
-	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"} {
+	equal(t, "runner image", supplied.PinsRunnerImage("qits/qits-system-runner-go", "2026.1222.191349"), ByRunnerImage)
+	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"} {
 		f, s := source(t, fetched, name), source(t, supplied, "supplied: "+name)
 		equal(t, name+": the same keeps, whichever way the document came", s.Keeps, f.Keeps)
 		equal(t, name+": the same outcome", s.Outcome, f.Outcome)
@@ -435,18 +445,18 @@ func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 
 // GcSuppliedPinsTest.aSuppliedSourceIsNamedAsSuppliedAndReportsNoUrl
 func TestASuppliedSourceIsNamedAsSuppliedAndReportsNoURL(t *testing.T) {
-	p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), all().supplied())
+	p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), all().supplied())
 	cd := source(t, p, "supplied: qits-platform-deployments")
 	equal(t, "answered", cd.Answered, true)
 	equal(t, "pinCount", cd.PinCount, 2)
-	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"} {
+	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"} {
 		equal(t, name+" url", source(t, p, "supplied: "+name).URL, "")
 	}
 }
 
 // GcSuppliedPinsTest.aMissingMemberIsAnUnansweredSourceRatherThanNothingPinned
 func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
-	r := reader([4]string{closed, closed, closed, closed})
+	r := reader([5]string{closed, closed, closed, closed, closed})
 	cases := []struct {
 		name    string
 		without func(d *documents)
@@ -470,6 +480,10 @@ func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
 		{"projectLaunches", func(d *documents) { d.projectLaunches = absent },
 			"supplied: qits-projects launch pins: IllegalStateException: no 'projectLaunches' document was supplied, so this source is unanswered",
 			func(t *testing.T, p *Pins) { equal(t, "nothing half-folded", len(p.ProjectLaunchImages), 0) }},
+		// qits-4786: the runner images are required like the other four.
+		{"runnerImages", func(d *documents) { d.runnerImages = absent },
+			"supplied: qits-system runner image pins: IllegalStateException: no 'runnerImages' document was supplied, so this source is unanswered",
+			func(t *testing.T, p *Pins) { equal(t, "nothing half-folded", len(p.RunnerImages), 0) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -482,8 +496,8 @@ func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
 	}
 	t.Run("none", func(t *testing.T) {
 		p := r.Read(context.Background(), &Supplied{})
-		equal(t, "every source is asked, so no outage hides", len(p.Failures), 4)
-		equal(t, "sources", len(p.Sources), 4)
+		equal(t, "every source is asked, so no outage hides", len(p.Failures), 5)
+		equal(t, "sources", len(p.Sources), 5)
 	})
 	t.Run("a JSON null member", func(t *testing.T) {
 		d := all().supplied()
@@ -498,12 +512,13 @@ func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
 		"a document no parser reads": `,"ciDaemon":"2026.805.1"`} {
 		t.Run("ciDaemon "+name, func(t *testing.T) {
 			d, err := ParseSupplied([]byte(`{"pins":{"deployments":` + deploymentsDoc + ci + `,"dependencies":` + dependenciesDoc +
-				`,"workspaceLaunches":` + workspaceLaunchesDoc + `,"projectLaunches":` + projectLaunchesDoc + `}}`))
+				`,"workspaceLaunches":` + workspaceLaunchesDoc + `,"projectLaunches":` + projectLaunchesDoc +
+				`,"runnerImages":` + runnerImagesDoc + `}}`))
 			if err != nil || d == nil {
 				t.Fatal(d, err)
 			}
 			p := r.Read(context.Background(), d)
-			if !p.Complete() || len(p.Sources) != 4 {
+			if !p.Complete() || len(p.Sources) != 5 {
 				t.Fatalf("%s: %v %+v", name, p.Failures, p.Sources)
 			}
 			for _, s := range p.Sources {
@@ -518,7 +533,7 @@ func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
 
 // GcSuppliedPinsTest.anEmptyPinsArrayIsAnAnswerOnlyWhereThePlatformCanTrulyHaveNone
 func TestAnEmptyPinsArrayIsAnAnswerOnlyWhereThePlatformCanHaveNone(t *testing.T) {
-	bothWays(t, documents{noPins, noPins, noPins, noPins}, func(t *testing.T, p *Pins, prefix string) {
+	bothWays(t, documents{noPins, noPins, noPins, noPins, noPins}, func(t *testing.T, p *Pins, prefix string) {
 		equal(t, "failures", len(p.Failures), 2)
 		equal(t, "cd", source(t, p, prefix+"qits-platform-deployments").Answered, false)
 		equal(t, "maintenance", source(t, p, prefix+"qits-platform-maintenance").Answered, false)
@@ -530,6 +545,11 @@ func TestAnEmptyPinsArrayIsAnAnswerOnlyWhereThePlatformCanHaveNone(t *testing.T)
 		equal(t, "workspace set", len(p.WorkspaceLaunchImages), 0)
 		equal(t, "projects", source(t, p, prefix+"qits-projects").Answered, true)
 		equal(t, "project set", len(p.ProjectLaunchImages), 0)
+		// qits-4786: a fleet with no target pins no runner image.
+		r := source(t, p, prefix+"qits-system")
+		equal(t, "runners", r.Answered, true)
+		equal(t, "runners outcome", r.Outcome, "0 runner image pins over 0 coordinates (0 target, 0 service) — what a runner is pinned to or runs")
+		equal(t, "runner set", len(p.RunnerImages), 0)
 	})
 }
 
@@ -599,6 +619,34 @@ func TestADocumentThisCannotReadIsRefused(t *testing.T) {
 		{"a project pin without a version", func(d *documents) { d.projectLaunches = `{"pins":[{"image":"qits/project-agent","launches":"agent"}]}` },
 			"qits-projects", "launch pins", "qits-projects returned a pin with no image or no version",
 			func(p *Pins) Set { return p.ProjectLaunchImages }},
+
+		// qits-4786: the runner images of qits-system. A shape the parser
+		// does not know fails the source, also after a good pin.
+		{"runner images without pins", func(d *documents) { d.runnerImages = `{"targets":[]}` }, "qits-system", "runner image pins",
+			"qits-system answered without a 'pins' array for %s", nil},
+		{"runner images not an object", func(d *documents) { d.runnerImages = `[]` }, "qits-system", "runner image pins",
+			"qits-system answered a non-object body for %s", nil},
+		{"a runner pin without a version", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"qits/qits-system-runner-go","version":"1"},{"image":"qits/qits-system-runner-go"}]}`
+		}, "qits-system", "runner image pins", "qits-system returned a pin with no image or no version",
+			func(p *Pins) Set { return p.RunnerImages }},
+		{"a runner image without a repository", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"qits-system-runner-go","version":"2026.1222.191349"}]}`
+		}, "qits-system", "runner image pins", "qits-system returned a runner image that is not <repository>/<image>: qits-system-runner-go", nil},
+		{"a runner image with the registry host", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"registry.qits.example.org/qits/qits-system-runner-go","version":"2026.1222.191349"}]}`
+		}, "qits-system", "runner image pins",
+			"qits-system returned a runner image that is not <repository>/<image>: registry.qits.example.org/qits/qits-system-runner-go", nil},
+		{"a runner image with its tag", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"qits/qits-system-runner-go:2026.1222.191349","version":"2026.1222.191349"}]}`
+		}, "qits-system", "runner image pins",
+			"qits-system returned a runner image that is not <repository>/<image>: qits/qits-system-runner-go:2026.1222.191349", nil},
+		{"a runner image with an empty segment", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"qits//qits-system-runner-go","version":"1"}]}`
+		}, "qits-system", "runner image pins", "qits-system returned a runner image that is not <repository>/<image>: qits//qits-system-runner-go", nil},
+		{"a runner version that is a whole reference", func(d *documents) {
+			d.runnerImages = `{"pins":[{"image":"qits/qits-system-runner-go","version":"qits/qits-system-runner-go:1"}]}`
+		}, "qits-system", "runner image pins", "qits-system returned a runner image version that is not a tag: qits/qits-system-runner-go:1", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -637,7 +685,7 @@ func TestParseSupplied(t *testing.T) {
 		t.Errorf("ParseSupplied(nil) = %v, %v", got, err)
 	}
 
-	const pinsShape = "'pins' must be an object holding 'deployments', 'dependencies', 'workspaceLaunches' and 'projectLaunches'"
+	const pinsShape = "'pins' must be an object holding 'deployments', 'dependencies', 'workspaceLaunches', 'projectLaunches' and 'runnerImages'"
 	for body, want := range map[string]string{
 		`[]`:           "the gc request body must be a JSON object",
 		`5`:            "the gc request body must be a JSON object",
@@ -664,17 +712,17 @@ func TestParseSupplied(t *testing.T) {
 		t.Fatalf(`ParseSupplied({"pins":{}}) = %v, %v; want supplied mode`, empty, err)
 	}
 	equal(t, "an empty pins object leaves every source unanswered",
-		len(reader([4]string{closed, closed, closed, closed}).Read(context.Background(), empty).Failures), 4)
+		len(reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), empty).Failures), 5)
 
 	// The extra members (an old orchestrator's configuredImages and the
 	// retired qits-ci's ciDaemon) and a member beside "pins" are ignored.
 	whole, err := ParseSupplied([]byte(`{"later":true,"pins":{"deployments":` + deploymentsDoc + `,"ciDaemon":` + ciDaemonDoc +
 		`,"dependencies":` + dependenciesDoc + `,"configuredImages":{"pins":[]},"workspaceLaunches":` + workspaceLaunchesDoc +
-		`,"projectLaunches":` + projectLaunchesDoc + `}}`))
+		`,"projectLaunches":` + projectLaunchesDoc + `,"runnerImages":` + runnerImagesDoc + `}}`))
 	if err != nil || whole == nil {
 		t.Fatal(whole, err)
 	}
-	p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), whole)
+	p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), whole)
 	if !p.Complete() {
 		t.Fatal(p.WhyIncomplete())
 	}
@@ -687,6 +735,19 @@ func TestParseSupplied(t *testing.T) {
 	equal(t, "dependencies", source(t, p, "supplied: qits-platform-maintenance").PinCount, 4)
 	equal(t, "workspaces", source(t, p, "supplied: qits-workspaces").PinCount, 2)
 	equal(t, "projects", source(t, p, "supplied: qits-projects").PinCount, 1)
+	equal(t, "runners", source(t, p, "supplied: qits-system").PinCount, 2)
+
+	// qits-4786: an orchestrator that does not send runnerImages yet leaves
+	// that source unanswered; the run deletes nothing.
+	older, err := ParseSupplied([]byte(`{"pins":{"deployments":` + deploymentsDoc + `,"dependencies":` + dependenciesDoc +
+		`,"workspaceLaunches":` + workspaceLaunchesDoc + `,"projectLaunches":` + projectLaunchesDoc + `}}`))
+	if err != nil || older == nil || older.RunnerImages != nil {
+		t.Fatalf("without runnerImages: %+v, %v", older, err)
+	}
+	withoutRunners := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), older)
+	equal(t, "without runnerImages", withoutRunners.Failures, []string{"supplied: qits-system runner image pins: IllegalStateException: " +
+		"no 'runnerImages' document was supplied, so this source is unanswered"})
+	equal(t, "without runnerImages, incomplete", withoutRunners.Complete(), false)
 
 	// A null member is a source that did not answer, not an error of the body.
 	partly, err := ParseSupplied([]byte(`{"pins":{"deployments":null,"dependencies":` + dependenciesDoc + `}}`))
@@ -697,9 +758,9 @@ func TestParseSupplied(t *testing.T) {
 
 // With supplied documents no HTTP read runs, also for a member that is missing.
 func TestSuppliedDocumentsNeverMixWithHTTPReads(t *testing.T) {
-	var urls [4]string
+	var urls [5]string
 	var stubs []*stub
-	for i, doc := range []string{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc} {
+	for i, doc := range []string{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc, runnerImagesDoc} {
 		s := serve(t, doc)
 		stubs, urls[i] = append(stubs, s), s.URL
 	}
@@ -730,7 +791,7 @@ func TestDeploymentsEveryApplicationsShasAreRead(t *testing.T) {
 		"2 application pins over 3 image shas — what is serving, and what a rollback would restore")
 }
 
-// The status, transport and body failures of all four readers:
+// The status, transport and body failures of all five readers:
 // CdHttpDeploymentPinsTest.aNon200AndAClosedPortBothRefuseWithTheUrlInTheMessage,
 // MaintenanceHttpDependencyPinsTest.aNon200AndAClosedPortBothRefuseWithTheUrlInTheMessage,
 // WorkspacesHttpLaunchPinsTest.everyRefusalNamesThisServiceAndNotItsTwin,
@@ -741,11 +802,12 @@ func TestEveryReaderRefusesWithItsServiceAndTheURL(t *testing.T) {
 		{"qits-platform-maintenance", "dependency pins", "/pins"},
 		{"qits-workspaces", "launch pins", "/pins"},
 		{"qits-projects", "launch pins", "/pins"},
+		{"qits-system", "runner image pins", "/pins"},
 	}
-	good := []string{oneDeployment, oneDependency, noPins, noPins}
+	good := []string{oneDeployment, oneDependency, noPins, noPins, noPins}
 	// read reads with source i at base and the others answering.
 	read := func(t *testing.T, i int, base string) (*Pins, string) {
-		var urls [4]string
+		var urls [5]string
 		for j := range urls {
 			urls[j] = serve(t, good[j]).URL
 		}
@@ -815,15 +877,15 @@ func TestAReadIsBoundedByTheSourcesTimeout(t *testing.T) {
 
 	s := settings.Defaults("example.org")
 	fast := settings.PinSource{BaseURL: slow.URL, Timeout: 50 * time.Millisecond}
-	s.Deployments, s.Maintenance, s.Workspaces, s.Projects = fast, fast, fast, fast
+	s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System = fast, fast, fast, fast, fast
 	r := NewReader(&app.Deps{}, s)
 
 	started := time.Now()
 	p := r.Read(context.Background(), nil)
 	if took := time.Since(started); took > 3*time.Second {
-		t.Errorf("four reads with a 50 ms limit took %s", took)
+		t.Errorf("five reads with a 50 ms limit took %s", took)
 	}
-	equal(t, "failures", len(p.Failures), 4)
+	equal(t, "failures", len(p.Failures), 5)
 	want := "qits-platform-maintenance dependency pins: IllegalStateException: qits-platform-maintenance unreachable at " + slow.URL + "/pins: "
 	if !strings.HasPrefix(p.Failures[1], want) || !strings.Contains(p.Failures[1], "deadline exceeded") {
 		t.Errorf("the failure is %q, want %q and the deadline", p.Failures[1], want)
@@ -837,14 +899,14 @@ func TestAReadIsBoundedByTheSourcesTimeout(t *testing.T) {
 
 // Every source is asked, so one outage never hides another.
 func TestEverySourceIsAskedSoOneOutageNeverHidesAnother(t *testing.T) {
-	var urls [4]string
+	var urls [5]string
 	var stubs []*stub
 	for i := range urls {
 		s := answer(t, http.StatusServiceUnavailable, "down")
 		stubs, urls[i] = append(stubs, s), s.URL
 	}
 	p := reader(urls).Read(context.Background(), nil)
-	equal(t, "failures", len(p.Failures), 4)
+	equal(t, "failures", len(p.Failures), 5)
 	for i, s := range stubs {
 		equal(t, "source "+count(i)+" was asked once", len(s.authorizations), 1)
 	}
@@ -958,7 +1020,7 @@ func TestEveryReaderPresentsTheBearer(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var urls [4]string
+			var urls [5]string
 			var stubs []*stub
 			for i := range urls {
 				s := serve(t, "{}")
@@ -974,8 +1036,8 @@ func TestEveryReaderPresentsTheBearer(t *testing.T) {
 	// goes out, and the source is unanswered.
 	t.Run("a token source that fails", func(t *testing.T) {
 		s := serve(t, oneDeployment)
-		p := readerWith(noToken{}, [4]string{s.URL, s.URL, s.URL, s.URL}).Read(context.Background(), nil)
-		equal(t, "failures", len(p.Failures), 4)
+		p := readerWith(noToken{}, [5]string{s.URL, s.URL, s.URL, s.URL, s.URL}).Read(context.Background(), nil)
+		equal(t, "failures", len(p.Failures), 5)
 		contains(t, p.Failures[0], "qits-platform-deployments unreachable at "+s.URL+"/pins: ", "the idp is out of reach")
 		equal(t, "requests", len(s.authorizations), 0)
 	})
@@ -987,8 +1049,8 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 	elsewhere := serve(t, oneDeployment)
 	redirect := httptest.NewServer(http.RedirectHandler(elsewhere.URL+"/pins", http.StatusFound))
 	defer redirect.Close()
-	good := []string{oneDeployment, oneDependency, noPins, noPins}
-	var urls [4]string
+	good := []string{oneDeployment, oneDependency, noPins, noPins, noPins}
+	var urls [5]string
 	for i := range urls {
 		urls[i] = serve(t, good[i]).URL
 	}
@@ -1082,7 +1144,7 @@ func TestTheGoldenMastersOfSuppliedPins(t *testing.T) {
 				if err != nil || supplied == nil {
 					t.Fatalf("the recorded request body: %v, %v", supplied, err)
 				}
-				p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), supplied)
+				p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), supplied)
 				equal(t, "sources", len(p.Sources), len(rec.Pins))
 				for i, r := range rec.Pins {
 					got := p.Sources[i]
@@ -1106,5 +1168,53 @@ func TestTheGoldenMastersOfSuppliedPins(t *testing.T) {
 	}
 	for file := range want {
 		t.Errorf("golden-masters/index.json does not name %s", file)
+	}
+}
+
+// qits-4786: qits-system's runner image pins (GET /system/api/pins). Every
+// pin is one "<repository>/<image>:<tag>" keep, whether a target is pinned
+// to it, runs it or it is the service pin; targets and service are counted
+// for the report and decide nothing.
+func TestRunnerImagePinsAreRead(t *testing.T) {
+	cases := []struct {
+		name, doc, outcome string
+		want               []string
+	}{
+		{"a target pin and the service pin", runnerImagesDoc,
+			"2 runner image pins over 2 coordinates (1 target, 1 service) — what a runner is pinned to or runs",
+			[]string{"qits/qits-system-runner-go:2026.1222.191349", "qits/qits-system-runner:2026.1222.221317"}},
+		{"no targets and no service members", `{"pins":[{"image":"qits/qits-system-runner-go","version":"2026.1222.203357"}]}`,
+			"1 runner image pins over 1 coordinates (0 target, 0 service) — what a runner is pinned to or runs",
+			[]string{"qits/qits-system-runner-go:2026.1222.203357"}},
+		{"a pinned and a running version of one image, and one twice", `{"pins":[
+		  {"image":"qits/qits-system-runner-go","version":"2026.1222.191349","targets":[{"name":"qits-laptop","reason":"PINNED"}]},
+		  {"image":"qits/qits-system-runner-go","version":"2026.1222.200444","targets":[{"name":"ws-proof","reason":"RUNNING"},{"name":"offline","reason":"RUNNING"}]},
+		  {"image":"qits/qits-system-runner-go","version":"2026.1222.191349","targets":[{"name":"ws-proof","reason":"PINNED"}]}]}`,
+			"3 runner image pins over 2 coordinates (4 target, 0 service) — what a runner is pinned to or runs",
+			[]string{"qits/qits-system-runner-go:2026.1222.191349", "qits/qits-system-runner-go:2026.1222.200444"}},
+		{"members are trimmed", `{"pins":[{"image":" qits/qits-system-runner-go ","version":" 1 "}]}`,
+			"1 runner image pins over 1 coordinates (0 target, 0 service) — what a runner is pinned to or runs",
+			[]string{"qits/qits-system-runner-go:1"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := answering()
+			d.runnerImages = c.doc
+			bothWays(t, d, func(t *testing.T, p *Pins, prefix string) {
+				if !p.Complete() {
+					t.Fatal(p.WhyIncomplete())
+				}
+				equal(t, "runner set", members(p.RunnerImages), c.want)
+				r := source(t, p, prefix+"qits-system")
+				equal(t, "keeps", r.Keeps, c.want)
+				equal(t, "outcome", r.Outcome, c.outcome)
+				for _, keep := range c.want {
+					colon := strings.LastIndex(keep, ":")
+					equal(t, "match "+keep, p.PinsRunnerImage(keep[:colon], keep[colon+1:]), ByRunnerImage)
+				}
+				equal(t, "a match is exact: the bare image name", p.PinsRunnerImage("qits-system-runner-go", "2026.1222.191349"), "")
+				equal(t, "no launch set gets it", len(p.WorkspaceLaunchImages)+len(p.ProjectLaunchImages), 0)
+			})
+		})
 	}
 }

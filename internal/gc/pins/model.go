@@ -1,7 +1,7 @@
 // Package pins is what the platform still needs from this store: the pins of
 // one GC run (java-surface.md, Part 16 sections 3 and 4).
 //
-// A run reads the four sources once: from the documents in the request
+// A run reads the five sources once: from the documents in the request
 // (supplied mode) or over HTTP (fetch mode), never both. One source that
 // does not answer makes the pins incomplete, and an incomplete run deletes
 // nothing.
@@ -20,6 +20,9 @@ const (
 	ByCarriedDaemon   = "a daemon binary carried by a coordinate a repository manifest on main references (qits-platform-maintenance dependency pins)"
 	ByWorkspaceLaunch = "the image qits-workspaces would launch today (effective pin)"
 	ByProjectLaunch   = "the image qits-projects would launch today (effective pin)"
+	// ByRunnerImage: qits-system's runner image pins (qits-4786), every
+	// target's effective pin and the version it last ran, connected or not.
+	ByRunnerImage = "the runner image a target is pinned to or runs (qits-system runner image pins)"
 )
 
 // Set is a set of texts.
@@ -61,10 +64,13 @@ type Pins struct {
 	MavenDependencies, NpmDependencies, ManifestImages, DaemonDependencies, GoDependencies, ApkDependencies Set
 	// The launch images: "repository/image:tag".
 	WorkspaceLaunchImages, ProjectLaunchImages Set
+	// RunnerImages: the runner images a target is pinned to or runs,
+	// "repository/image:tag" (qits-4786).
+	RunnerImages Set
 	// Failures: one sentence per source that did not answer.
 	Failures []string
-	// Sources: the four sources, in the order deployments, maintenance,
-	// workspaces, projects.
+	// Sources: the five sources, in the order deployments, maintenance,
+	// workspaces, projects, system.
 	Sources []Source
 }
 
@@ -74,7 +80,7 @@ func None() *Pins {
 		Deployments:       map[string]Set{},
 		MavenDependencies: Set{}, NpmDependencies: Set{}, ManifestImages: Set{}, DaemonDependencies: Set{}, GoDependencies: Set{},
 		ApkDependencies: Set{}, WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
-		Failures: []string{}, Sources: []Source{},
+		RunnerImages: Set{}, Failures: []string{}, Sources: []Source{},
 	}
 }
 
@@ -155,6 +161,15 @@ func (p *Pins) PinsWorkspaceLaunchImage(image, tag string) string {
 func (p *Pins) PinsProjectLaunchImage(image, tag string) string {
 	if p.ProjectLaunchImages.Has(image + ":" + tag) {
 		return ByProjectLaunch
+	}
+	return ""
+}
+
+// PinsRunnerImage: a target is pinned to or runs this runner image. image is
+// the full name.
+func (p *Pins) PinsRunnerImage(image, tag string) string {
+	if p.RunnerImages.Has(image + ":" + tag) {
+		return ByRunnerImage
 	}
 	return ""
 }

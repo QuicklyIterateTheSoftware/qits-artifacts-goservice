@@ -47,13 +47,13 @@ type Reader struct {
 
 // NewReader builds the reader of one service instance.
 //
-// The four HTTP reads go through the platform's outbound transport (httpx):
+// The five HTTP reads go through the platform's outbound transport (httpx):
 // it adds the platform headers and the service's own bearer from d.Tokens.
 // With no token source the request has no Authorization header; the edge
 // then answers 401 and that source fails the run closed.
 //
 // The transport sends the bearer only to https hosts under the platform
-// domain and to the origins of the four configured base URLs. A base URL is
+// domain and to the origins of the five configured base URLs. A base URL is
 // the operator's setting and names a platform service, so its origin may get
 // the bearer (the Java service sends it to whatever is configured).
 //
@@ -64,7 +64,7 @@ func NewReader(d *app.Deps, s settings.Settings) *Reader {
 	if d.Tokens != nil {
 		transport.Tokens = d.Tokens
 	}
-	for _, source := range []settings.PinSource{s.Deployments, s.Maintenance, s.Workspaces, s.Projects} {
+	for _, source := range []settings.PinSource{s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System} {
 		if u, err := url.Parse(source.BaseURL); err == nil && u.Host != "" {
 			transport.AllowedHosts = append(transport.AllowedHosts, u.Scheme+"://"+u.Host)
 		}
@@ -92,10 +92,10 @@ type origin struct {
 // missing member is a failed source.
 //
 // Read never fails. A source that did not answer is in Pins.Failures and in
-// its Source entry (Answered false), and its keep sets are empty. All four
+// its Source entry (Answered false), and its keep sets are empty. All five
 // sources are always asked, in the order deployments, maintenance,
-// workspaces, projects: a run that stopped at the first failure would hide
-// the other three.
+// workspaces, projects, system: a run that stopped at the first failure
+// would hide the others.
 func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	fetched := func(service string, source settings.PinSource, suffix string) origin {
 		address := source.BaseURL + suffix
@@ -108,17 +108,19 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 			return supplied.document(raw, member)
 		}}
 	}
-	var deployments, maintenance, workspaces, projects origin
+	var deployments, maintenance, workspaces, projects, system origin
 	if supplied == nil {
 		deployments = fetched(serviceDeployments, r.settings.Deployments, "/pins")
 		maintenance = fetched(serviceMaintenance, r.settings.Maintenance, "/pins")
 		workspaces = fetched(serviceWorkspaces, r.settings.Workspaces, "/pins")
 		projects = fetched(serviceProjects, r.settings.Projects, "/pins")
+		system = fetched(serviceSystem, r.settings.System, "/pins")
 	} else {
 		deployments = given(serviceDeployments, supplied.Deployments, "deployments")
 		maintenance = given(serviceMaintenance, supplied.Dependencies, "dependencies")
 		workspaces = given(serviceWorkspaces, supplied.WorkspaceLaunches, "workspaceLaunches")
 		projects = given(serviceProjects, supplied.ProjectLaunches, "projectLaunches")
+		system = given(serviceSystem, supplied.RunnerImages, "runnerImages")
 	}
 
 	p := None()
@@ -167,6 +169,26 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	}
 	launches(workspaces, serviceWorkspaces, p.WorkspaceLaunchImages, "a workspace or editor start")
 	launches(projects, serviceProjects, p.ProjectLaunchImages, "an agent or refinement start")
+
+	// The runner images (qits-4786): what a target is pinned to or runs,
+	// connected or not. May be empty: a fleet with no target pins nothing.
+	r.fold(p, system, "runner image pins", func(doc any) (string, int, []string, error) {
+		pins, err := parseRunnerImages(doc, system.where)
+		if err != nil {
+			return "", 0, nil, err
+		}
+		targets, service := 0, 0
+		for _, pin := range pins {
+			p.RunnerImages.Add(pin.image + ":" + pin.version)
+			targets += pin.targets
+			if pin.service {
+				service++
+			}
+		}
+		return count(len(pins)) + " runner image pins over " + count(len(p.RunnerImages)) + " coordinates (" +
+				count(targets) + " target, " + count(service) + " service) — what a runner is pinned to or runs",
+			len(pins), sorted(p.RunnerImages), nil
+	})
 	return p
 }
 
@@ -249,7 +271,8 @@ func (r *Reader) fold(p *Pins, o origin, kind string, into func(doc any) (outcom
 // refuseEmpty fails an empty answer of a source that is never empty on a
 // live platform (qits-1172): something always serves, and some repository
 // always pins something. Read as "nothing pinned" it would condemn every
-// version. The other three sources may truly be empty.
+// version. The other three sources (the two launch sources and the runner images)
+// may truly be empty.
 func refuseEmpty(pins int, what string) error {
 	if pins == 0 {
 		return errors.New("answered no " + what + " pins at all, which a live platform never has; refusing it" +

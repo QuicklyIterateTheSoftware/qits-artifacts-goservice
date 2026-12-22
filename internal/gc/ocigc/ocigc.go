@@ -309,8 +309,9 @@ func tagOf(identity string) string {
 
 // PinnedBy returns the keeps of this type, for tags only, in the Java
 // order: a deployment (joined on the bare image name), a Dockerfile on main,
-// a workspace launch, a project launch (these three on the full name
-// "<repository>/<image>"), the tag "latest", the image's highest calver tag.
+// a workspace launch, a project launch, a runner image a target is pinned to
+// or runs (qits-4786; these four on the full name "<repository>/<image>"),
+// the tag "latest", the image's highest calver tag.
 // A manifest identity gets "": no pin names one.
 func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	a.pins = p
@@ -344,6 +345,9 @@ func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *
 			return rule
 		}
 		if rule := p.PinsProjectLaunchImage(full, tag); rule != "" {
+			return rule
+		}
+		if rule := p.PinsRunnerImage(full, tag); rule != "" {
 			return rule
 		}
 		if tag == Latest {

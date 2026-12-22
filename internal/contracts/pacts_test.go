@@ -37,10 +37,13 @@ import (
 //     certificate listener;
 //   - qits-certificates: the fetch of the certificate held in memory
 //     (qits-3258);
-//   - the four pin sources of the GC (qits-deployments, qits-maintenance,
+//   - four of the five pin sources of the GC (qits-deployments, qits-maintenance,
 //     qits-workspaces, qits-projects; java-surface.md Part 19 section 1):
 //     one pact each, see pinSourcePacts. qits-ci's daemon pin was the fifth
-//     until qits-ci retired (qits-3878).
+//     until qits-ci retired (qits-3878). qits-system's runner image pins are
+//     the fifth since qits-4786, and have no pact yet: qits-system publishes
+//     no golden master of GET /system/api/pins. The read is the same call
+//     site as the other four (pinClient), so the call guard sees it covered.
 func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	return append([]contracts.ConsumerPact{
 		contracts.IdpPact(t, idpgoldenmasters.FS, contracts.IdpCalls{
@@ -61,17 +64,17 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 	}, pinSourcePacts(t)...)
 }
 
-// pinClient is the call site of the GC's four pin reads, as the call guard
+// pinClient is the call site of the GC's five pin reads, as the call guard
 // names it.
 const pinClient = "internal/gc/pins.Reader.get"
 
-// pinSourcePacts are the GC's reads of its four pin sources, one pact per
-// source. A plan or a sweep without supplied pins makes all four (the Java
+// pinSourcePacts are the GC's reads of four of its five pin sources, one pact per
+// source. A plan or a sweep without supplied pins makes all five (the Java
 // pacts name getGcPlan as the trigger, and so do these).
 //
 // Each row runs the real reader against the mock: the source of the row at
-// the mock, the other three at an address nothing listens on, since a run
-// always asks all four. The row passes when its source answered with keeps.
+// the mock, the other four at an address nothing listens on, since a run
+// always asks all five. The row passes when its source answered with keeps.
 // A row binds only the members the reader reads.
 //
 // qits-workspaces and qits-projects publish their golden masters as
@@ -95,13 +98,13 @@ func pinSourcePacts(t *testing.T) []contracts.ConsumerPact {
 	// source's entry in the report.
 	read := func(ctx context.Context, i int, base string) gcpins.Source {
 		const nowhere = "http://127.0.0.1:1"
-		at := [4]settings.PinSource{}
+		at := [5]settings.PinSource{}
 		for j := range at {
 			at[j] = settings.PinSource{BaseURL: nowhere, Timeout: 5 * time.Second}
 		}
 		at[i].BaseURL = base
 		s := settings.Defaults("example.org")
-		s.Deployments, s.Maintenance, s.Workspaces, s.Projects = at[0], at[1], at[2], at[3]
+		s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System = at[0], at[1], at[2], at[3], at[4]
 		return gcpins.NewReader(&app.Deps{}, s).Read(ctx, nil).Sources[i]
 	}
 	pact := func(golden *contracts.GoldenMasters, i int, state, operationID, suffix string, anyLength []string, consumes ...string) contracts.ConsumerPact {

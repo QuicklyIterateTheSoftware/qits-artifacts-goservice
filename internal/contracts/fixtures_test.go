@@ -474,8 +474,8 @@ func TestFixturesMatchJava(t *testing.T) {
 		{"the recorded jar", []byte(fxMavenJarBytes), 22, "32d667a52cd1dcde47cb4ebd51c5e65ba8195f8960a2ad6d0af33e81a15c14b2"},
 		{"the upload PNG", fxBaselineUploadPng, 33, "4887258618fcf9681113327885cc6f141a6197b4581f096d3a60afd0d4b32eff"},
 		{"the held PNG", fxBaselineHeldPng, 33, "330cd821b065be158d5316ca02decbaed6f5534c0d0ab3cbcc75967834a2849f"},
-		{"the GC pins", []byte(fxGcPins), 661, "9b46a20d598f9764d5214a335ccf1a96557963e54ea91f60b1d2413ff965d028"},
-		{"the GC pins that cannot be filed", []byte(fxGcPinsUnfileable), 661, "812b3ad3ae422f5ebbe9a48c9d8f4eed6bfa06a0d9bb4943907e48ff234f31a9"},
+		{"the GC pins", []byte(fxGcPins), 845, "8baa6c85ec9f51391ed79b83d47317b87fe0143ce9990b03cad56922cf63e110"},
+		{"the GC pins that cannot be filed", []byte(fxGcPinsUnfileable), 845, "74ab10e3fca91ee8a6d263fb66f45e8549badd706a5deb302e73902b0103bccd"},
 		{"the purge body", []byte(fxPurgeBody), 49, "5c72c80e95addbf14f0252f378fe37a4cdaad1bff1f968510ba7e54b37ef6135"},
 		{"the pom of contract-maven 2100.1.0", []byte(fxMavenPom(stMavenArtifact, stMavenVersion)), 206, "38268a2cacaace03177b71483f839cf442df30399b2484306da875d99a30090b"},
 		{"the pom of contract-maven 2100.2.0", []byte(fxMavenPom(stMavenArtifact, stMavenPageNewerVersion)), 206, "4301dab2fb814440f139898d3b82d0fb37816087b73075ef88d5191f81b8c208"},
@@ -1000,9 +1000,9 @@ func TestFixturesStatesAndParams(t *testing.T) {
 	}
 	// The Java service's 54, the two inventory states, the apk state and the
 	// eight mirror states and the six excluded-calls contracts states of
-	// this service.
-	if len(index.States) != 71 {
-		t.Errorf("the index has %d states, want 71", len(index.States))
+	// this service, and the runner image state of qits-4786.
+	if len(index.States) != 72 {
+		t.Errorf("the index has %d states, want 72", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

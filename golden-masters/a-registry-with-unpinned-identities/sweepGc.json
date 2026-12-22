@@ -52,6 +52,18 @@
       "keeps": [
         "qits/project-agent:2026.903.090000"
       ]
+    },
+    {
+      "source": "supplied: qits-system",
+      "url": "",
+      "answered": true,
+      "outcome": "1 runner image pins over 1 coordinates (1 target, 0 service) — what a runner is pinned to or runs",
+      "readAt": "2026-01-01T00:00:00Z",
+      "tookMillis": 0,
+      "pinCount": 0,
+      "keeps": [
+        "qits/qits-system-runner-go:2026.1222.191349"
+      ]
     }
   ],
   "sweep": {

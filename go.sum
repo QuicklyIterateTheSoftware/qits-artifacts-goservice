@@ -236,5 +236,5 @@ qits.wohlben.eu/qits-integrations-golib v0.20261222.153858 h1:MoW72t5qTt80EpxmNb
 qits.wohlben.eu/qits-integrations-golib v0.20261222.153858/go.mod h1:CiStfu4z1L5qd0bX8GjnmAMLw02/eXVjGk9Mw6HN9X4=
 qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261222.183949 h1:aMO1eMyhNE63A9ormb8Vf+GtDZ75V22ZolmR8tAMoNI=
 qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261222.183949/go.mod h1:TK3Kb+0pNOmi3qmuuzIhzm0aQ5oRnPSs8rkA1qwRlMc=
-qits.wohlben.eu/qits-workspaces-golden-masters v0.20261222.193528 h1:IljqUADXXb825zmOVmVMrmya0ND3H+xrT5eh557aM2o=
-qits.wohlben.eu/qits-workspaces-golden-masters v0.20261222.193528/go.mod h1:dYw/qAm/PooRe23LZ+8fKZGwVZVmhpe3yM3BM7E4kIs=
+qits.wohlben.eu/qits-workspaces-golden-masters v0.20261222.204752 h1:uZTEpdRzI9ZhyrLCkT4xRJemz/wF21KsqQmRuoGCAyk=
+qits.wohlben.eu/qits-workspaces-golden-masters v0.20261222.204752/go.mod h1:dYw/qAm/PooRe23LZ+8fKZGwVZVmhpe3yM3BM7E4kIs=

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,14 +27,37 @@ import (
 // one (fresh database, fresh volume), so no state cleans up after another.
 // One front server stays at one address and serves whichever is current, so
 // the pact verifier talks to one URL.
+//
+// The verifier times each state's set-up, and only the seeding is the state:
+// starting a service (schema, migrations, idp key, every family's Start) and
+// stopping the last one are not. So the front keeps one spare service, built
+// in the background while the current state is checked: a set-up takes the
+// spare (waiting for it when its build is still running), starts the next
+// spare and seeds the one it took. The left state's service stops in the
+// background too. The test's cleanup waits for both, and stops the spare
+// nobody took.
 
 // front is the provider's address.
 type front struct {
 	url     string
 	current atomic.Pointer[backend]
 
-	mu    sync.Mutex
-	scope *scope
+	// t is the test the front was made for: every service is built on it,
+	// whichever test or sub-test sets up the state, since a spare outlives
+	// the sub-test whose set-up started it.
+	t testing.TB
+	// base is the directory the services' volumes and temp dirs go in: the
+	// test's, taken on the test goroutine, so a background build never asks
+	// the test for one.
+	base string
+
+	mu sync.Mutex
+	// live is the backend set up last, stopped when the next state is set up.
+	live *backend
+	// spare is the backend being built for the next state, or nil.
+	spare chan built
+	// bg counts the background builds and stops.
+	bg sync.WaitGroup
 	// setupErr is why the current state could not be set up, or nil.
 	setupErr error
 	// last is the last answer the current backend gave through the front.
@@ -45,6 +69,18 @@ type backend struct {
 	env    *testkit.Env
 	tokens sync.Map // role(s) → bearer
 	t      testing.TB
+	// scope holds the service's cleanups; closing it stops the service.
+	scope *scope
+	// clock is the service's clock, which the state may set; ctx ends when
+	// the service stops.
+	clock *states.Clock
+	ctx   context.Context
+}
+
+// built is a background build's outcome.
+type built struct {
+	b   *backend
+	err error
 }
 
 // seen is one answer, as the status report needs it.
@@ -56,7 +92,8 @@ type seen struct {
 
 func newFront(t *testing.T) *front {
 	t.Helper()
-	p := &front{}
+	// Before the cleanups below: the directory goes after them.
+	p := &front{t: t, base: t.TempDir()}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b := p.current.Load()
 		if b == nil {
@@ -70,12 +107,22 @@ func newFront(t *testing.T) *front {
 		p.mu.Unlock()
 	}))
 	t.Cleanup(srv.Close)
+	// Before the server closes and before the test's Postgres stops: nothing
+	// built here outlives the test.
 	t.Cleanup(func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if p.scope != nil {
-			p.scope.close()
+		if p.spare != nil {
+			if r := <-p.spare; r.b != nil {
+				r.b.scope.close()
+			}
+			p.spare = nil
 		}
+		if p.live != nil {
+			p.live.scope.close()
+			p.live = nil
+		}
+		p.bg.Wait()
 	})
 	p.url = srv.URL
 	return p
@@ -102,32 +149,89 @@ func (s *statusRecorder) Write(p []byte) (int, error) {
 // Unwrap lets http.ResponseController reach the real writer (deadlines, flush).
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// setUp starts a fresh service, makes state on it and serves it. It returns
-// the state's params. With an error the service is still served, so the
-// request that follows shows what the service answers without the state.
-func (p *front) setUp(t testing.TB, state string) (map[string]string, error) {
+// setUp serves a fresh service, makes state on it and returns the state's
+// params. The service is the spare when there is one (built in the
+// background), else one built now; either way the next spare starts building
+// before the state is seeded. With an error the service is still served, so
+// the request that follows shows what the service answers without the state;
+// a service that could not start is none, and the front answers 500.
+//
+// A spare whose build failed is built once more here, on the caller's time:
+// a build fails only when the service cannot start (no database, a migration
+// or a family's Start failing), and the second error is then the state's.
+func (p *front) setUp(state string) (map[string]string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.scope != nil {
-		p.scope.close()
-	}
-	p.scope = &scope{TB: t}
 	p.last, p.setupErr = nil, nil
+	var r built
+	if p.spare != nil {
+		r = <-p.spare
+		p.spare = nil
+	}
+	if r.b == nil {
+		r.b, r.err = p.build()
+	}
+	if old := p.live; old != nil {
+		p.bg.Add(1)
+		go func() {
+			defer p.bg.Done()
+			old.scope.close()
+		}()
+	}
+	p.live = r.b
+	p.current.Store(r.b)
+	p.startSpare()
+	if r.err != nil {
+		p.setupErr = r.err
+		return nil, r.err
+	}
+	b := r.b
+	params, err := states.SetUp(&states.Context{Ctx: b.ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token, Clock: b.clock}, state)
+	p.setupErr = err
+	return params, err
+}
+
+// startSpare builds the next state's service in the background.
+func (p *front) startSpare() {
+	ch := make(chan built, 1)
+	p.spare = ch
+	p.bg.Add(1)
+	go func() {
+		defer p.bg.Done()
+		b, err := p.build()
+		ch <- built{b: b, err: err}
+	}()
+}
+
+// build starts a service on a scope of its own. A failure the service's
+// start reports on the scope (testkit calls Fatal and Error on it) is the
+// error; the scope's cleanups have then run, and the test is never failed:
+// the build may run on a goroutine of its own.
+func (p *front) build() (b *backend, err error) {
+	sc := &scope{TB: p.t, base: p.base}
+	defer func() {
+		if v := recover(); v != nil {
+			if _, ok := v.(scopeAbort); !ok {
+				panic(v)
+			}
+		}
+		if err = sc.failure(); err != nil {
+			sc.close()
+			b = nil
+		}
+	}()
 	ctx, cancel := context.WithCancel(context.Background())
-	p.scope.Cleanup(cancel)
+	sc.Cleanup(cancel)
 	clock := &states.Clock{}
 	opts := testkit.Options{Families: families.All(), Now: clock.Now,
 		// The recordings were made on the domain localhost (the Go module
 		// prefix qits.localhost is in the params).
 		Config: func(c *config.Config) { c.Domain = "localhost" }}
-	b := &backend{t: t, env: testkit.Start(p.scope, opts)}
+	env := testkit.Start(sc, opts)
 	// Cancel again before the services stop: cleanups run last first, and
 	// a set-up may hold a connection until ctx ends.
-	p.scope.Cleanup(cancel)
-	p.current.Store(b)
-	params, err := states.SetUp(&states.Context{Ctx: ctx, URL: b.env.URL, Deps: b.env.Deps, Token: b.token, Clock: clock}, state)
-	p.setupErr = err
-	return params, err
+	sc.Cleanup(cancel)
+	return &backend{t: sc, env: env, scope: sc, clock: clock, ctx: ctx}, nil
 }
 
 // forget drops the last answer and set-up error, before the next interaction.
@@ -203,11 +307,60 @@ func (p *front) authorize(r *http.Request, reader string) {
 
 // scope is a test's TB whose cleanups run when the state it was made for is
 // left, not when the test ends: a check sets up a state per interaction, and
-// a service each.
+// a service each. It is built on any goroutine, so it never reports to the
+// test: a failure is recorded (failure returns it), and Fatal and FailNow
+// abort the build with a scopeAbort panic, which build recovers. Its temp
+// dirs go under base, not to the test.
 type scope struct {
 	testing.TB
+	base     string
 	mu       sync.Mutex
 	cleanups []func()
+	failed   bool
+	errs     []string
+}
+
+// scopeAbort is the panic of a scope's FailNow.
+type scopeAbort struct{}
+
+func (s *scope) Helper() {}
+
+func (s *scope) record(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed = true
+	if msg != "" {
+		s.errs = append(s.errs, msg)
+	}
+}
+
+func (s *scope) Fail()                             { s.record("") }
+func (s *scope) FailNow()                          { s.record(""); panic(scopeAbort{}) }
+func (s *scope) Error(args ...any)                 { s.record(fmt.Sprint(args...)) }
+func (s *scope) Errorf(format string, args ...any) { s.record(fmt.Sprintf(format, args...)) }
+func (s *scope) Fatal(args ...any)                 { s.Error(args...); s.FailNow() }
+func (s *scope) Fatalf(format string, args ...any) { s.Errorf(format, args...); s.FailNow() }
+func (s *scope) SkipNow()                          { s.record("skipped"); panic(scopeAbort{}) }
+func (s *scope) Skip(args ...any)                  { s.Error(args...); s.SkipNow() }
+func (s *scope) Skipf(format string, args ...any)  { s.Errorf(format, args...); s.SkipNow() }
+
+func (s *scope) Failed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failed
+}
+
+// failure is what failed the scope, or nil.
+func (s *scope) failure() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.failed {
+		return nil
+	}
+	if len(s.errs) == 0 {
+		return errors.New("starting the service failed")
+	}
+	return errors.New("starting the service: " + strings.Join(s.errs, "; "))
 }
 
 func (s *scope) Cleanup(f func()) {
@@ -217,7 +370,7 @@ func (s *scope) Cleanup(f func()) {
 }
 
 func (s *scope) TempDir() string {
-	dir, err := os.MkdirTemp(s.TB.TempDir(), "state")
+	dir, err := os.MkdirTemp(s.base, "state")
 	if err != nil {
 		s.Fatal(err)
 	}

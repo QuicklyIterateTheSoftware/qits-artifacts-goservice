@@ -173,7 +173,7 @@ func pathEncoded(value string) string {
 // replay runs one recorded operation and returns "" when the service answers
 // as the recording, else one line on the first difference.
 func replay(t *testing.T, p *front, dir string, state goldenState, op goldenOp) string {
-	params, err := p.setUp(t, state.Name)
+	params, err := p.setUp(state.Name)
 	if err != nil {
 		return setupReason(err)
 	}

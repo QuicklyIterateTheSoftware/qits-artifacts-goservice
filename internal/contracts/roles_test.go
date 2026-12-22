@@ -13,8 +13,9 @@ import (
 func TestRoles(t *testing.T) {
 	p := newFront(t)
 	setUp := func(_ *testing.T, state string) map[string]any {
-		// On t, not on the sub-test: the service answers later probes too.
-		params, err := p.setUp(t, state)
+		// The front's services live as long as t, not the sub-test: the
+		// service answers later probes too.
+		params, err := p.setUp(state)
 		if err != nil {
 			t.Fatal(setupReason(err))
 		}
@@ -38,7 +39,7 @@ func TestRoles(t *testing.T) {
 // service but the publish guard, which CheckRoles does not try.
 func TestAPublishRefusesSystem(t *testing.T) {
 	p := newFront(t)
-	if _, err := p.setUp(t, "a store with nothing published"); err != nil {
+	if _, err := p.setUp("a store with nothing published"); err != nil {
 		t.Fatal(setupReason(err))
 	}
 	for method, paths := range map[string][]string{

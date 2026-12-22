@@ -169,9 +169,11 @@ func TestConsumerPacts(t *testing.T) {
 	}
 
 	p := newFront(t)
-	// The verifier waits 10 s at most for a state; the first one starts the
-	// embedded Postgres, which can take longer, so it starts here.
-	if _, err := p.setUp(t, "a store with nothing published"); err != nil {
+	// The verifier waits contracts.DefaultRequestTimeout at most for a state
+	// (60 s from the qits-integrations-golib release carrying qits-4392;
+	// pact-go's 10 s before it). The first one starts the embedded Postgres,
+	// which can take longer, so it starts here.
+	if _, err := p.setUp("a store with nothing published"); err != nil {
 		t.Logf("warming up: %v", err)
 	}
 	index := readGoldenIndex(t)
@@ -182,7 +184,7 @@ func TestConsumerPacts(t *testing.T) {
 				return nil, nil
 			}
 			// A failed set-up is kept by the front and reported below.
-			params, _ := p.setUp(t, state.Name)
+			params, _ := p.setUp(state.Name)
 			out := models.ProviderStateResponse{}
 			for k, v := range params {
 				out[k] = v

@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "commands": {
+    "artifacts daemon versions": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts docs versions": {
+      "args": [
+        {
+          "names": [
+            "--site"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts image list": {},
+    "artifacts image manifests": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts image tags": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts maven versions": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts mirror packages": {
+      "args": [
+        {
+          "names": [
+            "--repository"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts mirror repositories": {},
+    "artifacts mirror upstreams": {},
+    "artifacts npm versions": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "artifacts sbom versions": {
+      "args": [
+        {
+          "names": [
+            "--name"
+          ],
+          "type": "string",
+          "required": true
+        },
+        {
+          "names": [
+            "--type"
+          ],
+          "type": "string",
+          "required": true
+        }
+      ]
+    }
+  }
+}

@@ -168,14 +168,31 @@ paths:
   /artifacts/sboms/{packageType}/{packageName}:
     get:
       operationId: listSbomVersions
+      x-qits-action:
+        version: 1
+        command: artifacts sbom versions
+        summary: "List the SBOMs the store holds for one package, newest first"
+        notes:
+        - "`qits maintenance sbom versions` shows which of them qits-maintenance has read."
+        - "A package without an SBOM is HTTP 404, an unknown type HTTP 400."
+        examples:
+        - "qits artifacts sbom versions --type maven --name eu.wohlben.qits:qits-eventstream"
+        args:
+          packageType: { option: --type }
+          packageName: { option: --name }
+        output:
+          rows: versions
+          columns: [version, specVersion, sizeBytes, createdAt, digest]
       summary: "Every stored SBOM version of one package, newest first."
       parameters:
       - name: packageType
+        description: "The kind of package: daemon, docker, go, maven or npm."
         in: path
         required: true
         schema:
           type: string
       - name: packageName
+        description: "The package as its release names it: qits/qits-ci, eu.wohlben.qits:qits-eventstream, @qits/ui-components."
         in: path
         required: true
         allowReserved: true
@@ -190,6 +207,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SbomVersionList"
+        "400":
+          description: "An unknown package type; the store has daemon, docker, go, maven and npm."
         "404":
           description: No SBOM for the package.
       x-qits-any-caller: Every client reads the published SBOMs.
@@ -1165,6 +1184,17 @@ paths:
   /artifacts/api/mirror/repositories:
     get:
       operationId: listMirrorRepositories
+      x-qits-action:
+        version: 1
+        command: artifacts mirror repositories
+        summary: "List the caches of the mirror, one per outside registry"
+        notes:
+        - "evictionWindow is how long an unused entry stays, as an ISO-8601 duration."
+        examples:
+        - "qits artifacts mirror repositories"
+        output:
+          rows: repositories
+          columns: [name, type, upstream, evictionWindow, createdAt]
       responses:
         "200":
           description: OK
@@ -1228,8 +1258,23 @@ paths:
   /artifacts/api/mirror/repositories/{repository}/packages:
     get:
       operationId: listMirrorRepositoryPackages
+      x-qits-action:
+        version: 1
+        command: artifacts mirror packages
+        summary: "List what one cache of the mirror holds"
+        notes:
+        - "The table shows how many versions of a package are cached; -o json lists them."
+        - "An unknown cache is HTTP 404."
+        examples:
+        - "qits artifacts mirror packages --repository npmjs"
+        args:
+          repository: { completes: artifacts mirror repositories }
+        output:
+          rows: packages
+          columns: [name, versions, sizeBytes, lastAccessedAt]
       parameters:
       - name: repository
+        description: "The cache, as `artifacts mirror repositories` names it."
         in: path
         required: true
         schema:
@@ -1259,6 +1304,17 @@ paths:
   /artifacts/api/mirror/upstreams:
     get:
       operationId: listMirrorUpstreams
+      x-qits-action:
+        version: 1
+        command: artifacts mirror upstreams
+        summary: "List the image registries the mirror stands in for"
+        notes:
+        - "namespace is the repository its images are pulled from here: docker.io/library/node is hub/library/node."
+        examples:
+        - "qits artifacts mirror upstreams"
+        output:
+          rows: upstreams
+          columns: [host, namespace, cachedImages, createdAt]
       responses:
         "200":
           description: OK
@@ -1607,8 +1663,24 @@ paths:
   /artifacts/api/repositories/{repo}/daemons/{daemon}/versions:
     get:
       operationId: listDaemonVersions
+      x-qits-action:
+        version: 1
+        command: artifacts daemon versions
+        summary: "List the published versions of one daemon, newest first"
+        notes:
+        - "An unknown name gives an empty list."
+        - "accessedAt is empty while nothing downloaded the version."
+        examples:
+        - "qits artifacts daemon versions --name qits-platform-access-cli"
+        args:
+          repo: { fixed: daemons }
+          daemon: { option: --name }
+        output:
+          rows: versions
+          columns: [version, sizeBytes, digest, publishedAt, accessedAt]
       parameters:
       - name: daemon
+        description: "The daemon, such as qits-platform-access-cli."
         in: path
         required: true
         schema:
@@ -1670,6 +1742,21 @@ paths:
   /artifacts/api/repositories/{repo}/docs/{site}/versions:
     get:
       operationId: listDocsVersionSummaries
+      x-qits-action:
+        version: 1
+        command: artifacts docs versions
+        summary: "List the published versions of one docs site, newest first"
+        notes:
+        - "An unknown name gives an empty list."
+        - "-o json also shows each version's metadata, such as the repository, the commit and the release request it was published from."
+        examples:
+        - "qits artifacts docs versions --site @contracts/qits-artifacts-goservice"
+        args:
+          repo: { fixed: docs }
+          site: {}
+        output:
+          rows: versions
+          columns: [version, fileCount, sizeBytes, publishedAt, accessedAt]
       parameters:
       - name: repo
         in: path
@@ -1677,6 +1764,7 @@ paths:
         schema:
           type: string
       - name: site
+        description: "The docs site, such as @contracts/qits-artifacts-goservice."
         in: path
         required: true
         schema:
@@ -1705,6 +1793,19 @@ paths:
   /artifacts/api/repositories/{repo}/images:
     get:
       operationId: listImages
+      x-qits-action:
+        version: 1
+        command: artifacts image list
+        summary: "List the platform's images by name, with their tags, manifests and size"
+        notes:
+        - "sizeBytes counts a layer that several manifests of the image share once."
+        examples:
+        - "qits artifacts image list"
+        args:
+          repo: { fixed: qits }
+        output:
+          rows: images
+          columns: [name, tagCount, manifestCount, sizeBytes]
       parameters:
       - name: repo
         in: path
@@ -1734,8 +1835,23 @@ paths:
   /artifacts/api/repositories/{repo}/images/{image}/manifests:
     get:
       operationId: listImageManifestSummaries
+      x-qits-action:
+        version: 1
+        command: artifacts image manifests
+        summary: "List the manifests of one image by digest, tagged or not"
+        notes:
+        - "An unknown name gives an empty list."
+        examples:
+        - "qits artifacts image manifests --name qits-artifacts-goservice"
+        args:
+          repo: { fixed: qits }
+          image: { option: --name, completes: artifacts image list }
+        output:
+          rows: manifests
+          columns: [digest, tags, mediaType, sizeBytes, createdAt, accessedAt]
       parameters:
       - name: image
+        description: "The image without its repository, as `artifacts image list` shows it."
         in: path
         required: true
         schema:
@@ -1797,8 +1913,24 @@ paths:
   /artifacts/api/repositories/{repo}/images/{image}/tags:
     get:
       operationId: listImageTagSummaries
+      x-qits-action:
+        version: 1
+        command: artifacts image tags
+        summary: "List the tags of one image, by tag"
+        notes:
+        - "An unknown name gives an empty list."
+        - "createdAt is when the tag last came to name its digest."
+        examples:
+        - "qits artifacts image tags --name qits-artifacts-goservice"
+        args:
+          repo: { fixed: qits }
+          image: { option: --name, completes: artifacts image list }
+        output:
+          rows: tags
+          columns: [tag, digest, sizeBytes, createdAt, accessedAt]
       parameters:
       - name: image
+        description: "The image without its repository, as `artifacts image list` shows it."
         in: path
         required: true
         schema:
@@ -1889,8 +2021,23 @@ paths:
   /artifacts/api/repositories/{repo}/maven-packages/{coordinate}/versions:
     get:
       operationId: listMavenVersionSummaries
+      x-qits-action:
+        version: 1
+        command: artifacts maven versions
+        summary: "List the published versions of one Maven artifact, by version text"
+        notes:
+        - "An unknown name gives an empty list."
+        examples:
+        - "qits artifacts maven versions --name eu.wohlben.qits:qits-eventstream"
+        args:
+          repo: { fixed: maven }
+          coordinate: { option: --name }
+        output:
+          rows: versions
+          columns: [version, files, sizeBytes, publishedAt]
       parameters:
       - name: coordinate
+        description: "The artifact as <groupId:artifactId>."
         in: path
         required: true
         schema:
@@ -1953,8 +2100,23 @@ paths:
   /artifacts/api/repositories/{repo}/packages/{package}/versions:
     get:
       operationId: listNpmVersionSummaries
+      x-qits-action:
+        version: 1
+        command: artifacts npm versions
+        summary: "List the published versions of one npm package, by version text"
+        notes:
+        - "An unknown name gives an empty list."
+        examples:
+        - "qits artifacts npm versions --name @qits/ui-components"
+        args:
+          repo: { fixed: npm }
+          package: { option: --name }
+        output:
+          rows: versions
+          columns: [version, distTags, tarballSizeBytes, publishedAt]
       parameters:
       - name: package
+        description: "The package with its scope, such as @qits/ui-components."
         in: path
         required: true
         schema:
@@ -2199,6 +2361,15 @@ x-qits-subtrees:
       security:
       - SecurityScheme:
         - qits:ci-run
+x-qits-action-groups:
+  artifacts: { summary: "The platform's artifacts store, qits-artifacts." }
+  artifacts daemon: { summary: The daemons and CLI binaries in the store. }
+  artifacts docs: { summary: "The docs sites in the store: contracts, routes, user flows, changelogs and more." }
+  artifacts image: { summary: The images in the store. }
+  artifacts maven: { summary: The Maven artifacts in the store. }
+  artifacts mirror: { summary: "The mirror: what the store caches of outside registries." }
+  artifacts npm: { summary: The npm packages in the store. }
+  artifacts sbom: { summary: The SBOMs in the store. }
 components:
   schemas:
     DocsSiteCatalog:

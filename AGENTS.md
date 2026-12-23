@@ -33,6 +33,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/daemons` | `/artifacts/daemons/`, and `/artifacts/public/cli/` on qits-public (`public.go`, claimed in `main.go`) | built (public: qits-4236) |
 | `internal/apk` | `/artifacts/apk/`, and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
 | `internal/pypi` | `/artifacts/pypi/` | built (qits-4723); pull-through cache of PyPI, nothing is published here |
+| `internal/huggingface` | `/artifacts/huggingface/` | built (qits-4723); pull-through cache of Hugging Face models, nothing is published here |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
 | `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | built |
@@ -166,7 +167,7 @@ with a JSON message (`WriteTooLarge`), or your family's own shape.
     func Find(ctx, db, name string, want Type) (store.Repository, error)   // ErrNotFound, ErrWrongType
     func Path(t Type, repository string, segments ...string) (string, error)
     Types: CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages,
-    and the caches NPMProxy, MavenProxy, GoProxy, OCIMirror, PyPIProxy
+    and the caches NPMProxy, MavenProxy, GoProxy, OCIMirror, PyPIProxy, HuggingFaceProxy
 
 ## Building a family: the pattern
 
@@ -205,6 +206,7 @@ and is tested. The core of it:
     /data/docs/<repo>/..., /data/sboms/<repo>/..., /data/daemons/<repo>/...
     /data/apk/<repo>/<name>/<name>-<version>.apk
     /data/pypi/<repo>/files/<2>/<2>/<60>/<filename>, and <filename>.metadata
+    /data/huggingface/<repo>/blobs/<xx>/<sha256, or the git blob id of a small file>
     /data/blobs/<ci-* repo>/...
     /data/oci/                                      distribution's own layout; only internal/oci writes here
     /data/.tmp/                                     only blobfs writes here
@@ -257,6 +259,7 @@ history table, so the order in which families add files does not matter.
 | apk | V1500-V1599 | `schema_migrations_apk` | `queries/apk.sql` |
 | mirror | V1600-V1699 | `schema_migrations_mirror` | `queries/mirror.sql` |
 | pypi | V1700-V1799 | `schema_migrations_pypi` | `queries/pypi.sql` |
+| huggingface | V1800-V1899 | `schema_migrations_huggingface` | `queries/huggingface.sql` |
 
 - Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
 - Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a

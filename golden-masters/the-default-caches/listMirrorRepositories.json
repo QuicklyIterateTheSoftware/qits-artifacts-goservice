@@ -22,6 +22,13 @@
       "evictionWindow": "P90D"
     },
     {
+      "name": "hf",
+      "type": "huggingface-proxy",
+      "upstream": "https://huggingface.co",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "evictionWindow": "P90D"
+    },
+    {
       "name": "hub",
       "type": "oci-mirror",
       "upstream": "docker.io",

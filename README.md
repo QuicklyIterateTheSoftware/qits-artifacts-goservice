@@ -11,6 +11,10 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   https://registry.qits.<domain>/artifacts/pypi/pypi/simple`. As every read it needs a credential.
   pip takes it from a netrc: a platform JWT is the password of the user `oauth2`. Without one, pip
   gets the redirect to the login page, not a 401, because it accepts HTML too.
+- Hugging Face models through a cache (`internal/huggingface`, qits-4723):
+  `HF_ENDPOINT=https://registry.qits.<domain>/artifacts/huggingface/hf`, and a platform JWT as
+  `HF_TOKEN`. The eviction keeps the models in `QITS_MIRROR_EVICTION_HUGGINGFACE_PINS`
+  (`<namespace>/<name>@<commit>`, separated by commas); the default is what qits-stt uses.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).

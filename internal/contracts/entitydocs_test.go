@@ -66,6 +66,14 @@ var entityDocs = entitydocs.Options{
 			"Cached PyPI project page (gzip of the JSON as served) with ETag and fetch timestamp"),
 		"pypi_file": entitydocs.Technical(
 			"Files named by the cached PyPI project pages, with the digests they must have; only these are fetched and served"),
+		"hf_commit": entitydocs.Technical(
+			"Commit of a cached Hugging Face model with its last access; refs, documents and files go with it"),
+		"hf_ref": entitydocs.Technical(
+			"Commit that a branch or tag of a Hugging Face model pointed at, with the fetch timestamp"),
+		"hf_document": entitydocs.Technical(
+			"Cached Hugging Face API answer about a commit (gzip of the JSON as served): the model's info or a page of its file list"),
+		"hf_file": entitydocs.Technical(
+			"File of a Hugging Face commit with its size and its blob on the volume, named by the digest it must have"),
 	},
 }
 

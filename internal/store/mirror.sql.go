@@ -357,7 +357,7 @@ const mirrorListRepositories = `-- name: MirrorListRepositories :many
 
 SELECT name, type, created_at
 FROM repository
-WHERE type IN ('NPM_PROXY', 'MAVEN_PROXY', 'GO_PROXY', 'OCI_MIRROR', 'PYPI_PROXY')
+WHERE type IN ('NPM_PROXY', 'MAVEN_PROXY', 'GO_PROXY', 'OCI_MIRROR', 'PYPI_PROXY', 'HUGGINGFACE_PROXY')
 ORDER BY name
 `
 

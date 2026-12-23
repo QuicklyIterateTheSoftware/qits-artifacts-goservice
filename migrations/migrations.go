@@ -55,6 +55,7 @@ var Blocks = []Block{
 	{"apk", 1500, 1599, "schema_migrations_apk"},
 	{"mirror", 1600, 1699, "schema_migrations_mirror"},
 	{"pypi", 1700, 1799, "schema_migrations_pypi"},
+	{"huggingface", 1800, 1899, "schema_migrations_huggingface"},
 }
 
 var versioned = regexp.MustCompile(`^V([0-9]{4})__`)

@@ -39,7 +39,7 @@ func TestSeedsAtStart(t *testing.T) {
 		"qits": "OCI_IMAGES", "npm": "NPM_PACKAGES", "maven": "MAVEN_PACKAGES", "daemons": "DAEMON_BINARIES",
 		"docs": "DOCS", "sboms": "SBOMS", "go": "GO_MODULES", "apk": "APK_PACKAGES",
 		"npmjs": "NPM_PROXY", "central": "MAVEN_PROXY", "google": "MAVEN_PROXY", "golang": "GO_PROXY",
-		"hub": "OCI_MIRROR", "quay": "OCI_MIRROR", "redhat": "OCI_MIRROR", "pypi": "PYPI_PROXY",
+		"hub": "OCI_MIRROR", "quay": "OCI_MIRROR", "redhat": "OCI_MIRROR", "pypi": "PYPI_PROXY", "hf": "HUGGINGFACE_PROXY",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("seeded: %v", got)
@@ -94,7 +94,7 @@ func TestEnsureRoute(t *testing.T) {
 	}
 	for name, c := range map[string]struct{ repo, body, want string }{
 		"another type": {"ci-baselines", `{"type":"docs"}`, `{"message":"Repository 'ci-baselines' already exists with type CI_BASELINES"}`},
-		"unknown type": {"x", `{"type":"no-such-type"}`, `{"message":"Unknown repository type: NO_SUCH_TYPE (registered: [APK_PACKAGES, CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, GO_PROXY, MAVEN_PACKAGES, MAVEN_PROXY, NPM_PACKAGES, NPM_PROXY, OCI_IMAGES, OCI_MIRROR, PYPI_PROXY, SBOMS])"}`},
+		"unknown type": {"x", `{"type":"no-such-type"}`, `{"message":"Unknown repository type: NO_SUCH_TYPE (registered: [APK_PACKAGES, CI_BASELINES, CI_SCREENSHOTS, CI_VIDEOS, DAEMON_BINARIES, DOCS, GO_MODULES, GO_PROXY, HUGGINGFACE_PROXY, MAVEN_PACKAGES, MAVEN_PROXY, NPM_PACKAGES, NPM_PROXY, OCI_IMAGES, OCI_MIRROR, PYPI_PROXY, SBOMS])"}`},
 		"blank type":   {"x", `{"type":"  "}`, `{"message":"repository type is required"}`},
 		"missing type": {"x", `{}`, `{"message":"repository type is required"}`},
 		"not JSON":     {"x", `type=docs`, `{"message":"the request body is not JSON with a type"}`},

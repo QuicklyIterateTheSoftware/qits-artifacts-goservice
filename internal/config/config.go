@@ -41,35 +41,39 @@ const (
 
 // Limits are the per-family upload caps, in bytes.
 type Limits struct {
-	Body        int64 // QITS_ARTIFACTS_MAX_BODY_SIZE
-	OCILayer    int64 // QITS_ARTIFACTS_OCI_MAX_LAYER_SIZE
-	OCIManifest int64 // QITS_ARTIFACTS_OCI_MAX_MANIFEST_SIZE
-	NPMPublish  int64 // QITS_ARTIFACTS_NPM_MAX_PUBLISH_SIZE
-	Maven       int64 // QITS_ARTIFACTS_MAVEN_MAX_ARTIFACT_SIZE
-	GoZip       int64 // QITS_ARTIFACTS_GO_MAX_ZIP_SIZE
-	Daemon      int64 // QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE
-	Docs        int64 // QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE: the unpacked bytes of one docs bundle
-	SBOM        int64 // QITS_ARTIFACTS_SBOM_MAX_SIZE
-	APK         int64 // QITS_ARTIFACTS_APK_MAX_SIZE
-	PyPIFile    int64 // QITS_ARTIFACTS_PYPI_MAX_FILE_SIZE
-	PyPIIndex   int64 // QITS_ARTIFACTS_PYPI_MAX_INDEX_SIZE: one project page of the upstream, unpacked
+	Body                int64 // QITS_ARTIFACTS_MAX_BODY_SIZE
+	OCILayer            int64 // QITS_ARTIFACTS_OCI_MAX_LAYER_SIZE
+	OCIManifest         int64 // QITS_ARTIFACTS_OCI_MAX_MANIFEST_SIZE
+	NPMPublish          int64 // QITS_ARTIFACTS_NPM_MAX_PUBLISH_SIZE
+	Maven               int64 // QITS_ARTIFACTS_MAVEN_MAX_ARTIFACT_SIZE
+	GoZip               int64 // QITS_ARTIFACTS_GO_MAX_ZIP_SIZE
+	Daemon              int64 // QITS_ARTIFACTS_DAEMON_MAX_BINARY_SIZE
+	Docs                int64 // QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE: the unpacked bytes of one docs bundle
+	SBOM                int64 // QITS_ARTIFACTS_SBOM_MAX_SIZE
+	APK                 int64 // QITS_ARTIFACTS_APK_MAX_SIZE
+	PyPIFile            int64 // QITS_ARTIFACTS_PYPI_MAX_FILE_SIZE
+	PyPIIndex           int64 // QITS_ARTIFACTS_PYPI_MAX_INDEX_SIZE: one project page of the upstream, unpacked
+	HuggingFaceFile     int64 // QITS_ARTIFACTS_HUGGINGFACE_MAX_FILE_SIZE
+	HuggingFaceDocument int64 // QITS_ARTIFACTS_HUGGINGFACE_MAX_DOCUMENT_SIZE: one API answer of the upstream, unpacked
 }
 
 // DefaultLimits are the Java service's values.
 func DefaultLimits() Limits {
 	return Limits{
-		Body:        BodyCeiling,
-		OCILayer:    2048 * MiB,
-		OCIManifest: 4 * MiB,
-		NPMPublish:  32 * MiB,
-		Maven:       512 * MiB,
-		GoZip:       500 * MiB,
-		Daemon:      256 * MiB,
-		Docs:        1024 * MiB,
-		SBOM:        16 * MiB,
-		APK:         256 * MiB,
-		PyPIFile:    1024 * MiB,
-		PyPIIndex:   64 * MiB,
+		Body:                BodyCeiling,
+		OCILayer:            2048 * MiB,
+		OCIManifest:         4 * MiB,
+		NPMPublish:          32 * MiB,
+		Maven:               512 * MiB,
+		GoZip:               500 * MiB,
+		Daemon:              256 * MiB,
+		Docs:                1024 * MiB,
+		SBOM:                16 * MiB,
+		APK:                 256 * MiB,
+		PyPIFile:            1024 * MiB,
+		PyPIIndex:           64 * MiB,
+		HuggingFaceFile:     4096 * MiB,
+		HuggingFaceDocument: 16 * MiB,
 	}
 }
 
@@ -144,14 +148,22 @@ type Mirror struct {
 	OCIBlobTimeout     time.Duration
 	// PyPIUpstream has the project pages, PyPIFilesUpstream the files. A
 	// page may name files below PyPIFilesUpstream only.
-	PyPIUpstream          string
-	PyPIFilesUpstream     string
-	PyPIIndexTTL          time.Duration
+	PyPIUpstream        string
+	PyPIFilesUpstream   string
+	PyPIIndexTTL        time.Duration
+	HuggingFaceUpstream string
+	// HuggingFaceRedirectHosts are the hosts, beside the upstream's own, that
+	// it may redirect a download to. ".hf.co" is every host below hf.co.
+	HuggingFaceRedirectHosts []string
+	// HuggingFaceRefTTL is how long a branch or a tag stays at its commit.
+	HuggingFaceRefTTL     time.Duration
 	EvictionEnabled       bool
 	EvictionDryRun        bool
 	EvictionWindows       map[string]time.Duration // wire type -> duration
 	EvictionOCIConfigPins []string
-	EvictionGracePeriod   time.Duration
+	// EvictionHuggingFacePins are the models the eviction keeps, <namespace>/<name>@<commit>.
+	EvictionHuggingFacePins []string
+	EvictionGracePeriod     time.Duration
 }
 
 // DefaultMirror returns the shipped pull-through cache and eviction defaults.
@@ -165,30 +177,40 @@ func DefaultMirror() Mirror {
 			"central": "https://repo1.maven.org/maven2",
 			"google":  "https://maven.google.com",
 		},
-		MavenMetadataTTL:   time.Hour,
-		GoUpstream:         "https://proxy.golang.org",
-		GoSumdbName:        "sum.golang.org",
-		GoSumdbUpstream:    "https://sum.golang.org",
-		GoDocumentTTL:      30 * time.Minute,
-		OCITagTTL:          time.Hour,
-		OCITagListTTL:      time.Hour,
-		OCIManifestTimeout: 30 * time.Second,
-		OCIBlobTimeout:     10 * time.Minute,
-		PyPIUpstream:       "https://pypi.org/simple",
-		PyPIFilesUpstream:  "https://files.pythonhosted.org/packages",
-		PyPIIndexTTL:       10 * time.Minute,
-		EvictionEnabled:    true,
-		EvictionDryRun:     false,
+		MavenMetadataTTL:         time.Hour,
+		GoUpstream:               "https://proxy.golang.org",
+		GoSumdbName:              "sum.golang.org",
+		GoSumdbUpstream:          "https://sum.golang.org",
+		GoDocumentTTL:            30 * time.Minute,
+		OCITagTTL:                time.Hour,
+		OCITagListTTL:            time.Hour,
+		OCIManifestTimeout:       30 * time.Second,
+		OCIBlobTimeout:           10 * time.Minute,
+		PyPIUpstream:             "https://pypi.org/simple",
+		PyPIFilesUpstream:        "https://files.pythonhosted.org/packages",
+		PyPIIndexTTL:             10 * time.Minute,
+		HuggingFaceUpstream:      "https://huggingface.co",
+		HuggingFaceRedirectHosts: []string{".hf.co", ".huggingface.co"},
+		HuggingFaceRefTTL:        10 * time.Minute,
+		EvictionEnabled:          true,
+		EvictionDryRun:           false,
 		EvictionWindows: map[string]time.Duration{
-			"npm-proxy":   30 * 24 * time.Hour,
-			"maven-proxy": 90 * 24 * time.Hour,
-			"go-proxy":    90 * 24 * time.Hour,
-			"oci-mirror":  30 * 24 * time.Hour,
-			"pypi-proxy":  90 * 24 * time.Hour,
+			"npm-proxy":         30 * 24 * time.Hour,
+			"maven-proxy":       90 * 24 * time.Hour,
+			"go-proxy":          90 * 24 * time.Hour,
+			"oci-mirror":        30 * 24 * time.Hour,
+			"pypi-proxy":        90 * 24 * time.Hour,
+			"huggingface-proxy": 90 * 24 * time.Hour,
 		},
 		EvictionOCIConfigPins: []string{
 			"hub/nicolargo/glances:4.5.6-full",
 			"moby/buildkit:v0.33.0",
+		},
+		// What qits-stt puts into its image: a cached image layer does not
+		// ask for them, and the upstream may delete an old commit.
+		EvictionHuggingFacePins: []string{
+			"istupakov/parakeet-tdt-0.6b-v2-onnx@adf8a747f5575a5305f17542fba5c695b2adea18",
+			"istupakov/silero-vad-onnx@b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",
 		},
 		EvictionGracePeriod: 7 * 24 * time.Hour,
 	}
@@ -308,6 +330,8 @@ func Load() (Config, error) {
 	c.Limits.APK = size("QITS_ARTIFACTS_APK_MAX_SIZE", c.Limits.APK)
 	c.Limits.PyPIFile = size("QITS_ARTIFACTS_PYPI_MAX_FILE_SIZE", c.Limits.PyPIFile)
 	c.Limits.PyPIIndex = size("QITS_ARTIFACTS_PYPI_MAX_INDEX_SIZE", c.Limits.PyPIIndex)
+	c.Limits.HuggingFaceFile = size("QITS_ARTIFACTS_HUGGINGFACE_MAX_FILE_SIZE", c.Limits.HuggingFaceFile)
+	c.Limits.HuggingFaceDocument = size("QITS_ARTIFACTS_HUGGINGFACE_MAX_DOCUMENT_SIZE", c.Limits.HuggingFaceDocument)
 	c.Mirror.NPMUpstream = strings.TrimRight(text("QITS_ARTIFACTS_NPM_PROXY_UPSTREAM", c.Mirror.NPMUpstream), "/")
 	c.Mirror.NPMPackumentTTL = dur("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_TTL", c.Mirror.NPMPackumentTTL)
 	if raw := text("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_CONCURRENCY", ""); raw != "" {
@@ -349,22 +373,18 @@ func Load() (Config, error) {
 	c.Mirror.PyPIUpstream = strings.TrimRight(text("QITS_ARTIFACTS_PYPI_PROXY_UPSTREAM", c.Mirror.PyPIUpstream), "/")
 	c.Mirror.PyPIFilesUpstream = strings.TrimRight(text("QITS_ARTIFACTS_PYPI_PROXY_FILES_UPSTREAM", c.Mirror.PyPIFilesUpstream), "/")
 	c.Mirror.PyPIIndexTTL = dur("QITS_ARTIFACTS_PYPI_PROXY_INDEX_TTL", c.Mirror.PyPIIndexTTL)
+	c.Mirror.HuggingFaceUpstream = strings.TrimRight(text("QITS_ARTIFACTS_HUGGINGFACE_PROXY_UPSTREAM", c.Mirror.HuggingFaceUpstream), "/")
+	c.Mirror.HuggingFaceRedirectHosts = list("QITS_ARTIFACTS_HUGGINGFACE_PROXY_REDIRECT_HOSTS", c.Mirror.HuggingFaceRedirectHosts)
+	c.Mirror.HuggingFaceRefTTL = dur("QITS_ARTIFACTS_HUGGINGFACE_PROXY_REF_TTL", c.Mirror.HuggingFaceRefTTL)
 	c.Mirror.EvictionEnabled = flag("QITS_MIRROR_EVICTION_ENABLED", c.Mirror.EvictionEnabled)
 	c.Mirror.EvictionDryRun = flag("QITS_MIRROR_EVICTION_DRY_RUN", c.Mirror.EvictionDryRun)
 	c.Mirror.EvictionGracePeriod = dur("QITS_MIRROR_EVICTION_GRACE_PERIOD", c.Mirror.EvictionGracePeriod)
-	for _, wire := range []string{"npm-proxy", "maven-proxy", "go-proxy", "oci-mirror", "pypi-proxy"} {
+	for _, wire := range []string{"npm-proxy", "maven-proxy", "go-proxy", "oci-mirror", "pypi-proxy", "huggingface-proxy"} {
 		key := "QITS_MIRROR_EVICTION_WINDOW_" + strings.ToUpper(strings.ReplaceAll(wire, "-", "_"))
 		c.Mirror.EvictionWindows[wire] = dur(key, c.Mirror.EvictionWindows[wire])
 	}
-	if raw, ok := os.LookupEnv("QITS_MIRROR_EVICTION_OCI_CONFIG_PINS"); ok {
-		var pins []string
-		for item := range strings.SplitSeq(raw, ",") {
-			if s := strings.TrimSpace(item); s != "" {
-				pins = append(pins, s)
-			}
-		}
-		c.Mirror.EvictionOCIConfigPins = pins
-	}
+	c.Mirror.EvictionOCIConfigPins = list("QITS_MIRROR_EVICTION_OCI_CONFIG_PINS", c.Mirror.EvictionOCIConfigPins)
+	c.Mirror.EvictionHuggingFacePins = list("QITS_MIRROR_EVICTION_HUGGINGFACE_PINS", c.Mirror.EvictionHuggingFacePins)
 	if err != nil {
 		return Config{}, err
 	}
@@ -372,6 +392,21 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config: QITS_ARTIFACTS_MAX_BODY_SIZE must be at least 64M")
 	}
 	return c, nil
+}
+
+// list reads values separated by commas. Set but empty is no value at all.
+func list(name string, def []string) []string {
+	raw, ok := os.LookupEnv(name)
+	if !ok {
+		return def
+	}
+	var items []string
+	for item := range strings.SplitSeq(raw, ",") {
+		if s := strings.TrimSpace(item); s != "" {
+			items = append(items, s)
+		}
+	}
+	return items
 }
 
 func text(name, def string) string {

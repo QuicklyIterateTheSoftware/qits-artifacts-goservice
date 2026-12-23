@@ -2434,6 +2434,20 @@ x-qits-subtrees:
       security:
       - SecurityScheme:
         - qits:ci-run
+  /artifacts/huggingface:
+    get:
+      operationId: huggingfaceRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: huggingfaceRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/huggingface/:
+    get:
+      operationId: huggingfaceRead
+      x-qits-any-caller: "Every build gets its Hugging Face models here: the cached ones of huggingface.co."
+    head:
+      operationId: huggingfaceReadHead
+      x-qits-any-caller: "Every build gets its Hugging Face models here: the cached ones of huggingface.co."
   /artifacts/maven:
     get:
       operationId: mavenRoot

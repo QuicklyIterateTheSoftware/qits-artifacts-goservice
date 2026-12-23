@@ -106,6 +106,39 @@ type GomodVersion struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type HfCommit struct {
+	Repository string
+	Model      string
+	CommitID   string
+	AccessedAt pgtype.Timestamptz
+}
+
+type HfDocument struct {
+	Repository string
+	Model      string
+	CommitID   string
+	Name       string
+	Body       []byte
+	NextQuery  *string
+}
+
+type HfFile struct {
+	Repository string
+	Model      string
+	CommitID   string
+	Path       string
+	Blob       string
+	SizeBytes  int64
+}
+
+type HfRef struct {
+	Repository string
+	Model      string
+	Revision   string
+	CommitID   string
+	FetchedAt  pgtype.Timestamptz
+}
+
 type MavenFile struct {
 	Path       string
 	Repository string

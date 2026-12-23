@@ -137,6 +137,8 @@ func (h *handler) toRepositoryRow(name, dbType string, createdAt time.Time, ociD
 		upStr = ociDomain
 	case repositories.PyPIProxy.Wire():
 		upStr = h.d.Config.Mirror.PyPIUpstream
+	case repositories.HuggingFaceProxy.Wire():
+		upStr = h.d.Config.Mirror.HuggingFaceUpstream
 	}
 	var upPtr *string
 	if upStr != "" {
@@ -180,7 +182,8 @@ func (h *handler) listRepositoryPackages(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	repoName := r.PathValue("repository")
 	repo, matched, err := repositories.FindAny(ctx, h.d.DB, repoName,
-		repositories.NPMProxy, repositories.MavenProxy, repositories.GoProxy, repositories.OCIMirror, repositories.PyPIProxy)
+		repositories.NPMProxy, repositories.MavenProxy, repositories.GoProxy, repositories.OCIMirror, repositories.PyPIProxy,
+		repositories.HuggingFaceProxy)
 	if err != nil {
 		if errors.Is(err, repositories.ErrNotFound) || errors.Is(err, repositories.ErrWrongType) {
 			return &apiError{http.StatusNotFound, fmt.Sprintf("no such mirror repository %q", repoName)}
@@ -207,6 +210,8 @@ func (h *handler) listRepositoryPackages(w http.ResponseWriter, r *http.Request)
 		pkgs, err = h.ociPackages(ctx, repo.Name)
 	case repositories.PyPIProxy.Key:
 		pkgs, err = h.pypiPackages(ctx, repo.Name)
+	case repositories.HuggingFaceProxy.Key:
+		pkgs, err = h.huggingFacePackages(ctx, repo.Name)
 	default:
 		pkgs = []cachedPackageRow{}
 	}
@@ -451,6 +456,33 @@ func (h *handler) pypiPackages(ctx context.Context, repoName string) ([]cachedPa
 	}
 	for _, rows := range byPkg {
 		sort.Slice(rows, func(i, j int) bool { return rows[i].Version < rows[j].Version })
+	}
+	return finishPackages(byPkg), nil
+}
+
+// huggingFacePackages lists the models; a version is a commit. Commits can
+// share a file: each shows it.
+func (h *handler) huggingFacePackages(ctx context.Context, repoName string) ([]cachedPackageRow, error) {
+	files, err := h.d.Queries().HfListModelFiles(ctx, repoName)
+	if err != nil {
+		return nil, err
+	}
+	byPkg := map[string][]cachedPackageVersionRow{}
+	for _, f := range files { // sorted by model and commit
+		rows := byPkg[f.Model]
+		if len(rows) == 0 || rows[len(rows)-1].Version != f.CommitID {
+			rows = append(rows, cachedPackageVersionRow{Version: f.CommitID, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC()})
+			byPkg[f.Model] = rows
+		}
+		row := &rows[len(rows)-1]
+		row.Files = append(row.Files, f.Path)
+		row.SizeBytes += f.SizeBytes
+		if at := f.StoredAt.Time.UTC(); at.Before(row.CachedAt) {
+			row.CachedAt = at
+		}
+		if at := f.AccessedAt.Time.UTC(); f.AccessedAt.Valid && (row.LastAccessedAt == nil || at.After(*row.LastAccessedAt)) {
+			row.LastAccessedAt = &at
+		}
 	}
 	return finishPackages(byPkg), nil
 }

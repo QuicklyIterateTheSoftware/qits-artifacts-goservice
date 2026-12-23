@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/explorer"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/huggingface"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/inventory"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/mirror"
@@ -45,5 +46,6 @@ func All() []app.Family {
 		apk.Family(),
 		mirror.Family(),
 		pypi.Family(),
+		huggingface.Family(),
 	}
 }

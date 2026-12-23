@@ -220,6 +220,46 @@
       "operations": []
     },
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.HfCommit",
+      "table": "hf_commit",
+      "marking": "technical",
+      "reason": "Commit of a cached Hugging Face model with its last access; refs, documents and files go with it",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.HfDocument",
+      "table": "hf_document",
+      "marking": "technical",
+      "reason": "Cached Hugging Face API answer about a commit (gzip of the JSON as served): the model's info or a page of its file list",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.HfFile",
+      "table": "hf_file",
+      "marking": "technical",
+      "reason": "File of a Hugging Face commit with its size and its blob on the volume, named by the digest it must have",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.HfRef",
+      "table": "hf_ref",
+      "marking": "technical",
+      "reason": "Commit that a branch or tag of a Hugging Face model pointed at, with the fetch timestamp",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.MavenFile",
       "table": "maven_file",
       "marking": "domain",

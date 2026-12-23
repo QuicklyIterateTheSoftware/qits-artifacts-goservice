@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/huggingface"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
@@ -121,8 +122,9 @@ func (h *handler) runSweep(ctx context.Context, req SweepRequest) (mirrorSweepRe
 	npmLine := h.sweepNpmProxy(ctx, now, grace, dryRun, byType[repositories.NPMProxy.Key], &blobs)
 	ociLine := h.sweepOciMirror(ctx, now, grace, dryRun, req.Pins, byType[repositories.OCIMirror.Key], &blobs)
 	pypiLine := h.sweepPyPIProxy(ctx, now, grace, dryRun, byType[repositories.PyPIProxy.Key], &blobs)
+	hfLine := h.sweepHuggingFaceProxy(ctx, now, grace, dryRun, byType[repositories.HuggingFaceProxy.Key], &blobs)
 
-	types := []sweepTypeLine{goLine, mavenLine, npmLine, ociLine, pypiLine}
+	types := []sweepTypeLine{goLine, mavenLine, npmLine, ociLine, pypiLine, hfLine}
 	summary := formatSweepSummary(dryRun, req.Pins, types, blobs)
 	if h.d.Log != nil {
 		h.d.Log.Info(summary)
@@ -376,6 +378,70 @@ func (h *handler) sweepPyPIProxy(ctx context.Context, now time.Time, grace time.
 				Repository: repo, Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true},
 			}); err != nil {
 				line.Errors = append(line.Errors, fmt.Sprintf("the old indexes of %s: %v", repo, err))
+			}
+		}
+	}
+	return line
+}
+
+func (h *handler) sweepHuggingFaceProxy(ctx context.Context, now time.Time, grace time.Duration, dryRun bool, repos []string, blobs *sweepBlobsReport) sweepTypeLine {
+	win := h.windowFor(repositories.HuggingFaceProxy.Wire(), 90)
+	cutoff := now.Add(-win)
+	line := sweepTypeLine{
+		Type:   repositories.HuggingFaceProxy.Wire(),
+		Window: strPtr(isoDuration(win)),
+		Errors: []string{},
+	}
+	pins := []string{} // not nil: to the query that is NULL, which no commit matches
+	for _, pin := range h.d.Config.Mirror.EvictionHuggingFacePins {
+		if err := huggingface.CheckPin(pin); err != nil {
+			line.Errors = append(line.Errors, err.Error())
+			continue
+		}
+		pins = append(pins, pin)
+	}
+	for _, repo := range repos {
+		files, err := h.d.Queries().HfListStoredFiles(ctx, store.HfListStoredFilesParams{Repository: repo, Pins: pins})
+		if err != nil {
+			line.Failure = strPtr(err.Error())
+			return line
+		}
+		for _, f := range files {
+			last := f.StoredAt.Time
+			if f.AccessedAt.Valid && f.AccessedAt.Time.After(last) {
+				last = f.AccessedAt.Time
+			}
+			if f.Pinned || !last.Before(cutoff) {
+				line.Kept++
+				if f.Pinned {
+					line.Pinned++
+				}
+				continue
+			}
+			if grace > 0 && now.Sub(f.StoredAt.Time) < grace {
+				line.Withheld++
+				blobs.Withheld++
+				blobs.WithheldBytes += f.SizeBytes
+				continue
+			}
+			line.Condemned++
+			blobs.Reclaimable++
+			blobs.ReclaimableBytes += f.SizeBytes
+			if !dryRun {
+				if _, err := h.d.Files.Delete(ctx, f.Path); err != nil {
+					line.Errors = append(line.Errors, fmt.Sprintf("%s: %v", f.Path, err))
+					continue
+				}
+				line.Deleted++
+				blobs.Unlinked++
+				blobs.ReclaimedBytes += f.SizeBytes
+			}
+		}
+		if !dryRun {
+			if _, err := h.d.Queries().HfDeleteOldCommits(ctx, store.HfDeleteOldCommitsParams{
+				Repository: repo, Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true}, Pins: pins,
+			}); err != nil {
+				line.Errors = append(line.Errors, fmt.Sprintf("the old commits of %s: %v", repo, err))
 			}
 		}
 	}

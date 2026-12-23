@@ -75,6 +75,20 @@
       "errors": [],
       "failure": null,
       "note": null
+    },
+    {
+      "type": "huggingface-proxy",
+      "window": "P90D",
+      "condemned": 0,
+      "superseded": 0,
+      "unpinned": 0,
+      "deleted": 0,
+      "kept": 0,
+      "pinned": 0,
+      "withheld": 0,
+      "errors": [],
+      "failure": null,
+      "note": null
     }
   ],
   "blobs": {
@@ -87,5 +101,5 @@
     "stillReferenced": 0,
     "alreadyGone": 0
   },
-  "summary": "mirror gc sweep (dry-run, pins=true/3): go-proxy condemned=0 deleted=0 kept=0 withheld=0, maven-proxy condemned=0 deleted=0 kept=0 withheld=0, npm-proxy condemned=0 deleted=0 kept=0 withheld=0, oci-mirror condemned=1 deleted=0 kept=1 withheld=0, pypi-proxy condemned=0 deleted=0 kept=0 withheld=0; blobs unlinked=0 reclaimed=0"
+  "summary": "mirror gc sweep (dry-run, pins=true/3): go-proxy condemned=0 deleted=0 kept=0 withheld=0, maven-proxy condemned=0 deleted=0 kept=0 withheld=0, npm-proxy condemned=0 deleted=0 kept=0 withheld=0, oci-mirror condemned=1 deleted=0 kept=1 withheld=0, pypi-proxy condemned=0 deleted=0 kept=0 withheld=0, huggingface-proxy condemned=0 deleted=0 kept=0 withheld=0; blobs unlinked=0 reclaimed=0"
 }

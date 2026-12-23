@@ -61,7 +61,7 @@ func (h *handlers) npmPackages(w http.ResponseWriter, r *http.Request) {
 	for _, p := range rows {
 		list = append(list, packageJSON{Name: p.Name, VersionCount: p.VersionCount, Latest: p.Latest})
 	}
-	h.finish(w, "listing the packages of "+repo, map[string]any{"packages": list}, err)
+	h.finish(w, r, "listing the packages of "+repo, map[string]any{"packages": list}, err)
 }
 
 // npmVersions is listNpmVersionSummaries: the versions of one package, by
@@ -72,7 +72,7 @@ func (h *handlers) npmVersions(w http.ResponseWriter, r *http.Request, pkg strin
 		return
 	}
 	list, err := h.listNpmVersions(w, r, repo, pkg)
-	h.finish(w, "listing the versions of "+pkg, map[string]any{"versions": list}, err)
+	h.finish(w, r, "listing the versions of "+pkg, map[string]any{"versions": list}, err)
 }
 
 func (h *handlers) listNpmVersions(w http.ResponseWriter, r *http.Request, repo, pkg string) ([]packageVersionJSON, error) {
@@ -182,7 +182,7 @@ func (h *handlers) mavenPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := maven.ListFiles(r.Context(), h.d.DB, repo)
 	list := foldMavenPackages(files, every)
-	h.finish(w, "listing the Maven packages of "+repo, map[string]any{"packages": list}, err)
+	h.finish(w, r, "listing the Maven packages of "+repo, map[string]any{"packages": list}, err)
 }
 
 // mavenVersions is listMavenVersionSummaries: the versions of one
@@ -199,5 +199,5 @@ func (h *handlers) mavenVersions(w http.ResponseWriter, r *http.Request, coordin
 		files, err = maven.ListArtifactFiles(r.Context(), h.d.DB, repo, group, artifact)
 	}
 	list := foldMavenVersions(files)
-	h.finish(w, "listing the versions of "+coordinate, map[string]any{"versions": list}, err)
+	h.finish(w, r, "listing the versions of "+coordinate, map[string]any{"versions": list}, err)
 }

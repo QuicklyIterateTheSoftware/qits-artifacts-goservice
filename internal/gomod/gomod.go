@@ -165,7 +165,7 @@ func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string
 	case errors.Is(err, repositories.ErrNotFound), errors.Is(err, repositories.ErrWrongType):
 		fail(w, http.StatusNotFound, "no such go repository '"+name+`'; create it with PUT /artifacts/api/repositories/`+name+` {"type":"go-modules"} (or "go-proxy")`)
 	default:
-		h.d.Fail(w, "go repository lookup", err)
+		h.d.Fail(w, r, "go repository lookup", err)
 	}
 	return repositories.Type{}, false
 }

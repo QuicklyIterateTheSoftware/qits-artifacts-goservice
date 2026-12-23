@@ -55,7 +55,7 @@ func (h *handlers) docsSites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := h.listDocsSites(w, r, repo)
-	h.finish(w, "listing the docs sites of "+repo, map[string]any{"sites": list}, err)
+	h.finish(w, r, "listing the docs sites of "+repo, map[string]any{"sites": list}, err)
 }
 
 func (h *handlers) listDocsSites(w http.ResponseWriter, r *http.Request, repo string) ([]siteJSON, error) {
@@ -88,7 +88,7 @@ func (h *handlers) docsVersions(w http.ResponseWriter, r *http.Request, site str
 		return
 	}
 	list, err := h.listDocsVersions(w, r, repo, site)
-	h.finish(w, "listing the versions of docs site "+site, map[string]any{"versions": list}, err)
+	h.finish(w, r, "listing the versions of docs site "+site, map[string]any{"versions": list}, err)
 }
 
 func (h *handlers) listDocsVersions(w http.ResponseWriter, r *http.Request, repo, site string) ([]docsVersionJSON, error) {

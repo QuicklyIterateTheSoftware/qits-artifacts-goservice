@@ -67,7 +67,7 @@ func list(d *app.Deps) http.Handler {
 				PackageType: packageType, PackageName: packageName})
 		}
 		if err != nil {
-			d.Fail(w, "list release origins", err)
+			d.Fail(w, r, "list release origins", err)
 			return
 		}
 		out := listResponse{Origins: make([]summary, 0, len(rows))}

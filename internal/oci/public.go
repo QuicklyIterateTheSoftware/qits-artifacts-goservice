@@ -108,7 +108,7 @@ func Public(d *app.Deps) http.Handler {
 		}
 		g, err := For(d)
 		if err != nil {
-			d.Fail(w, "opening the image store", err)
+			d.Fail(w, r, "opening the image store", err)
 			return
 		}
 		a, err := g.companionArchive(r.Context(), d.Config.Domain)
@@ -118,13 +118,13 @@ func Public(d *app.Deps) http.Handler {
 			httpkit.Text(w, http.StatusNotFound, string(missing))
 			return
 		case err != nil:
-			d.Fail(w, "reading the newest "+PublicImage+" release", err)
+			d.Fail(w, r, "reading the newest "+PublicImage+" release", err)
 			return
 		}
 		if path == publicLatestJSON {
 			sum, err := a.sum(g)
 			if err != nil {
-				d.Fail(w, "summing the archive of "+a.reference, err)
+				d.Fail(w, r, "summing the archive of "+a.reference, err)
 				return
 			}
 			w.Header().Set("Cache-Control", publicCache)

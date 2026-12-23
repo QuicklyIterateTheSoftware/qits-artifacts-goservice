@@ -56,7 +56,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, repository, path
 		digest, refusal, err := h.checksumOf(r, repository, referenced, algorithm)
 		switch {
 		case err != nil:
-			h.checksumFailure(w, referenced, err)
+			h.checksumFailure(w, r, referenced, err)
 		case refusal != nil:
 			httpkit.Text(w, refusal.status, refusal.message)
 		default:
@@ -85,14 +85,14 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, repository, 
 		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" are not stored")
 		return
 	case err != nil:
-		h.fail(w, "read of "+path, err)
+		h.fail(w, r, "read of "+path, err)
 		return
 	}
 	defer f.Close()
 	// A read of the file is an access (the GC reads it); HEAD counts. A
 	// failure is a 500, not a 404.
 	if err := d.Files.Touch(r.Context(), volumePath); err != nil {
-		h.fail(w, "access tracking of "+path, err)
+		h.fail(w, r, "access tracking of "+path, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -113,7 +113,7 @@ func (h *handler) serveDocument(w http.ResponseWriter, r *http.Request, reposito
 	document, refusal, err := h.document(r, repository, directoryOf(path))
 	switch {
 	case err != nil:
-		h.fail(w, "metadata of "+path, err)
+		h.fail(w, r, "metadata of "+path, err)
 		return
 	case refusal != nil:
 		httpkit.Text(w, refusal.status, refusal.message)
@@ -224,8 +224,8 @@ func (h *handler) checksumOf(r *http.Request, repository, referenced, algorithm 
 	return digest, nil, err
 }
 
-func (h *handler) checksumFailure(w http.ResponseWriter, referenced string, err error) {
-	h.fail(w, "checksum of "+referenced, err)
+func (h *handler) checksumFailure(w http.ResponseWriter, r *http.Request, referenced string, err error) {
+	h.fail(w, r, "checksum of "+referenced, err)
 }
 
 func storedDigest(row store.StoredFile, algorithm string) string {

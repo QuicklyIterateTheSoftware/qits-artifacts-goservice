@@ -65,7 +65,7 @@ func (h *handlers) daemons(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := daemons.List(r.Context(), h.d.DB, repo)
 	list := foldDaemons(entries, func(daemons.Entry) bool { return true })
-	h.finish(w, "listing the daemons of "+repo, map[string]any{"daemons": list}, err)
+	h.finish(w, r, "listing the daemons of "+repo, map[string]any{"daemons": list}, err)
 }
 
 // daemonVersions is listDaemonVersions: the versions of one daemon, newest
@@ -80,5 +80,5 @@ func (h *handlers) daemonVersions(w http.ResponseWriter, r *http.Request, name s
 	for _, e := range entries {
 		list = append(list, daemonVersionOf(e))
 	}
-	h.finish(w, "listing the versions of daemon "+name, map[string]any{"versions": list}, err)
+	h.finish(w, r, "listing the versions of daemon "+name, map[string]any{"versions": list}, err)
 }

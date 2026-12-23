@@ -155,7 +155,7 @@ func (g *GC) servePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := g.newRun().plan(r.Context(), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc plan", err)
+		g.d.Fail(w, r, "gc plan", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, report)
@@ -168,7 +168,7 @@ func (g *GC) serveRepositories(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := g.newRun().plan(r.Context(), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc plan", err)
+		g.d.Fail(w, r, "gc plan", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, repositoriesReport{
@@ -186,7 +186,7 @@ func (g *GC) serveSweep(w http.ResponseWriter, r *http.Request) {
 	// the middle of a delete is what leaves work half done.
 	report, err := g.newRun().sweep(context.WithoutCancel(r.Context()), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc sweep", err)
+		g.d.Fail(w, r, "gc sweep", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, report)

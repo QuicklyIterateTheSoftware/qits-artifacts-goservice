@@ -132,13 +132,13 @@ type inflightTarball struct {
 
 // fail answers err: a refusal as it is, anything else as the 500 of the
 // Java service, with the cause in the log only.
-func (h *registry) fail(w http.ResponseWriter, what string, err error) {
-	var r *refusal
-	if errors.As(err, &r) {
-		send(w, r.status, r.message)
+func (h *registry) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	var refused *refusal
+	if errors.As(err, &refused) {
+		send(w, refused.status, refused.message)
 		return
 	}
-	h.d.Log.Error("npm: "+what+" failed", "error", err)
+	h.d.LogFailure(r, "npm: "+what+" failed", err)
 	send(w, http.StatusInternalServerError, "internal npm registry error")
 }
 
@@ -177,7 +177,7 @@ func (h *registry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = refuse(http.StatusNotFound, "not a route this npm registry serves: "+path)
 	}
 	if err != nil && !errors.Is(err, errAnswered) {
-		h.fail(w, what, err)
+		h.fail(w, r, what, err)
 	}
 }
 

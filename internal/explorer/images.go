@@ -56,7 +56,7 @@ func (h *handlers) images(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := h.listImages(w, r, repo)
-	h.finish(w, "listing the images of "+repo, map[string]any{"images": list}, err)
+	h.finish(w, r, "listing the images of "+repo, map[string]any{"images": list}, err)
 }
 
 func (h *handlers) listImages(w http.ResponseWriter, r *http.Request, repo string) ([]imageJSON, error) {
@@ -93,7 +93,7 @@ func (h *handlers) tags(w http.ResponseWriter, r *http.Request, image string) {
 			kept = append(kept, t)
 		}
 	}
-	h.finish(w, "listing the tags of "+repo+"/"+image, map[string]any{"tags": kept}, err)
+	h.finish(w, r, "listing the tags of "+repo+"/"+image, map[string]any{"tags": kept}, err)
 }
 
 func (h *handlers) listTags(w http.ResponseWriter, r *http.Request, repo, image string) ([]tagJSON, error) {
@@ -131,7 +131,7 @@ func (h *handlers) manifests(w http.ResponseWriter, r *http.Request, image strin
 			kept = append(kept, m)
 		}
 	}
-	h.finish(w, "listing the manifests of "+repo+"/"+image, map[string]any{"manifests": kept}, err)
+	h.finish(w, r, "listing the manifests of "+repo+"/"+image, map[string]any{"manifests": kept}, err)
 }
 
 func (h *handlers) listManifests(w http.ResponseWriter, r *http.Request, repo, image string) ([]manifestJSON, error) {

@@ -66,7 +66,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, ecosystem, name,
 	switch {
 	case err != nil:
 		// Never a 404: a client reads 404 as "not published, publish now".
-		h.d.Log.Error("content-hash read failed", "ecosystem", ecosystem, "name", name, "version", requested, "error", err)
+		h.d.LogFailure(r, "content-hash read failed", err, "ecosystem", ecosystem, "name", name, "version", requested)
 		httpkit.Text(w, http.StatusInternalServerError, internalError)
 		return
 	case !found && requested == Newest:

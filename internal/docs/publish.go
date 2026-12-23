@@ -45,7 +45,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	// the rename below.
 	tree, err := d.Volume.StageTree()
 	if err != nil {
-		h.fail(w, "staging a bundle", err)
+		h.fail(w, r, "staging a bundle", err)
 		return
 	}
 	defer tree.Discard()
@@ -61,7 +61,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 		return
 	default:
 		httpkit.Close(w)
-		h.fail(w, "unpacking a bundle", err)
+		h.fail(w, r, "unpacking a bundle", err)
 		return
 	}
 	if len(bundle) == 0 {
@@ -73,7 +73,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	}
 	existing, found, err := getSite(ctx, h.d.DB, repository, name, version)
 	if err != nil {
-		h.fail(w, "checking whether a version is published", err)
+		h.fail(w, r, "checking whether a version is published", err)
 		return
 	}
 	if found {
@@ -83,7 +83,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 
 	dir, err := Dir(repository, name, version)
 	if err != nil {
-		h.fail(w, "building the version's path", err)
+		h.fail(w, r, "building the version's path", err)
 		return
 	}
 	var total int64
@@ -98,7 +98,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	}
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {
-		h.fail(w, "encoding the metadata", err)
+		h.fail(w, r, "encoding the metadata", err)
 		return
 	}
 	var publisher *string
@@ -110,7 +110,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	// lock: a second publisher of this version waits here and then finds it.
 	tx, err := d.DB.Begin(ctx)
 	if err != nil {
-		h.fail(w, "starting the publish", err)
+		h.fail(w, r, "starting the publish", err)
 		return
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
@@ -125,43 +125,43 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 		_ = tx.Rollback(ctx)
 		winner, _, err := getSite(ctx, d.DB, repository, name, version)
 		if err != nil {
-			h.fail(w, "reading the published version", err)
+			h.fail(w, r, "reading the published version", err)
 			return
 		}
 		taken(winner.FileCount)
 		return
 	}
 	if err != nil {
-		h.fail(w, "writing the version", err)
+		h.fail(w, r, "writing the version", err)
 		return
 	}
 	if err := q.DocsInsertStoredFiles(ctx, store.DocsInsertStoredFilesParams{
 		Paths: stored, Repository: repository, Sizes: sizes, Sha256s: sums, ContentTypes: types, PublishedBy: publisher,
 	}); err != nil {
-		h.fail(w, "writing the file rows", err)
+		h.fail(w, r, "writing the file rows", err)
 		return
 	}
 	if err := q.DocsInsertFiles(ctx, store.DocsInsertFilesParams{
 		Repository: repository, Name: name, Version: version, Paths: paths, MediaTypes: types, Sizes: sizes, Sha256s: sums,
 	}); err != nil {
-		h.fail(w, "writing the docs file rows", err)
+		h.fail(w, r, "writing the docs file rows", err)
 		return
 	}
 	// This transaction owns the version, so it owns the directory: one
 	// found there has no rows (a crash between the rename and the commit
 	// left it).
 	if err := d.Volume.DeleteTree(dir); err != nil {
-		h.fail(w, "clearing the version's directory", err)
+		h.fail(w, r, "clearing the version's directory", err)
 		return
 	}
 	if err := tree.Commit(dir); err != nil {
-		h.fail(w, "moving the bundle into place", err)
+		h.fail(w, r, "moving the bundle into place", err)
 		return
 	}
 	if err := tx.Commit(ctx); err != nil {
 		// The directory is in place without rows: not served, and replaced
 		// by the next publish of this version.
-		h.fail(w, "committing the publish", err)
+		h.fail(w, r, "committing the publish", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, describe(versionOf(row)))

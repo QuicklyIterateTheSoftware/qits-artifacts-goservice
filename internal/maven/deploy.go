@@ -100,7 +100,7 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 		func(q *store.Queries) error { return upsertFile(r.Context(), q, repository, path, volumePath) })
 	switch {
 	case err != nil:
-		h.fail(w, "deploy of "+path, err)
+		h.fail(w, r, "deploy of "+path, err)
 		return
 	case outcome == files.Different:
 		httpkit.Text(w, http.StatusForbidden, refused)
@@ -120,7 +120,7 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 			httpkit.Text(w, http.StatusConflict, conflict.Error())
 			return
 		case err != nil:
-			h.fail(w, "content hash of "+path, err)
+			h.fail(w, r, "content hash of "+path, err)
 			return
 		}
 	}
@@ -184,7 +184,7 @@ func (h *handler) verifyChecksum(w http.ResponseWriter, r *http.Request, reposit
 	computed, refusal, err := h.checksumOf(r, repository, referenced, algorithm)
 	switch {
 	case err != nil:
-		h.checksumFailure(w, referenced, err)
+		h.checksumFailure(w, r, referenced, err)
 	case refusal != nil:
 		httpkit.Text(w, refusal.status, refusal.message)
 	case !strings.EqualFold(claimed, computed):

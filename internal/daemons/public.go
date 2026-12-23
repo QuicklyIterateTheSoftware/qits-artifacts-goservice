@@ -58,7 +58,7 @@ func Public(d *app.Deps) http.Handler {
 		}
 		versions, err := Versions(r.Context(), d.DB, Repository, PublicArtifact)
 		if err != nil {
-			h.fail(w, "reading the versions of "+PublicArtifact, err)
+			h.fail(w, r, "reading the versions of "+PublicArtifact, err)
 			return
 		}
 		if len(versions) == 0 {

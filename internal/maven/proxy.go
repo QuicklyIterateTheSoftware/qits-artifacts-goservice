@@ -50,7 +50,7 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 	if errors.Is(err, pgx.ErrNoRows) {
 		hasCached = false
 	} else if err != nil {
-		h.fail(w, "metadata lookup of "+docPath, err)
+		h.fail(w, r, "metadata lookup of "+docPath, err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 		}); err != nil {
 			call.status = http.StatusInternalServerError
 			call.msg = "internal maven repository error: the storing proxy metadata of " + docPath + " failed; the cause is in the service log"
-			h.fail(w, "storing proxy metadata of "+docPath, err)
+			h.fail(w, r, "storing proxy metadata of "+docPath, err)
 			return
 		}
 		call.status, call.doc = http.StatusOK, raw
@@ -206,7 +206,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	if f, row, err := d.Files.Open(ctx, volumePath); err == nil {
 		defer f.Close()
 		if err := d.Files.Touch(ctx, volumePath); err != nil {
-			h.fail(w, "access tracking of "+path, err)
+			h.fail(w, r, "access tracking of "+path, err)
 			return
 		}
 		h.sendCachedArtifact(w, r, path, f, row)
@@ -218,11 +218,11 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		}
 		// Self-heal: drop orphaned row so pull-through can re-fetch from upstream.
 		if _, delErr := d.Queries().DeleteStoredFile(ctx, volumePath); delErr != nil {
-			h.fail(w, "self-heal drop of "+path, delErr)
+			h.fail(w, r, "self-heal drop of "+path, delErr)
 			return
 		}
 	} else if !errors.Is(err, files.ErrNotFound) {
-		h.fail(w, "read of "+path, err)
+		h.fail(w, r, "read of "+path, err)
 		return
 	}
 
@@ -320,7 +320,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	})
 	if err != nil {
 		call.status, call.msg = http.StatusInternalServerError, "caching "+path+" failed"
-		h.fail(w, "caching "+path, err)
+		h.fail(w, r, "caching "+path, err)
 		return
 	}
 
@@ -331,12 +331,12 @@ func (h *handler) serveFromVolume(w http.ResponseWriter, r *http.Request, reposi
 	ctx := r.Context()
 	f, row, err := h.d.Files.Open(ctx, volumePath)
 	if err != nil {
-		h.fail(w, "opening cached "+path, err)
+		h.fail(w, r, "opening cached "+path, err)
 		return
 	}
 	defer f.Close()
 	if err := h.d.Files.Touch(ctx, volumePath); err != nil {
-		h.fail(w, "access tracking of "+path, err)
+		h.fail(w, r, "access tracking of "+path, err)
 		return
 	}
 	h.sendCachedArtifact(w, r, path, f, row)

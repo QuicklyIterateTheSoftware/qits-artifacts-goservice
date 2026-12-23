@@ -151,14 +151,14 @@ func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string
 	case errors.Is(err, repositories.ErrNotFound), errors.Is(err, repositories.ErrWrongType):
 		httpkit.Text(w, http.StatusNotFound, "no such docs repository '"+name+"'; create it with PUT /artifacts/api/repositories/"+name+` {"type":"docs"}`)
 	default:
-		h.fail(w, "reading the repository", err)
+		h.fail(w, r, "reading the repository", err)
 	}
 	return false
 }
 
 // fail logs err and answers the family's 500.
-func (h *handler) fail(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Error("docs: "+what+" failed", "error", err)
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.d.LogFailure(r, "docs: "+what+" failed", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal docs repository error")
 }
 

@@ -54,7 +54,7 @@ func Public(d *app.Deps) http.Handler {
 			if errors.Is(err, repositories.ErrNotFound) || errors.Is(err, repositories.ErrWrongType) {
 				http.NotFound(w, r)
 			} else {
-				fail(w, d, "finding the apk repository", err)
+				fail(w, r, d, "finding the apk repository", err)
 			}
 			return
 		}
@@ -64,7 +64,7 @@ func Public(d *app.Deps) http.Handler {
 			httpkit.Text(w, http.StatusNotFound, "no apk named "+name+" is published")
 			return
 		case err != nil:
-			fail(w, d, "reading the latest apk of "+name, err)
+			fail(w, r, d, "reading the latest apk of "+name, err)
 			return
 		}
 		if asJSON {

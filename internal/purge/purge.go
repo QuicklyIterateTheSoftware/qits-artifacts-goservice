@@ -179,7 +179,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	set, err := s.current(d)
 	if err != nil {
 		// Start refuses such a service, so this is not reached in a running one.
-		d.Fail(w, "reading the gc settings for a purge", err)
+		d.Fail(w, r, "reading the gc settings for a purge", err)
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
@@ -240,7 +240,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 	release, ok, err := s.lock(ctx, d)
 	if err != nil {
-		d.Fail(w, "taking the sweep lock for a purge", err)
+		d.Fail(w, r, "taking the sweep lock for a purge", err)
 		return
 	}
 	if !ok {

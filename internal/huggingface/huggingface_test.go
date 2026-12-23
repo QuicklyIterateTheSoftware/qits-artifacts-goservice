@@ -616,7 +616,7 @@ func TestPages(t *testing.T) {
 	first := api + "/tree/main" + query + "&limit=1"
 	for range 2 {
 		res, one := w.get(t, "GET", first)
-		next, ok := strings.CutPrefix(res.Header.Get("Link"), "<")
+		next, ok := strings.CutPrefix(res.Header.Get("Link"), "<"+w.URL)
 		next, ok2 := strings.CutSuffix(next, `>; rel="next"`)
 		// The next page is of the commit, wherever the branch goes.
 		if !ok || !ok2 || !strings.HasPrefix(next, api+"/tree/"+commit1+"?") {
@@ -627,6 +627,10 @@ func TestPages(t *testing.T) {
 			t.Errorf("%d %v\n%s\n%s", res.StatusCode, res.Header, one, two)
 		}
 		w.up.set(func() { w.up.down = true })
+	}
+	res, _ := w.get(t, "HEAD", first, "X-Forwarded-Proto", "https")
+	if want := "<https" + strings.TrimPrefix(w.URL, "http") + api; !strings.HasPrefix(res.Header.Get("Link"), want) {
+		t.Errorf("Link: %q, want %s", res.Header.Get("Link"), want)
 	}
 }
 

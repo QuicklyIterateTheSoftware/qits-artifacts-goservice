@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/fill"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -205,8 +206,13 @@ func (h *handler) document(w http.ResponseWriter, r *http.Request, c commit, rev
 	header.Set("X-Repo-Commit", c.id)
 	if doc.next != nil {
 		path, _, _ := strings.Cut(below, "?")
-		// Without a host: the node mirror puts its own address before it.
-		header.Set("Link", "<"+Mount+"/"+c.repository+"/api/models/"+c.model+path+"?"+*doc.next+`>; rel="next"`)
+		// Absolute: huggingface_hub asks for it as it is. The node mirror puts
+		// its own address in the place of this one.
+		scheme := "http"
+		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			scheme = "https"
+		}
+		header.Set("Link", "<"+scheme+"://"+ingress.Authority(r.Host)+Mount+"/"+c.repository+"/api/models/"+c.model+path+"?"+*doc.next+`>; rel="next"`)
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {

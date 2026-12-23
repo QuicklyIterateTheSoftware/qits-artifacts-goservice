@@ -82,6 +82,7 @@ func TestOnlyACallerWhoLeftIsNoError(t *testing.T) {
 		{"/artifacts/npm/npm/left-pad", "npm: GET /artifacts/npm/npm/left-pad failed", 500},
 		{"/artifacts/go/go/example.test/m/@v/list", "go repository lookup failed", 500},
 		{"/artifacts/docs/docs/site", "docs: reading the repository failed", 500},
+		{"/docs/site/-/1/", "docs: reading a file for a page failed", 500},
 		{"/artifacts/sboms/maven/x", "finding the sbom repository failed", 500},
 		{"/artifacts/daemons/x/1", "finding the daemon repository failed", 500},
 		{"/artifacts/apk/x/1", "finding the apk repository failed", 500},

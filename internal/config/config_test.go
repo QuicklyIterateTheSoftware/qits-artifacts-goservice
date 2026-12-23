@@ -122,3 +122,24 @@ func TestLoadOCITagListTTL(t *testing.T) {
 		t.Errorf("OCITagListTTL = %v, want 15m", c.Mirror.OCITagListTTL)
 	}
 }
+
+// The Go module prefix is the domain's unless it is set (qits-4823), and a
+// value that could open the store to foreign modules stops the start.
+func TestLoadGoModulePrefix(t *testing.T) {
+	setRequired(t)
+	t.Setenv("QITS_DOMAIN", "Other.example.")
+	if c, err := Load(); err != nil || c.GoModulePrefix() != "qits.other.example" {
+		t.Fatalf("unset: %q %v", c.GoModulePrefix(), err)
+	}
+	t.Setenv("QITS_GO_MODULE_PREFIX", "qits.example.org")
+	if c, err := Load(); err != nil || c.GoModulePrefix() != "qits.example.org" || c.Domain != "other.example" {
+		t.Fatalf("set: %q %q %v", c.GoModulePrefix(), c.Domain, err)
+	}
+	for _, bad := range []string{"", " ", "github.com", "golang.org", "example.org", "https://qits.example.org", "qits.example.org/", "qits.example.org/x",
+		"qits", "qits.", "qits.org", "qits..org", "qits.example.org.", "qits.Example.org", "qits.example.org:443", "qits.example.org,github.com", "qits.*.org"} {
+		t.Setenv("QITS_GO_MODULE_PREFIX", bad)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "QITS_GO_MODULE_PREFIX") {
+			t.Errorf("%q: %v, want an error that names the setting", bad, err)
+		}
+	}
+}

@@ -145,13 +145,16 @@ func respond(w http.ResponseWriter, status int, contentType, cacheControl string
 	_, _ = w.Write(body)
 }
 
-// modulePrefix is the platform's module prefix, qits.<QITS_DOMAIN>. A publish
-// outside it is refused. Reads do not ask.
-func (h *handler) modulePrefix() string {
-	if h.d.Config.Domain == "" {
-		return ""
-	}
-	return "qits." + h.d.Config.Domain
+// modulePrefix is the platform's module prefix. A publish outside it is
+// refused. Reads do not ask.
+func (h *handler) modulePrefix() string { return h.d.Config.GoModulePrefix() }
+
+// internal says whether the go-proxy keeps module to itself. The platform's
+// own qits.<QITS_DOMAIN> stays internal beside another module prefix, so its
+// names never go upstream.
+func (h *handler) internal(module string) bool {
+	prefix, domain := h.modulePrefix(), h.d.Config.Domain
+	return prefix != "" && isUnder(module, prefix) || domain != "" && isUnder(module, "qits."+domain)
 }
 
 // repository answers the 404 for a repository that is absent or of another

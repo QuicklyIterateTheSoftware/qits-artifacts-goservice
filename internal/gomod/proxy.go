@@ -42,7 +42,7 @@ func (h *handler) serveProxy(w http.ResponseWriter, r *http.Request, repository 
 		fail(w, http.StatusNotFound, "invalid module path "+req.module+": "+why)
 		return
 	}
-	if prefix := h.modulePrefix(); prefix != "" && isUnder(module, prefix) {
+	if h.internal(module) {
 		fail(w, http.StatusNotFound, "internal module "+module+" is not served by go-proxy")
 		return
 	}

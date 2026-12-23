@@ -130,6 +130,20 @@ Use this instead of `blobfs` alone whenever the file has a `stored_file` row (ev
 
 `within` runs in the same transaction as the row: write your family's own rows there.
 
+### A big file from upstream (`internal/fill`)
+
+A pull-through cache whose files are too big to store before the first byte goes out (qits-4723):
+the clients follow the temp file while it grows. The package comment has the promises and a handler.
+
+    func fill.New(f *files.Files, log, fill.Options{}) *Filler                // one for all requests of a family
+    func (f *Filler) Open(ctx, fill.Spec) (*Blob, error)                      // stored, joined or started
+    func (b *Blob) Serve(w, r, stall) error                                   // 200, 206, 416; an error: nothing was sent
+    func (b *Blob) Origin() Origin; Size() int64; Close() error               // Origin: hit, fill or join
+    func (f *Filler) Shutdown(ctx) error                                      // after the HTTP server has drained
+    type Spec struct { File files.New; Digest; Size, MaxBytes int64; Get; Within }
+    fill.SHA256(hex), fill.GitBlob(hex); fill.UnknownSize
+    errors: *StatusError (upstream's answer), *blobfs.TooLargeError, blobfs.ErrDigestMismatch, ErrSizeMismatch, ErrChanged, ErrIdle, ErrConflict, ErrClosed
+
 ### HTTP helpers (`internal/httpkit`)
 
     Upload(w, r, idle) io.Reader          // the body with the idle timeout; pass it to Stage

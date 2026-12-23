@@ -51,6 +51,8 @@ type Limits struct {
 	Docs        int64 // QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE: the unpacked bytes of one docs bundle
 	SBOM        int64 // QITS_ARTIFACTS_SBOM_MAX_SIZE
 	APK         int64 // QITS_ARTIFACTS_APK_MAX_SIZE
+	PyPIFile    int64 // QITS_ARTIFACTS_PYPI_MAX_FILE_SIZE
+	PyPIIndex   int64 // QITS_ARTIFACTS_PYPI_MAX_INDEX_SIZE: one project page of the upstream, unpacked
 }
 
 // DefaultLimits are the Java service's values.
@@ -66,6 +68,8 @@ func DefaultLimits() Limits {
 		Docs:        1024 * MiB,
 		SBOM:        16 * MiB,
 		APK:         256 * MiB,
+		PyPIFile:    1024 * MiB,
+		PyPIIndex:   64 * MiB,
 	}
 }
 
@@ -135,9 +139,14 @@ type Mirror struct {
 	// OCITagListTTL is how long the upstream tag list of a mirrored image
 	// is kept in memory before GET /v2/<name>/tags/list asks the upstream
 	// again (QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL, default 1h).
-	OCITagListTTL         time.Duration
-	OCIManifestTimeout    time.Duration
-	OCIBlobTimeout        time.Duration
+	OCITagListTTL      time.Duration
+	OCIManifestTimeout time.Duration
+	OCIBlobTimeout     time.Duration
+	// PyPIUpstream has the project pages, PyPIFilesUpstream the files. A
+	// page may name files below PyPIFilesUpstream only.
+	PyPIUpstream          string
+	PyPIFilesUpstream     string
+	PyPIIndexTTL          time.Duration
 	EvictionEnabled       bool
 	EvictionDryRun        bool
 	EvictionWindows       map[string]time.Duration // wire type -> duration
@@ -165,6 +174,9 @@ func DefaultMirror() Mirror {
 		OCITagListTTL:      time.Hour,
 		OCIManifestTimeout: 30 * time.Second,
 		OCIBlobTimeout:     10 * time.Minute,
+		PyPIUpstream:       "https://pypi.org/simple",
+		PyPIFilesUpstream:  "https://files.pythonhosted.org/packages",
+		PyPIIndexTTL:       10 * time.Minute,
 		EvictionEnabled:    true,
 		EvictionDryRun:     false,
 		EvictionWindows: map[string]time.Duration{
@@ -172,6 +184,7 @@ func DefaultMirror() Mirror {
 			"maven-proxy": 90 * 24 * time.Hour,
 			"go-proxy":    90 * 24 * time.Hour,
 			"oci-mirror":  30 * 24 * time.Hour,
+			"pypi-proxy":  90 * 24 * time.Hour,
 		},
 		EvictionOCIConfigPins: []string{
 			"hub/nicolargo/glances:4.5.6-full",
@@ -293,6 +306,8 @@ func Load() (Config, error) {
 	c.Limits.Docs = size("QITS_ARTIFACTS_DOCS_MAX_BUNDLE_SIZE", c.Limits.Docs)
 	c.Limits.SBOM = size("QITS_ARTIFACTS_SBOM_MAX_SIZE", c.Limits.SBOM)
 	c.Limits.APK = size("QITS_ARTIFACTS_APK_MAX_SIZE", c.Limits.APK)
+	c.Limits.PyPIFile = size("QITS_ARTIFACTS_PYPI_MAX_FILE_SIZE", c.Limits.PyPIFile)
+	c.Limits.PyPIIndex = size("QITS_ARTIFACTS_PYPI_MAX_INDEX_SIZE", c.Limits.PyPIIndex)
 	c.Mirror.NPMUpstream = strings.TrimRight(text("QITS_ARTIFACTS_NPM_PROXY_UPSTREAM", c.Mirror.NPMUpstream), "/")
 	c.Mirror.NPMPackumentTTL = dur("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_TTL", c.Mirror.NPMPackumentTTL)
 	if raw := text("QITS_ARTIFACTS_NPM_PROXY_PACKUMENT_CONCURRENCY", ""); raw != "" {
@@ -331,10 +346,13 @@ func Load() (Config, error) {
 	c.Mirror.OCITagListTTL = dur("QITS_ARTIFACTS_OCI_MIRROR_TAGLIST_TTL", c.Mirror.OCITagListTTL)
 	c.Mirror.OCIManifestTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_MANIFEST_TIMEOUT", c.Mirror.OCIManifestTimeout)
 	c.Mirror.OCIBlobTimeout = dur("QITS_ARTIFACTS_OCI_MIRROR_BLOB_TIMEOUT", c.Mirror.OCIBlobTimeout)
+	c.Mirror.PyPIUpstream = strings.TrimRight(text("QITS_ARTIFACTS_PYPI_PROXY_UPSTREAM", c.Mirror.PyPIUpstream), "/")
+	c.Mirror.PyPIFilesUpstream = strings.TrimRight(text("QITS_ARTIFACTS_PYPI_PROXY_FILES_UPSTREAM", c.Mirror.PyPIFilesUpstream), "/")
+	c.Mirror.PyPIIndexTTL = dur("QITS_ARTIFACTS_PYPI_PROXY_INDEX_TTL", c.Mirror.PyPIIndexTTL)
 	c.Mirror.EvictionEnabled = flag("QITS_MIRROR_EVICTION_ENABLED", c.Mirror.EvictionEnabled)
 	c.Mirror.EvictionDryRun = flag("QITS_MIRROR_EVICTION_DRY_RUN", c.Mirror.EvictionDryRun)
 	c.Mirror.EvictionGracePeriod = dur("QITS_MIRROR_EVICTION_GRACE_PERIOD", c.Mirror.EvictionGracePeriod)
-	for _, wire := range []string{"npm-proxy", "maven-proxy", "go-proxy", "oci-mirror"} {
+	for _, wire := range []string{"npm-proxy", "maven-proxy", "go-proxy", "oci-mirror", "pypi-proxy"} {
 		key := "QITS_MIRROR_EVICTION_WINDOW_" + strings.ToUpper(strings.ReplaceAll(wire, "-", "_"))
 		c.Mirror.EvictionWindows[wire] = dur(key, c.Mirror.EvictionWindows[wire])
 	}

@@ -36,6 +36,13 @@
       "evictionWindow": "P30D"
     },
     {
+      "name": "pypi",
+      "type": "pypi-proxy",
+      "upstream": "https://pypi.org/simple",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "evictionWindow": "P90D"
+    },
+    {
       "name": "quay",
       "type": "oci-mirror",
       "upstream": "quay.io",

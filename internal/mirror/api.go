@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/pypi"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -133,6 +135,8 @@ func (h *handler) toRepositoryRow(name, dbType string, createdAt time.Time, ociD
 		upStr = h.d.Config.Mirror.GoUpstream
 	case repositories.OCIMirror.Wire():
 		upStr = ociDomain
+	case repositories.PyPIProxy.Wire():
+		upStr = h.d.Config.Mirror.PyPIUpstream
 	}
 	var upPtr *string
 	if upStr != "" {
@@ -176,7 +180,7 @@ func (h *handler) listRepositoryPackages(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	repoName := r.PathValue("repository")
 	repo, matched, err := repositories.FindAny(ctx, h.d.DB, repoName,
-		repositories.NPMProxy, repositories.MavenProxy, repositories.GoProxy, repositories.OCIMirror)
+		repositories.NPMProxy, repositories.MavenProxy, repositories.GoProxy, repositories.OCIMirror, repositories.PyPIProxy)
 	if err != nil {
 		if errors.Is(err, repositories.ErrNotFound) || errors.Is(err, repositories.ErrWrongType) {
 			return &apiError{http.StatusNotFound, fmt.Sprintf("no such mirror repository %q", repoName)}
@@ -201,6 +205,8 @@ func (h *handler) listRepositoryPackages(w http.ResponseWriter, r *http.Request)
 		pkgs, err = h.goPackages(ctx, repo.Name)
 	case repositories.OCIMirror.Key:
 		pkgs, err = h.ociPackages(ctx, repo.Name)
+	case repositories.PyPIProxy.Key:
+		pkgs, err = h.pypiPackages(ctx, repo.Name)
 	default:
 		pkgs = []cachedPackageRow{}
 	}
@@ -407,6 +413,44 @@ func (h *handler) ociPackages(ctx context.Context, repoName string) ([]cachedPac
 				LastAccessedAt: accessed,
 			})
 		}
+	}
+	return finishPackages(byPkg), nil
+}
+
+func (h *handler) pypiPackages(ctx context.Context, repoName string) ([]cachedPackageRow, error) {
+	files, err := h.d.Queries().PypiListStoredFiles(ctx, repoName)
+	if err != nil {
+		return nil, err
+	}
+	type release struct{ project, version string }
+	releases := map[release]*cachedPackageVersionRow{}
+	for _, f := range files {
+		if f.Project == nil {
+			continue // its index is gone, the sweep takes it
+		}
+		name := path.Base(f.Path)
+		k := release{*f.Project, pypi.VersionOf(*f.Project, strings.TrimSuffix(name, ".metadata"))}
+		row := releases[k]
+		if row == nil {
+			row = &cachedPackageVersionRow{Version: k.version, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC()}
+			releases[k] = row
+		}
+		row.Files = append(row.Files, name)
+		row.SizeBytes += f.SizeBytes
+		if at := f.StoredAt.Time.UTC(); at.Before(row.CachedAt) {
+			row.CachedAt = at
+		}
+		if at := f.AccessedAt.Time.UTC(); f.AccessedAt.Valid && (row.LastAccessedAt == nil || at.After(*row.LastAccessedAt)) {
+			row.LastAccessedAt = &at
+		}
+	}
+	byPkg := map[string][]cachedPackageVersionRow{}
+	for k, row := range releases {
+		sort.Strings(row.Files)
+		byPkg[k.project] = append(byPkg[k.project], *row)
+	}
+	for _, rows := range byPkg {
+		sort.Slice(rows, func(i, j int) bool { return rows[i].Version < rows[j].Version })
 	}
 	return finishPackages(byPkg), nil
 }

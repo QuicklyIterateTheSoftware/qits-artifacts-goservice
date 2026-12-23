@@ -12,6 +12,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -76,6 +77,23 @@ type Deps struct {
 
 	counters  map[string]Counter
 	startWork []<-chan struct{}
+	stops     []func(context.Context) error
+}
+
+// AtStop registers what ends a family's work that belongs to no request, such
+// as fill.Filler.Shutdown. A family calls it in its Register.
+func (d *Deps) AtStop(stop func(ctx context.Context) error) { d.stops = append(d.stops, stop) }
+
+// Stop runs the AtStop functions, all at once, and returns when they are
+// done. ctx bounds them. Call it after the HTTP server has drained.
+func (d *Deps) Stop(ctx context.Context) error {
+	errs := make([]error, len(d.stops))
+	var wg sync.WaitGroup
+	for i, stop := range d.stops {
+		wg.Go(func() { errs[i] = stop(ctx) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // StartWork says that a family's Start has background work that belongs to

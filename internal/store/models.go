@@ -209,6 +209,23 @@ type OciTag struct {
 	Source      string
 }
 
+type PypiFile struct {
+	Path           string
+	Repository     string
+	Project        string
+	Sha256         string
+	MetadataSha256 *string
+	SizeBytes      *int64
+}
+
+type PypiIndex struct {
+	Repository string
+	Project    string
+	Body       []byte
+	Etag       *string
+	FetchedAt  pgtype.Timestamptz
+}
+
 type ReleaseOrigin struct {
 	PackageType               string
 	PackageName               string

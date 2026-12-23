@@ -44,7 +44,7 @@ func (h *handlers) read(w http.ResponseWriter, r *http.Request) {
 		message(w, http.StatusNotFound, "No such blob: "+id)
 		return
 	case err != nil:
-		h.fail(w, "opening blob "+id, err)
+		h.fail(w, r, "opening blob "+id, err)
 		return
 	}
 	defer f.Close()

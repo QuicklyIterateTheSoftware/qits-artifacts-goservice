@@ -94,7 +94,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	// The file's own check, outside the lock.
 	f, err := temp.Open()
 	if err != nil {
-		h.d.Fail(w, "go publish", err)
+		h.d.Fail(w, r, "go publish", err)
 		return
 	}
 	goModSHA256, err := checkFile(req.kind, module, version, f)
@@ -105,12 +105,12 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 		return
 	}
 	if err != nil {
-		h.d.Fail(w, "go publish", err)
+		h.d.Fail(w, r, "go publish", err)
 		return
 	}
 
 	if err := h.d.Queries().GomodEnsureVersion(ctx, store.GomodEnsureVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
-		h.d.Fail(w, "go publish", err)
+		h.d.Fail(w, r, "go publish", err)
 		return
 	}
 	publisher := ""
@@ -126,7 +126,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 		fail(w, http.StatusBadRequest, "the zip's go.mod differs from the published .mod")
 		return
 	case err != nil:
-		h.d.Fail(w, "go publish", err)
+		h.d.Fail(w, r, "go publish", err)
 		return
 	case outcome == files.Different:
 		fail(w, http.StatusForbidden, "cannot publish over the existing ."+req.kind+" of "+module+"@"+version+" — a published version is immutable; publish a new version")
@@ -144,7 +144,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 			fail(w, http.StatusConflict, conflict.Error())
 			return
 		case err != nil:
-			h.d.Fail(w, "go content hash", err)
+			h.d.Fail(w, r, "go content hash", err)
 			return
 		}
 	}

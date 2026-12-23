@@ -38,7 +38,8 @@
 //     up to 45 s for the lock, then answers 503 with Retry-After.
 //   - A package is not removed in one transaction: each version (maven,
 //     npm, docs, sbom) or each image (oci) is. A failure answers 500 with
-//     the earlier versions gone; the next call removes the rest.
+//     the earlier versions gone; the next call removes the rest. A caller
+//     who hangs up does not stop a purge that has begun.
 //   - OCI goes through oci.Collect with the GC grace period. A manifest
 //     pushed within the grace period stays (its tags still go); the GC
 //     takes it later as an untagged manifest.
@@ -72,6 +73,9 @@ const (
 	lockEvery = 250 * time.Millisecond
 	// retryAfter is the Retry-After of the 503, in seconds.
 	retryAfter = 30
+	// purgeTimeout bounds a purge that has begun, whether its caller waits or
+	// not. It is far above a purge that works: only a hung one ends by it.
+	purgeTimeout = 10 * time.Minute
 	// maxBody is the cap of the request body. A real body is a short list
 	// of repository names.
 	maxBody = 1 << 20
@@ -121,7 +125,7 @@ func (s *service) load(d *app.Deps) (settings.Settings, error) {
 			s.settings = *s.fixed
 			return
 		}
-		s.settings, s.err = settings.FromEnv(d.Config.Domain)
+		s.settings, s.err = settings.FromEnv(d.Config.Domain, d.Config.GoModulePrefix())
 	})
 	return s.settings, s.err
 }
@@ -179,7 +183,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	set, err := s.current(d)
 	if err != nil {
 		// Start refuses such a service, so this is not reached in a running one.
-		d.Fail(w, "reading the gc settings for a purge", err)
+		d.Fail(w, r, "reading the gc settings for a purge", err)
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
@@ -240,7 +244,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 
 	release, ok, err := s.lock(ctx, d)
 	if err != nil {
-		d.Fail(w, "taking the sweep lock for a purge", err)
+		d.Fail(w, r, "taking the sweep lock for a purge", err)
 		return
 	}
 	if !ok {
@@ -252,6 +256,12 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	defer release()
 
 	p := &run{d: d, targets: newTargets(application, named), grace: set.Grace, pins: pinned}
+	// Once begun, a purge runs on when the caller hangs up (qits-4800). A
+	// second call does not find all that one cut short leaves: the files of a
+	// maven artifact whose versions are gone, the manifests of an image whose
+	// tags are.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
+	defer cancel()
 	if err := p.all(ctx); err != nil {
 		// What went before the failure stays gone; the next call takes the rest.
 		d.Log.Error("application purge of "+application+" failed part way", "error", err, "removed", len(p.removed))

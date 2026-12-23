@@ -148,7 +148,7 @@ func (h *handler) repository(w http.ResponseWriter, r *http.Request, name string
 		httpkit.Text(w, http.StatusNotFound, "no such maven repository '"+name+
 			`'; create it with PUT /artifacts/api/repositories/`+name+` {"type":"maven-packages"} (or "maven-proxy")`)
 	default:
-		h.fail(w, "repository lookup", err)
+		h.fail(w, r, "repository lookup", err)
 	}
 	return repositories.Type{}, false
 }
@@ -164,7 +164,7 @@ func VolumePath(repository, relPath string) (string, error) {
 // fixed sentence. A Maven client prints this line into the failing
 // build's output; the cause (a database error, a volume path) stays in
 // the log.
-func (h *handler) fail(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Error("maven: "+what+" failed", "error", err)
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.d.LogFailure(r, "maven: "+what+" failed", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal maven repository error: the "+what+" failed; the cause is in the service log")
 }

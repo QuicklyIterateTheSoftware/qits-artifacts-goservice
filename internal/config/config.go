@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -82,8 +83,12 @@ type Config struct {
 	// Addr and TLSAddr are the listen addresses (QITS_HTTP_ADDR, QITS_HTTPS_ADDR).
 	Addr, TLSAddr string
 	// Domain is the platform domain (QITS_DOMAIN). It builds the CORS rule,
-	// the login redirect and the Go module prefix qits.<domain>.
+	// the login redirect and the default Go module prefix.
 	Domain string
+	// GoPrefix is QITS_GO_MODULE_PREFIX, empty when unset: the prefix the
+	// sources' go.mod files carry, on a platform of another domain than
+	// theirs (qits-4823). Read it through GoModulePrefix.
+	GoPrefix string
 	// DataDir is the volume (QITS_ARTIFACTS_DATA_DIR, default /data).
 	DataDir string
 	// DBRetryDeadline is how long a statement waits for a database that is
@@ -200,6 +205,20 @@ func (m Mirror) MavenUpstreamsFor(repository string) []string {
 	return []string{primary}
 }
 
+// goPrefixRule is a prefix QITS_GO_MODULE_PREFIX takes: qits.<a domain of two
+// labels or more>, as every source names its modules. Anything else, such as
+// github.com, would open the store to modules that are not the platform's.
+var goPrefixRule = regexp.MustCompile(`^qits(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){2,}$`)
+
+// GoModulePrefix is the prefix of the platform's own Go modules:
+// QITS_GO_MODULE_PREFIX, else qits.<QITS_DOMAIN>. Empty without either.
+func (c Config) GoModulePrefix() string {
+	if c.GoPrefix != "" || c.Domain == "" {
+		return c.GoPrefix
+	}
+	return "qits." + c.Domain
+}
+
 // TempDir is where uploads are staged: on the volume, so a rename into place
 // stays inside one filesystem.
 func (c Config) TempDir() string { return filepath.Join(c.DataDir, ".tmp") }
@@ -249,6 +268,12 @@ func Load() (Config, error) {
 		n, e := Size(text(name, ""), def)
 		fail(name, e)
 		return n
+	}
+	// Set but blank is refused too: it is a value that went missing.
+	if v, ok := os.LookupEnv("QITS_GO_MODULE_PREFIX"); ok {
+		if c.GoPrefix = strings.TrimSpace(v); !goPrefixRule.MatchString(c.GoPrefix) {
+			fail("QITS_GO_MODULE_PREFIX", fmt.Errorf("%q is not a module prefix such as qits.example.org", v))
+		}
 	}
 	c.DBRetryDeadline = dur("QITS_ARTIFACTS_DB_RETRY_DEADLINE", 15*time.Second)
 	c.UploadIdleTimeout = dur("QITS_ARTIFACTS_UPLOAD_IDLE_TIMEOUT", DefaultIdle)

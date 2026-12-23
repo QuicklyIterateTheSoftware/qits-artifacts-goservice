@@ -33,7 +33,7 @@ func (h *handler) wrap(fn func(http.ResponseWriter, *http.Request) error) http.H
 				writePlain(w, ae.status, ae.message)
 				return
 			}
-			h.d.Fail(w, "handle mirror request", err)
+			h.d.Fail(w, r, "handle mirror request", err)
 		}
 	})
 }

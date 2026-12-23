@@ -3,6 +3,9 @@ package purge
 import (
 	"strings"
 	"testing"
+
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
 )
 
 // The naming rules of step 1, with the look-alikes that must not match.
@@ -105,6 +108,17 @@ func TestThePlatformArtifactOfAPath(t *testing.T) {
 		got, ours := platformArtifactOfPath(c.parsed, c.groupID, c.artifactID, c.rel)
 		if ours != c.ours || (ours && got != c.want) {
 			t.Errorf("platformArtifactOfPath(%v, %q) = %q %v", c.parsed, c.rel, got, ours)
+		}
+	}
+}
+
+// The purge deletes SBOMs of modules that are gone, so it must look under the
+// store's module prefix (qits-4823).
+func TestTheSettingsTakeTheModulePrefix(t *testing.T) {
+	for prefix, want := range map[string]string{"": "qits.example.test", "qits.example.org": "qits.example.org"} {
+		s, err := new(service).load(&app.Deps{Config: config.Config{Domain: "example.test", GoPrefix: prefix}})
+		if err != nil || s.GoModulePrefix != want {
+			t.Errorf("prefix %q: %q %v, want %q", prefix, s.GoModulePrefix, err, want)
 		}
 	}
 }

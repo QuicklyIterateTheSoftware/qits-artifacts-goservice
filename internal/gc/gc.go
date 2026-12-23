@@ -60,7 +60,7 @@ func For(d *app.Deps) *GC {
 	if g, ok := instances.Load(d); ok {
 		return g.(*GC)
 	}
-	s, err := settings.FromEnv(d.Config.Domain)
+	s, err := settings.FromEnv(d.Config.Domain, d.Config.GoModulePrefix())
 	g := &GC{d: d, settings: s, invalid: err, build: strategiesOf}
 	g.read = func(ctx context.Context, s settings.Settings, supplied *pins.Supplied) *pins.Pins {
 		return pins.NewReader(d, s).Read(ctx, supplied)
@@ -155,7 +155,7 @@ func (g *GC) servePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := g.newRun().plan(r.Context(), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc plan", err)
+		g.d.Fail(w, r, "gc plan", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, report)
@@ -168,7 +168,7 @@ func (g *GC) serveRepositories(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := g.newRun().plan(r.Context(), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc plan", err)
+		g.d.Fail(w, r, "gc plan", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, repositoriesReport{
@@ -186,7 +186,7 @@ func (g *GC) serveSweep(w http.ResponseWriter, r *http.Request) {
 	// the middle of a delete is what leaves work half done.
 	report, err := g.newRun().sweep(context.WithoutCancel(r.Context()), supplied)
 	if err != nil {
-		g.d.Fail(w, "gc sweep", err)
+		g.d.Fail(w, r, "gc sweep", err)
 		return
 	}
 	httpkit.JSON(w, http.StatusOK, report)

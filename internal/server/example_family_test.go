@@ -76,7 +76,7 @@ func (h *example) put(w http.ResponseWriter, r *http.Request) {
 	}, nil) // the family's own rows would be written in this last argument
 	switch {
 	case err != nil:
-		d.Fail(w, "example publish", err)
+		d.Fail(w, r, "example publish", err)
 	case outcome == files.Different:
 		httpkit.Message(w, http.StatusForbidden, "already published")
 	default: // Created, or Same: the same bytes again are a success
@@ -96,7 +96,7 @@ func (h *example) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		d.Fail(w, "example read", err)
+		d.Fail(w, r, "example read", err)
 		return
 	}
 	defer f.Close()

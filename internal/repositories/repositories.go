@@ -186,7 +186,7 @@ func (h *handlers) ensure(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &refused):
 		httpkit.Message(w, http.StatusBadRequest, refused.Message)
 	case err != nil:
-		h.d.Fail(w, "ensuring a repository", err)
+		h.d.Fail(w, r, "ensuring a repository", err)
 	default:
 		httpkit.JSON(w, http.StatusOK, map[string]any{"repository": describe(row)})
 	}
@@ -199,12 +199,12 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 	q := h.d.Queries()
 	rows, err := q.ListRepositories(ctx)
 	if err != nil {
-		h.d.Fail(w, "listing the repositories", err)
+		h.d.Fail(w, r, "listing the repositories", err)
 		return
 	}
 	totals, err := q.RepositoryFileTotals(ctx)
 	if err != nil {
-		h.d.Fail(w, "counting the stored files", err)
+		h.d.Fail(w, r, "counting the stored files", err)
 		return
 	}
 	files := map[string]store.RepositoryFileTotalsRow{}
@@ -220,7 +220,7 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		items, size := files[row.Name].Files, files[row.Name].Bytes
 		if count := h.d.CounterOf(row.Type); count != nil {
 			if items, size, err = count(ctx, row.Name); err != nil {
-				h.d.Fail(w, "counting repository "+row.Name, err)
+				h.d.Fail(w, r, "counting repository "+row.Name, err)
 				return
 			}
 		}

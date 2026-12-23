@@ -158,7 +158,7 @@ func (h *handler) admit(w http.ResponseWriter, r *http.Request, packageType stri
 		httpkit.Text(w, http.StatusNotFound, "no such sbom repository '"+Repository+
 			`'; create it with PUT /artifacts/api/repositories/`+Repository+` {"type":"sboms"}`)
 	default:
-		h.fail(w, "finding the sbom repository", err)
+		h.fail(w, r, "finding the sbom repository", err)
 	}
 	return false
 }
@@ -173,8 +173,8 @@ func knownType(t string) bool {
 }
 
 // fail logs err and answers the family's 500.
-func (h *handler) fail(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Error(what+" failed", "error", err)
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.d.LogFailure(r, what+" failed", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal sbom store error")
 }
 
@@ -222,7 +222,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, id identity) {
 	row, found, err := h.find(r, id)
 	switch {
 	case err != nil:
-		h.fail(w, "reading an sbom document's row", err)
+		h.fail(w, r, "reading an sbom document's row", err)
 		return
 	case !found:
 		httpkit.Text(w, http.StatusNotFound, "no such sbom document: "+id.packageType+" "+id.name+" version "+id.version)
@@ -234,7 +234,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, id identity) {
 		return
 	}
 	if err != nil {
-		h.fail(w, "opening an sbom document", err)
+		h.fail(w, r, "opening an sbom document", err)
 		return
 	}
 	defer f.Close()
@@ -259,7 +259,7 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, packageType, 
 	}
 	rows, err := store.New(d.DB).SbomListVersions(ctx, store.SbomListVersionsParams{Repository: Repository, PackageType: packageType, PackageName: name})
 	if err != nil {
-		h.fail(w, "listing the sbom versions", err)
+		h.fail(w, r, "listing the sbom versions", err)
 		return
 	}
 	type listed struct {
@@ -316,7 +316,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, id identity) {
 	row, found, err := h.find(r, id)
 	switch {
 	case err != nil:
-		h.fail(w, "reading an sbom document's row", err)
+		h.fail(w, r, "reading an sbom document's row", err)
 		return
 	case found:
 		already(row)
@@ -324,13 +324,13 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, id identity) {
 	}
 	temp, err := d.Volume.Stage(ctx, bytes.NewReader(body), blobfs.WriteOptions{})
 	if err != nil {
-		h.fail(w, "staging an sbom document", err)
+		h.fail(w, r, "staging an sbom document", err)
 		return
 	}
 	createdAt := d.Clock().UTC().Truncate(time.Microsecond)
 	outcome, _, err := storeDocument(ctx, d, temp, id, spec, createdAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
 	if err != nil {
-		h.fail(w, "publishing an sbom document", err)
+		h.fail(w, r, "publishing an sbom document", err)
 		return
 	}
 	// Read the row back for both outcomes: the loser of a race answers
@@ -338,7 +338,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, id identity) {
 	row, err = store.New(d.DB).SbomGetDocument(ctx, id.key())
 	switch {
 	case err != nil:
-		h.fail(w, "reading the published sbom document", err)
+		h.fail(w, r, "reading the published sbom document", err)
 	case outcome == files.Created:
 		writeJSON(w, http.StatusCreated, describe(row))
 	default:

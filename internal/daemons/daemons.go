@@ -109,14 +109,14 @@ func (h *handler) repository(w http.ResponseWriter, r *http.Request) bool {
 		httpkit.Text(w, http.StatusNotFound, "no such daemon repository '"+Repository+
 			`'; create it with PUT /artifacts/api/repositories/`+Repository+` {"type":"daemon-binaries"}`)
 	default:
-		h.fail(w, "finding the daemon repository", err)
+		h.fail(w, r, "finding the daemon repository", err)
 	}
 	return false
 }
 
 // fail logs err and answers the family's 500.
-func (h *handler) fail(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Error(what+" failed", "error", err)
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.d.LogFailure(r, what+" failed", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal daemon repository error")
 }
 
@@ -137,7 +137,7 @@ func (h *handler) serveWith(w http.ResponseWriter, r *http.Request, name, versio
 		return
 	}
 	if err != nil {
-		h.fail(w, "reading a daemon binary's row", err)
+		h.fail(w, r, "reading a daemon binary's row", err)
 		return
 	}
 	f, _, err := d.Volume.OpenFile(row.Path)
@@ -146,7 +146,7 @@ func (h *handler) serveWith(w http.ResponseWriter, r *http.Request, name, versio
 		return
 	}
 	if err != nil {
-		h.fail(w, "opening a daemon binary", err)
+		h.fail(w, r, "opening a daemon binary", err)
 		return
 	}
 	defer f.Close()
@@ -221,7 +221,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 		conflict(existing.Sha256)
 		return
 	case !errors.Is(err, pgx.ErrNoRows):
-		h.fail(w, "reading a daemon binary's row", err)
+		h.fail(w, r, "reading a daemon binary's row", err)
 		return
 	}
 	publishedAt := d.Clock().UTC().Truncate(time.Microsecond)
@@ -229,7 +229,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 	outcome, row, err := storeBinary(ctx, d, temp, name, version, publishedAt, files.SourcePublish, ingress.Publisher(ctx).Subject)
 	switch {
 	case err != nil:
-		h.fail(w, "publishing a daemon binary", err)
+		h.fail(w, r, "publishing a daemon binary", err)
 	case outcome != files.Created:
 		// Another writer won this version between the check and the insert.
 		conflict(row.Sha256)

@@ -88,13 +88,13 @@ func (h *handlers) upload(w http.ResponseWriter, r *http.Request) {
 	id := temp.SHA256()
 	path, err := pathOf(repo.Name, id)
 	if err != nil {
-		h.fail(w, "building the blob path", err)
+		h.fail(w, r, "building the blob path", err)
 		return
 	}
 	q := d.Queries()
 	existing, err := q.BlobsHashStored(ctx, id)
 	if err != nil {
-		h.fail(w, "looking for the blob", err)
+		h.fail(w, r, "looking for the blob", err)
 		return
 	}
 	publisher := ""
@@ -103,7 +103,7 @@ func (h *handlers) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	outcome, _, err := d.Files.Publish(ctx, temp, files.New{Path: path, Repository: repo.Name, ContentType: media, PublishedBy: publisher}, nil)
 	if err != nil {
-		h.fail(w, "storing blob "+id, err)
+		h.fail(w, r, "storing blob "+id, err)
 		return
 	}
 	existing = existing || outcome == files.Same
@@ -119,7 +119,7 @@ func (h *handlers) upload(w http.ResponseWriter, r *http.Request) {
 		SizeBytes: temp.Size(), CreatedAt: timestamp(now), Meta: raw,
 	})
 	if err != nil {
-		h.fail(w, "recording blob "+id, err)
+		h.fail(w, r, "recording blob "+id, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, struct {

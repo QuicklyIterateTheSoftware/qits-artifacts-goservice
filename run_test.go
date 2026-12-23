@@ -241,6 +241,7 @@ func TestRunRefusesToStart(t *testing.T) {
 		{"no idp client", func(*testing.T) map[string]string { return map[string]string{"QITS_RESOURCE_IDP_CLIENT_ID": ""} }, "QITS_RESOURCE_IDP_CLIENT_ID"},
 		{"no idp client secret", func(*testing.T) map[string]string { return map[string]string{"QITS_RESOURCE_IDP_CLIENT_SECRET": ""} }, "QITS_RESOURCE_IDP_CLIENT_SECRET"},
 		{"no domain", func(*testing.T) map[string]string { return map[string]string{"QITS_DOMAIN": ""} }, "QITS_DOMAIN"},
+		{"a module prefix of a public host", func(*testing.T) map[string]string { return map[string]string{"QITS_GO_MODULE_PREFIX": "github.com"} }, "QITS_GO_MODULE_PREFIX"},
 		{"a database that will not migrate", func(t *testing.T) map[string]string {
 			return map[string]string{"QITS_RESOURCE_DB_URL": schema(t, "create table repository (x int)")}
 		}, "repository"},

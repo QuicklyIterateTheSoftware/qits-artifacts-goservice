@@ -85,7 +85,7 @@ func sortVersions(versions []Version) {
 func (h *handler) list(w http.ResponseWriter, r *http.Request, repository, module string, req request) {
 	rows, err := h.d.Queries().GomodFilesOfModule(r.Context(), store.GomodFilesOfModuleParams{Repository: repository, ModulePath: module})
 	if err != nil {
-		h.d.Fail(w, "go list", err)
+		h.d.Fail(w, r, "go list", err)
 		return
 	}
 	versions := published(rows)
@@ -110,7 +110,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 	q := h.d.Queries()
 	rows, err := q.GomodFilesOfModule(ctx, store.GomodFilesOfModuleParams{Repository: repository, ModulePath: module})
 	if err != nil {
-		h.d.Fail(w, "go latest", err)
+		h.d.Fail(w, r, "go latest", err)
 		return
 	}
 	best, found := Latest(published(rows))
@@ -120,7 +120,7 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request, repository, mod
 	}
 	files, err := q.GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: best.Text})
 	if err != nil {
-		h.d.Fail(w, "go latest", err)
+		h.d.Fail(w, r, "go latest", err)
 		return
 	}
 	byKind := kindsOf(files)
@@ -180,7 +180,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, modul
 	key := store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version}
 	rows, err := h.d.Queries().GomodFilesOfVersion(ctx, key)
 	if err != nil {
-		h.d.Fail(w, "go file", err)
+		h.d.Fail(w, r, "go file", err)
 		return
 	}
 	byKind := kindsOf(rows)
@@ -207,7 +207,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, modul
 	}
 	defer f.Close()
 	if err := h.d.Files.Touch(ctx, row.Path); err != nil {
-		h.d.Fail(w, "go access time", err)
+		h.d.Fail(w, r, "go access time", err)
 		return
 	}
 	w.Header().Set("Content-Type", contentTypeOf(req.kind))

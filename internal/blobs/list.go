@@ -160,7 +160,7 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	local, err := List(ctx, d.DB, repo.Name)
 	if err != nil {
-		h.fail(w, "listing the records of "+repo.Name, err)
+		h.fail(w, r, "listing the records of "+repo.Name, err)
 		return
 	}
 	all := make([]listed, 0, len(local))

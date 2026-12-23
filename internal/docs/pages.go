@@ -108,7 +108,7 @@ func (p pages) page(w http.ResponseWriter, r *http.Request, name, version, path 
 	case errors.Is(err, errAbsent), errors.Is(err, errUnstored):
 		refusePage(w, http.StatusNotFound, "no such file in "+name+"@"+version+": "+path)
 	case err != nil:
-		p.failPage(w, "reading a file", err)
+		p.failPage(w, r, "reading a file", err)
 	default:
 		cache := cacheForever
 		if path == indexFile || strings.HasSuffix(path, "/"+indexFile) {
@@ -123,7 +123,7 @@ func (p pages) page(w http.ResponseWriter, r *http.Request, name, version, path 
 func (p pages) scopes(w http.ResponseWriter, r *http.Request) {
 	all, err := store.New(p.d.DB).DocsListAllVersions(r.Context(), pagesRepository)
 	if err != nil {
-		p.failPage(w, "listing sites", err)
+		p.failPage(w, r, "listing sites", err)
 		return
 	}
 	versions := make([]Version, 0, len(all))
@@ -171,7 +171,7 @@ func (p pages) siteVersions(w http.ResponseWriter, r *http.Request) {
 	if nameRE.MatchString(name) {
 		var err error
 		if all, err = SiteVersions(r.Context(), p.d.DB, pagesRepository, name); err != nil {
-			p.failPage(w, "listing versions", err)
+			p.failPage(w, r, "listing versions", err)
 			return
 		}
 	}
@@ -209,7 +209,7 @@ func (p pages) document(w http.ResponseWriter, r *http.Request) {
 	if nameRE.MatchString(name) && versionRE.MatchString(version) {
 		var err error
 		if out, found, err = p.detail(r.Context(), pagesRepository, name, version); err != nil {
-			p.failPage(w, "reading a version", err)
+			p.failPage(w, r, "reading a version", err)
 			return
 		}
 	}
@@ -234,7 +234,7 @@ func refusePage(w http.ResponseWriter, status int, text string) {
 }
 
 // failPage logs err and answers 500, so that a broken store is never a 404.
-func (p pages) failPage(w http.ResponseWriter, what string, err error) {
-	p.d.Log.Error("docs: "+what+" for a page failed", "error", err)
+func (p pages) failPage(w http.ResponseWriter, r *http.Request, what string, err error) {
+	p.d.LogFailure(r, "docs: "+what+" for a page failed", err)
 	refusePage(w, http.StatusInternalServerError, "internal docs error")
 }

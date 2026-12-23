@@ -220,14 +220,14 @@ func (h *handlers) findRepository(w http.ResponseWriter, r *http.Request) (store
 		message(w, http.StatusNotFound, "No such artifacts repository: "+name)
 		return row, false
 	case err != nil:
-		h.fail(w, "reading repository "+name, err)
+		h.fail(w, r, "reading repository "+name, err)
 		return row, false
 	}
 	return row, true
 }
 
-func (h *handlers) fail(w http.ResponseWriter, what string, err error) {
-	h.d.Log.Error(what+" failed", "error", err)
+func (h *handlers) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.d.LogFailure(r, what+" failed", err)
 	message(w, http.StatusInternalServerError, "Internal Server Error")
 }
 

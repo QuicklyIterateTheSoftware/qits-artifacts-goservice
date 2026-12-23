@@ -336,3 +336,33 @@ func TestGoProxyFileLateCallerDoesNotRefetch(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	lateCaller(t, upstream.URL, "/artifacts/go/golang/example.com/latefile/@v/v1.0.0.zip", "late-zip-bytes", entered, release, &hits)
 }
+
+// Beside another module prefix the platform's own domain stays internal too:
+// neither name reaches the upstream (qits-4823).
+func TestGoProxyKeepsBothPrefixes(t *testing.T) {
+	const sources = "qits.example.org"
+	for set, internal := range map[string][]string{"": {"qits." + testkit.Domain}, sources: {sources, "qits." + testkit.Domain}} {
+		var hits atomic.Int32
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hits.Add(1)
+			_, _ = w.Write([]byte("v1.0.0\n"))
+		}))
+		defer upstream.Close()
+		env := testkit.Start(t, testkit.Options{
+			Families: []app.Family{repositories.Family(), gomod.Family()},
+			Config:   func(c *config.Config) { c.GoPrefix, c.Mirror.GoUpstream = set, upstream.URL },
+		})
+		get := func(module string) int {
+			res, _ := env.Request(t, "GET", "/artifacts/go/golang/"+module+"/@v/list", env.Idp.Agent(t), "")
+			return res.StatusCode
+		}
+		for _, p := range internal {
+			if code := get(p + "/lib"); code != http.StatusNotFound || hits.Load() != 0 {
+				t.Errorf("prefix %q: %s/lib answered %d with %d upstream requests", set, p, code, hits.Load())
+			}
+		}
+		if code := get("example.com/lib"); code != http.StatusOK || hits.Load() != 1 {
+			t.Errorf("prefix %q: a public module answered %d with %d upstream requests", set, code, hits.Load())
+		}
+	}
+}

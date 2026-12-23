@@ -66,7 +66,7 @@ func (h *handlers) apks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries, err := apk.List(r.Context(), h.d.DB, repo)
-	h.finish(w, "listing the apks of "+repo, map[string]any{"apks": foldApks(entries)}, err)
+	h.finish(w, r, "listing the apks of "+repo, map[string]any{"apks": foldApks(entries)}, err)
 }
 
 // apkVersions is listApkVersions: the versions of one package, newest first.
@@ -80,5 +80,5 @@ func (h *handlers) apkVersions(w http.ResponseWriter, r *http.Request, name stri
 	for _, e := range entries {
 		list = append(list, apkVersionOf(e))
 	}
-	h.finish(w, "listing the versions of apk "+name, map[string]any{"versions": list}, err)
+	h.finish(w, r, "listing the versions of apk "+name, map[string]any{"versions": list}, err)
 }

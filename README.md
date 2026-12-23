@@ -109,6 +109,7 @@ authentication.
 | `QITS_RESOURCE_EVENTSTREAM_URL` | required | The event library's own database. |
 | `QITS_RESOURCE_IDP_CLIENT_ID`, `..._SECRET` | required | The service's idp client. |
 | `QITS_DOMAIN` | required | The platform domain. |
+| `QITS_GO_MODULE_PREFIX` | `qits.<QITS_DOMAIN>` | The prefix of the platform's own Go modules, as the sources' `go.mod` files carry it. Set it (the same in qits-release) on a platform whose domain is not the sources'. The hosted Go repository takes only modules under it; `golang` asks the upstream for none under it or under `qits.<QITS_DOMAIN>`. It must be `qits.` and a domain name; any other value, a blank one too, stops the start. The registry's address does not follow it. |
 | `QITS_RESOURCE_IDP_URL` | from the domain | The idp. |
 | `QITS_ARTIFACTS_DATA_DIR` | `/data` | The volume. |
 | `QITS_ENVIRONMENT` | none | The environment name the deployer sets. |

@@ -42,7 +42,7 @@ func (h *handler) serveProxy(w http.ResponseWriter, r *http.Request, repository 
 		fail(w, http.StatusNotFound, "invalid module path "+req.module+": "+why)
 		return
 	}
-	if prefix := h.modulePrefix(); prefix != "" && isUnder(module, prefix) {
+	if h.internal(module) {
 		fail(w, http.StatusNotFound, "internal module "+module+" is not served by go-proxy")
 		return
 	}
@@ -115,7 +115,7 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 	if errors.Is(err, pgx.ErrNoRows) {
 		hasCached = false
 	} else if err != nil {
-		h.d.Fail(w, "go proxy document lookup", err)
+		h.d.Fail(w, r, "go proxy document lookup", err)
 		return
 	}
 
@@ -244,7 +244,7 @@ func (h *handler) serveProxyDocument(w http.ResponseWriter, r *http.Request, rep
 			FetchedAt:    pgtype.Timestamptz{Time: now.UTC(), Valid: true},
 		}); err != nil {
 			call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
-			h.d.Fail(w, "storing go proxy document", err)
+			h.d.Fail(w, r, "storing go proxy document", err)
 			return
 		}
 		call.status, call.ct, call.cc, call.body = http.StatusOK, ct, noCache, raw
@@ -290,7 +290,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	key := store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version}
 	rows, err := q.GomodFilesOfVersion(ctx, key)
 	if err != nil {
-		h.d.Fail(w, "go proxy file lookup", err)
+		h.d.Fail(w, r, "go proxy file lookup", err)
 		return
 	}
 	if row, stored := kindsOf(rows)[req.kind]; stored {
@@ -298,7 +298,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		if openErr == nil {
 			defer f.Close()
 			if err := h.d.Files.Touch(ctx, row.Path); err != nil {
-				h.d.Fail(w, "go access time", err)
+				h.d.Fail(w, r, "go access time", err)
 				return
 			}
 			w.Header().Set("Content-Type", contentTypeOf(req.kind))
@@ -308,7 +308,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 			return
 		}
 		if !errors.Is(openErr, blobfs.ErrNotFound) {
-			h.d.Fail(w, "go proxy open file", openErr)
+			h.d.Fail(w, r, "go proxy open file", openErr)
 			return
 		}
 		if !h.heal.Allow(repository + ":" + module + "@" + version + "." + req.kind) {
@@ -414,7 +414,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	}
 	if err := q.GomodEnsureVersion(fetchCtx, store.GomodEnsureVersionParams{Repository: repository, ModulePath: module, Version: version}); err != nil {
 		call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
-		h.d.Fail(w, "go proxy ensure version", err)
+		h.d.Fail(w, r, "go proxy ensure version", err)
 		return
 	}
 	nowTS := pgtype.Timestamptz{Time: h.d.Clock().UTC(), Valid: true}
@@ -445,7 +445,7 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	})
 	if err != nil {
 		call.status, call.msg = http.StatusInternalServerError, "internal go proxy error"
-		h.d.Fail(w, "go proxy store file", err)
+		h.d.Fail(w, r, "go proxy store file", err)
 		return
 	}
 
@@ -456,7 +456,7 @@ func (h *handler) serveStoredProxyFile(w http.ResponseWriter, r *http.Request, r
 	ctx := r.Context()
 	rows, err := h.d.Queries().GomodFilesOfVersion(ctx, store.GomodFilesOfVersionParams{Repository: repository, ModulePath: module, Version: version})
 	if err != nil {
-		h.d.Fail(w, "go proxy open stored file", err)
+		h.d.Fail(w, r, "go proxy open stored file", err)
 		return
 	}
 	row, stored := kindsOf(rows)[kind]
@@ -466,7 +466,7 @@ func (h *handler) serveStoredProxyFile(w http.ResponseWriter, r *http.Request, r
 	}
 	f, info, err := h.d.Volume.OpenFile(row.Path)
 	if err != nil {
-		h.d.Fail(w, "go proxy open stored file", err)
+		h.d.Fail(w, r, "go proxy open stored file", err)
 		return
 	}
 	defer f.Close()

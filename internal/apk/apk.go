@@ -152,14 +152,14 @@ func repository(w http.ResponseWriter, r *http.Request, d *app.Deps) bool {
 		httpkit.Text(w, http.StatusNotFound, "no such apk repository '"+Repository+
 			`'; create it with PUT /artifacts/api/repositories/`+Repository+` {"type":"apk-packages"}`)
 	default:
-		fail(w, d, "finding the apk repository", err)
+		fail(w, r, d, "finding the apk repository", err)
 	}
 	return false
 }
 
 // fail logs err and answers the family's 500.
-func fail(w http.ResponseWriter, d *app.Deps, what string, err error) {
-	d.Log.Error(what+" failed", "error", err)
+func fail(w http.ResponseWriter, r *http.Request, d *app.Deps, what string, err error) {
+	d.LogFailure(r, what+" failed", err)
 	httpkit.Text(w, http.StatusInternalServerError, "internal apk repository error")
 }
 
@@ -174,7 +174,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, name, version st
 		return
 	}
 	if err != nil {
-		fail(w, d, "reading an apk's row", err)
+		fail(w, r, d, "reading an apk's row", err)
 		return
 	}
 	send(w, r, d, row, cacheForever)
@@ -189,7 +189,7 @@ func send(w http.ResponseWriter, r *http.Request, d *app.Deps, row store.ApkFile
 		return
 	}
 	if err != nil {
-		fail(w, d, "opening an apk", err)
+		fail(w, r, d, "opening an apk", err)
 		return
 	}
 	defer f.Close()
@@ -319,7 +319,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 		conflict(existing.Sha256)
 		return
 	case !errors.Is(err, pgx.ErrNoRows):
-		fail(w, d, "reading an apk's row", err)
+		fail(w, r, d, "reading an apk's row", err)
 		return
 	}
 	temp, err := d.Volume.Stage(ctx, httpkit.Upload(w, r, d.Config.UploadIdleTimeout), blobfs.WriteOptions{MaxBytes: d.Config.Limits.APK})
@@ -348,7 +348,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version 
 	})
 	switch {
 	case err != nil:
-		fail(w, d, "publishing an apk", err)
+		fail(w, r, d, "publishing an apk", err)
 	case outcome != files.Created:
 		// Another writer won this version between the check and the insert.
 		conflict(row.Sha256)

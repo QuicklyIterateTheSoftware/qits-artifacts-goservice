@@ -79,7 +79,7 @@ func files(d *app.Deps) http.Handler {
 		rows, err := d.Queries().InventoryFiles(r.Context(), store.InventoryFilesParams{
 			After: strings.TrimPrefix(after, urlPrefix), MaxRows: int32(limit + 1)})
 		if err != nil {
-			d.Fail(w, "list the stored files", err)
+			d.Fail(w, r, "list the stored files", err)
 			return
 		}
 		rows, next := cut(rows, limit)
@@ -103,7 +103,7 @@ func digests(d *app.Deps) http.Handler {
 		rows, err := d.Queries().InventoryDigests(r.Context(), store.InventoryDigestsParams{
 			After: after, MaxRows: int32(limit + 1)})
 		if err != nil {
-			d.Fail(w, "list the image digests", err)
+			d.Fail(w, r, "list the image digests", err)
 			return
 		}
 		rows, next := cut(rows, limit)

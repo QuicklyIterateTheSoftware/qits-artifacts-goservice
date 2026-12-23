@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
 )
 
 // route is what a /v2/ request addresses.
@@ -154,7 +156,11 @@ func (g *Registry) resolveRoute(w http.ResponseWriter, r *http.Request, rt route
 		return route{}, "", false
 	default:
 		// Never 404 for a database that is away: the image would look gone.
-		g.log.Error("oci: could not read the repository row", "repository", repository, "error", err)
+		level := slog.LevelError
+		if httpx.CallerGone(r, err) {
+			level = slog.LevelDebug // the caller left; nothing is wrong here (qits-4800)
+		}
+		g.log.Log(r.Context(), level, "oci: could not read the repository row", "repository", repository, "error", err)
 		w.Header().Set("Retry-After", "5")
 		writeError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "the registry's database could not be reached; retry", nil)
 		return route{}, "", false

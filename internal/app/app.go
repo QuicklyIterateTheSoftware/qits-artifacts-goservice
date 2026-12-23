@@ -25,6 +25,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
+	"qits.wohlben.eu/qits-integrations-golib/httpx"
 )
 
 // The roles the service knows.
@@ -141,10 +142,21 @@ func (d *Deps) Roles(roles ...string) func(http.Handler) http.Handler {
 // Read wraps a route of the explorer API that the four read roles may call.
 func (d *Deps) Read(h http.Handler) http.Handler { return d.Roles(ReadRoles...)(h) }
 
-// Fail logs err and answers 500 with no detail.
-func (d *Deps) Fail(w http.ResponseWriter, what string, err error) {
-	d.Log.Error(what+" failed", "error", err)
+// Fail logs why r failed and answers 500 with no detail.
+func (d *Deps) Fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+	d.LogFailure(r, what+" failed", err)
 	w.WriteHeader(http.StatusInternalServerError)
+}
+
+// LogFailure logs err, why r failed: at debug when r's own caller went away
+// and err is that cancellation, else at error. A call beneath that was
+// cancelled or timed out while the caller waits is an error (qits-4800).
+func (d *Deps) LogFailure(r *http.Request, msg string, err error, args ...any) {
+	level := slog.LevelError
+	if httpx.CallerGone(r, err) {
+		level = slog.LevelDebug
+	}
+	d.Log.Log(r.Context(), level, msg, append(args, "error", err)...)
 }
 
 // Family is one protocol family's part of the service.

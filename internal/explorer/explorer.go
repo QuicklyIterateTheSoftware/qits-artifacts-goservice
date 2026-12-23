@@ -180,7 +180,7 @@ func (h *handlers) repository(w http.ResponseWriter, r *http.Request, want repos
 	switch {
 	case err != nil && !isNoRows(err):
 		// Never a 404: the repository would look gone while the database restarts.
-		h.d.Fail(w, "reading repository "+name, err)
+		h.d.Fail(w, r, "reading repository "+name, err)
 		return "", false
 	case err != nil || row.Name != name:
 		httpkit.Message(w, http.StatusNotFound, "No such artifacts repository: "+name)
@@ -243,11 +243,11 @@ func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 var errAnswered = errors.New("explorer: answered")
 
 // finish writes the answer of a list: the body, or the 500 of a failed read.
-func (h *handlers) finish(w http.ResponseWriter, what string, body any, err error) {
+func (h *handlers) finish(w http.ResponseWriter, r *http.Request, what string, body any, err error) {
 	switch {
 	case errors.Is(err, errAnswered):
 	case err != nil:
-		h.d.Fail(w, what, err)
+		h.d.Fail(w, r, what, err)
 	default:
 		writeJSON(w, body)
 	}

@@ -91,7 +91,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, name,
 	case errors.Is(err, errUnstored):
 		httpkit.Text(w, http.StatusNotFound, "the bytes of "+path+" in "+name+"@"+version+" are not stored")
 	case err != nil:
-		h.fail(w, "reading a file", err)
+		h.fail(w, r, "reading a file", err)
 	default:
 		h.send(w, r, f, cacheForever)
 	}
@@ -117,7 +117,7 @@ func (h *handler) version(w http.ResponseWriter, r *http.Request, repository, na
 	out, found, err := h.detail(r.Context(), repository, name, version)
 	switch {
 	case err != nil:
-		h.fail(w, "reading a version", err)
+		h.fail(w, r, "reading a version", err)
 	case !found:
 		httpkit.Text(w, http.StatusNotFound, "no such docs version: "+name+"@"+version)
 	default:
@@ -154,7 +154,7 @@ func (h *handler) versions(w http.ResponseWriter, r *http.Request, repository, n
 	}
 	local, err := SiteVersions(ctx, h.d.DB, repository, name)
 	if err != nil {
-		h.fail(w, "listing versions", err)
+		h.fail(w, r, "listing versions", err)
 		return
 	}
 	known := len(local) > 0
@@ -187,7 +187,7 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 	}
 	all, err := store.New(h.d.DB).DocsListAllVersions(ctx, repository)
 	if err != nil {
-		h.fail(w, "listing sites", err)
+		h.fail(w, r, "listing sites", err)
 		return
 	}
 	versions := make([]Version, 0, len(all))

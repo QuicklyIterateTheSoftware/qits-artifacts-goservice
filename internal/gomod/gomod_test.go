@@ -678,3 +678,26 @@ func TestContentHashReadRoute(t *testing.T) {
 		t.Errorf("a version with only a .mod: %d", status)
 	}
 }
+
+// A platform on another domain than its sources' stores and serves the
+// modules of QITS_GO_MODULE_PREFIX, and none of its own domain (qits-4823).
+func TestPublishUnderAnotherModulePrefix(t *testing.T) {
+	const sources, v = "qits.example.org", "v0.20261204.81632"
+	f := start(t, testkit.Options{Config: func(c *config.Config) { c.GoPrefix = sources }})
+	m := sources + "/qits-integrations-golib"
+	for kind, body := range map[string][]byte{"mod": goMod(m), "zip": moduleZip(m, v)} {
+		if res, answer := f.put(at(m, v)+"."+kind, body); res.StatusCode != 201 {
+			t.Fatalf("put .%s: %d %s", kind, res.StatusCode, answer)
+		}
+	}
+	if res, body := f.get("/go/" + m + "/@v/list"); res.StatusCode != 200 || body != v+"\n" {
+		t.Fatalf("list: %d %q", res.StatusCode, body)
+	}
+	if res, body := f.get(at(m, v) + ".mod"); res.StatusCode != 200 || body != string(goMod(m)) {
+		t.Fatalf("mod: %d %q", res.StatusCode, body)
+	}
+	for _, foreign := range []string{prefix + "/lib", "github.com/x/lib"} {
+		res, body := f.put(at(foreign, v)+".mod", goMod(foreign))
+		wantError(t, foreign, res, body, 403, foreign+" is not under the platform's module prefix "+sources)
+	}
+}

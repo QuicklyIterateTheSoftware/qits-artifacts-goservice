@@ -46,11 +46,9 @@
 package purge
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -59,11 +57,13 @@ import (
 	"sync"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // The wait for the sweep lock. The caller (qits-deployments) gives up after
@@ -88,23 +88,10 @@ const namePattern = "[a-z0-9][a-z0-9-]*"
 var nameRE = regexp.MustCompile("^" + namePattern + "$")
 
 // Report is the answer: what went.
-type Report struct {
-	Application string    `json:"application"`
-	Removed     []Package `json:"removed"`
-}
+type Report = apigen.ApplicationPurgeReport
 
 // Package is one package that lost versions.
-type Package struct {
-	// Type is docs, maven, npm, oci or sbom.
-	Type       string `json:"type"`
-	Repository string `json:"repository"`
-	// Name is the docs site, groupId:artifactId, the npm package, the image
-	// without its repository, or <packageType>/<packageName> of an SBOM.
-	Name string `json:"name"`
-	// Versions are the versions removed, sorted. For oci: the tags and the
-	// manifests (sha256:<hex>) in one list.
-	Versions []string `json:"versions"`
-}
+type Package = apigen.PurgedPackage
 
 // service is the purge of one running service.
 type service struct {
@@ -174,45 +161,54 @@ func family(s *service) app.Family {
 }
 
 func (s *service) register(mux app.Mux, d *app.Deps) {
-	mux.Handle("POST /artifacts/api/applications/{application}/purge", d.Roles(app.RoleSystem)(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) { s.serve(w, r, d) })))
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{apigen.OpPurgeApplication: {app.RoleSystem}})
+	apigen.RegisterApplicationPurgeController(mux, purges{s, d}, gate, d.Failed,
+		apicall.Options{NoNewline: true, PlainHTML: true, ContentLength: true})
 }
 
-func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
-	ctx := r.Context()
+type purges struct {
+	s *service
+	d *app.Deps
+}
+
+func (p purges) PurgeApplication(ctx context.Context, call apigen.PurgeApplicationCall) (none apigen.PurgeApplicationAnswer, _ error) {
+	s, d := p.s, p.d
+	refused := func(why string) (apigen.PurgeApplicationAnswer, error) {
+		return apigen.PurgeApplication400(apigen.Message{Message: why}), nil
+	}
+	busy := func(why string) (apigen.PurgeApplicationAnswer, error) {
+		return apigen.PurgeApplication503(apigen.Message{Message: why}).With("Retry-After", strconv.Itoa(retryAfter)), nil
+	}
 	set, err := s.current(d)
 	if err != nil {
 		// Start refuses such a service, so this is not reached in a running one.
-		d.Fail(w, r, "reading the gc settings for a purge", err)
-		return
+		return none, &app.Failure{What: "reading the gc settings for a purge", Err: err}
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	body, err := call.Body(maxBody)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			httpkit.WriteTooLarge(w, maxBody)
-			return
+		if errors.As(err, new(*http.MaxBytesError)) {
+			return apigen.PurgeApplication413(apigen.Message{Message: httpkit.CapMessage(maxBody)}).With("Connection", "close"), nil
 		}
-		message(w, http.StatusBadRequest, bodyRefusal+err.Error())
-		return
+		return refused(bodyRefusal + err.Error())
+	}
+	var raw []byte
+	if body != nil {
+		raw = *body
 	}
 	// The order of the checks is the Java service's: the body, then the
 	// application, then each repository. Nothing is removed before all pass.
 	repositories, why := repositoriesIn(raw)
 	if why != "" {
-		message(w, http.StatusBadRequest, bodyRefusal+why)
-		return
+		return refused(bodyRefusal + why)
 	}
-	application := r.PathValue("application")
+	application := call.Application()
 	if !nameRE.MatchString(application) {
-		message(w, http.StatusBadRequest, nameRefusal("application", application))
-		return
+		return refused(nameRefusal("application", application))
 	}
 	named := map[string]bool{}
 	for _, repository := range repositories {
 		if !nameRE.MatchString(repository) {
-			message(w, http.StatusBadRequest, nameRefusal("repository", repository))
-			return
+			return refused(nameRefusal("repository", repository))
 		}
 		named[repository] = true
 	}
@@ -221,8 +217,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		// Only a named repository's records attribute a version, so there
 		// is nothing to judge.
 		d.Log.Info("application purge of " + application + " names no repository: nothing is removed")
-		writeJSON(w, http.StatusOK, report)
-		return
+		return apigen.PurgeApplication200(report), nil
 	}
 
 	// What still builds against a version keeps it (qits-3832): the purge
@@ -236,40 +231,32 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 	if !pinned.Complete() {
 		d.Log.Warn("application purge of "+application+" did not start: the dependency pins are unanswered",
 			"why", pinned.WhyIncomplete())
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-		message(w, http.StatusServiceUnavailable,
-			"the dependency pins could not be read, so nothing of "+application+" was removed: "+pinned.WhyIncomplete())
-		return
+		return busy("the dependency pins could not be read, so nothing of " + application + " was removed: " + pinned.WhyIncomplete())
 	}
 
 	release, ok, err := s.lock(ctx, d)
 	if err != nil {
-		d.Fail(w, r, "taking the sweep lock for a purge", err)
-		return
+		return none, &app.Failure{What: "taking the sweep lock for a purge", Err: err}
 	}
 	if !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-		message(w, http.StatusServiceUnavailable,
-			"a garbage collection sweep or another purge is running; the purge of "+application+" did not start, try again later")
-		return
+		return busy("a garbage collection sweep or another purge is running; the purge of " + application + " did not start, try again later")
 	}
 	defer release()
 
-	p := &run{d: d, targets: newTargets(application, named), grace: set.Grace, pins: pinned}
+	job := &run{d: d, targets: newTargets(application, named), grace: set.Grace, pins: pinned}
 	// Once begun, a purge runs on when the caller hangs up (qits-4800). A
 	// second call does not find all that one cut short leaves: the files of a
 	// maven artifact whose versions are gone, the manifests of an image whose
 	// tags are.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
 	defer cancel()
-	if err := p.all(ctx); err != nil {
+	if err := job.all(ctx); err != nil {
 		// What went before the failure stays gone; the next call takes the rest.
-		d.Log.Error("application purge of "+application+" failed part way", "error", err, "removed", len(p.removed))
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+		d.Log.Error("application purge of "+application+" failed part way", "error", err, "removed", len(job.removed))
+		return none, app.ErrLogged
 	}
-	sort.SliceStable(p.removed, func(i, j int) bool {
-		a, b := p.removed[i], p.removed[j]
+	sort.SliceStable(job.removed, func(i, j int) bool {
+		a, b := job.removed[i], job.removed[j]
 		if a.Type != b.Type {
 			return a.Type < b.Type
 		}
@@ -278,30 +265,8 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, d *app.Deps) {
 		}
 		return a.Name < b.Name
 	})
-	report.Removed = append(report.Removed, p.removed...)
-	writeJSON(w, http.StatusOK, report)
-}
-
-// writeJSON writes v as it is: "<" and "…" stay as they are in the 400
-// messages, where encoding/json would write "\u003c" by default.
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	raw := bytes.TrimSuffix(out.Bytes(), []byte("\n"))
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
-}
-
-// message writes the API's error body: {"message": "<text>"}.
-func message(w http.ResponseWriter, status int, text string) {
-	writeJSON(w, status, map[string]string{"message": text})
+	report.Removed = append(report.Removed, job.removed...)
+	return apigen.PurgeApplication200(report), nil
 }
 
 // lock takes the lock a GC sweep also holds. app.Lock does not wait, so

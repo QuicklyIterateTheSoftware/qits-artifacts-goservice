@@ -18,7 +18,11 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
    a neighbour is mid-edit. `go build ./...` must pass before you report.
 4. **No open mode.** No switch that skips the gate, the guard or a role check, in tests too.
 5. **No ORM.** SQL in your query file, `sqlc generate`, typed calls.
-6. **Bounded memory.** Never hold a whole artifact in memory. Stream to `blobfs`, serve from `*os.File`.
+6. **The API under `/artifacts/api` is generated** from `docs/openapi.yml` into `internal/apigen`
+   (README, "Building and tests"). An API family implements the generated interface and hands it to
+   its `Register` function with `d.Roles` as the gate and `d.Failed` for the 500s. A wire family
+   still registers its mount itself, and `openapigen.yaml` names it.
+7. **Bounded memory.** Never hold a whole artifact in memory. Stream to `blobfs`, serve from `*os.File`.
 
 ## Who owns what
 

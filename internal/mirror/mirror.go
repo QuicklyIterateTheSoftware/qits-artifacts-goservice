@@ -3,11 +3,11 @@ package mirror
 import (
 	"sync"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
-
-const prefixCanonical = "/artifacts/api/mirror"
 
 // Family is this package's entry in internal/families.
 func Family() app.Family {
@@ -27,13 +27,17 @@ type handler struct {
 func Register(mux app.Mux, d *app.Deps) {
 	h := &handler{d: d}
 
-	// Canonical routes under /artifacts/api/mirror/...
-	mux.Handle("GET "+prefixCanonical+"/repositories", d.Read(h.wrap(h.listRepositories)))
-	mux.Handle("GET "+prefixCanonical+"/repositories/{repository}/packages", d.Read(h.wrap(h.listRepositoryPackages)))
-	mux.Handle("DELETE "+prefixCanonical+"/repositories/{repository}/entries",
-		d.Roles(app.RoleAdmin, "qits:admin-agent", "qits:desk-admin", "qits:desk", app.RoleSystem)(h.wrap(h.evictCacheEntry)))
-	mux.Handle("GET "+prefixCanonical+"/upstreams", d.Read(h.wrap(h.listUpstreams)))
-	mux.Handle("POST "+prefixCanonical+"/gc/sweep", d.Roles(app.RoleSystem)(h.wrap(h.sweepGC)))
+	evictors := []string{app.RoleAdmin, "qits:admin-agent", "qits:desk-admin", "qits:desk", app.RoleSystem}
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{
+		apigen.OpListMirrorRepositories:       app.ReadRoles,
+		apigen.OpListMirrorRepositoryPackages: app.ReadRoles,
+		apigen.OpEvictCacheEntry:              evictors,
+		apigen.OpListMirrorUpstreams:          app.ReadRoles,
+		apigen.OpSweepMirrorGc:                {app.RoleSystem},
+	})
+	wire := apicall.Options{NoNewline: true, ContentLength: true}
+	apigen.RegisterMirrorExplorer(mux, h, gate, d.Failed, wire)
+	apigen.RegisterMirrorGC(mux, h, gate, d.Failed, wire)
 
 	// Ensure oci singleton is initialized alongside mirror routes when registered.
 	_, _ = oci.For(d)

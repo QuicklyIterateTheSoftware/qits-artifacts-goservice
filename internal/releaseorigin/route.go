@@ -1,104 +1,71 @@
 package releaseorigin
 
 import (
-	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
-	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // Register registers the read route.
 func Register(mux app.Mux, d *app.Deps) {
-	mux.Handle("GET /artifacts/api/release-origins", d.Read(list(d)))
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{apigen.OpListReleaseOrigins: app.ReadRoles})
+	apigen.RegisterReleaseOriginController(mux, origins{d}, gate, d.Failed,
+		apicall.Options{NoNewline: true, PlainHTML: true, ContentLength: true})
 }
 
-// summary is one origin in the answer. The key order is the Java service's.
-// The two origin fields are written as null when absent.
-type summary struct {
-	PackageType               string  `json:"packageType"`
-	PackageName               string  `json:"packageName"`
-	Version                   string  `json:"version"`
-	ReleaseRequestQualifiedID *string `json:"releaseRequestQualifiedId"`
-	RepositoryName            *string `json:"repositoryName"`
-	RecordedAt                string  `json:"recordedAt"`
-}
+type origins struct{ d *app.Deps }
 
-type listResponse struct {
-	Origins []summary `json:"origins"`
-}
+// contentType is what Quarkus sends on this route.
+const contentType = "application/json;charset=UTF-8"
 
-// list answers every recorded version of one package, the newest recording
-// first, or only the version asked for. Nothing recorded is an empty list,
-// never a 404.
-func list(d *app.Deps) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		packageType := strings.ToLower(strip(q.Get("packageType")))
-		packageName := strip(q.Get("packageName"))
-		if packageType == "" || packageName == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "packageType and packageName are required"})
-			return
-		}
-		// A blank version is no version: the whole list.
-		version := strip(q.Get("version"))
-
-		ctx := r.Context()
-		var rows []store.ReleaseOrigin
-		var err error
-		if version != "" {
-			var row store.ReleaseOrigin
-			row, err = d.Queries().ReleaseOriginGet(ctx, store.ReleaseOriginGetParams{
-				PackageType: packageType, PackageName: packageName, Version: version})
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				err = nil
-			case err == nil:
-				rows = []store.ReleaseOrigin{row}
-			}
-		} else {
-			rows, err = d.Queries().ReleaseOriginList(ctx, store.ReleaseOriginListParams{
-				PackageType: packageType, PackageName: packageName})
-		}
-		if err != nil {
-			d.Fail(w, r, "list release origins", err)
-			return
-		}
-		out := listResponse{Origins: make([]summary, 0, len(rows))}
-		for _, row := range rows {
-			out.Origins = append(out.Origins, summary{
-				PackageType:               row.PackageType,
-				PackageName:               row.PackageName,
-				Version:                   row.Version,
-				ReleaseRequestQualifiedID: row.ReleaseRequestQualifiedID,
-				RepositoryName:            row.RepositoryName,
-				RecordedAt:                httpkit.Instant(row.RecordedAt.Time),
-			})
-		}
-		writeJSON(w, http.StatusOK, out)
-	})
-}
-
-// writeJSON writes v as the Java service writes this route's bodies: compact,
-// no newline at the end, "<", ">" and "&" not escaped, and the Content-Type
-// that Quarkus sends.
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+// ListReleaseOrigins answers every recorded version of one package, the newest
+// recording first, or only the version asked for. Nothing recorded is an empty
+// list, never a 404.
+func (o origins) ListReleaseOrigins(ctx context.Context, call apigen.ListReleaseOriginsCall) (none apigen.ListReleaseOriginsAnswer, _ error) {
+	packageType := strings.ToLower(strip(call.PackageType()))
+	packageName := strip(call.PackageName())
+	if packageType == "" || packageName == "" {
+		return apigen.ListReleaseOrigins400(apigen.Message{Message: "packageType and packageName are required"}).With("Content-Type", contentType), nil
 	}
-	raw := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	w.Header().Set("Content-Type", "application/json;charset=UTF-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
+	// A blank version is no version: the whole list.
+	version := strip(call.Version())
+
+	var rows []store.ReleaseOrigin
+	var err error
+	if version != "" {
+		var row store.ReleaseOrigin
+		row, err = o.d.Queries().ReleaseOriginGet(ctx, store.ReleaseOriginGetParams{
+			PackageType: packageType, PackageName: packageName, Version: version})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			err = nil
+		case err == nil:
+			rows = []store.ReleaseOrigin{row}
+		}
+	} else {
+		rows, err = o.d.Queries().ReleaseOriginList(ctx, store.ReleaseOriginListParams{
+			PackageType: packageType, PackageName: packageName})
+	}
+	if err != nil {
+		return none, &app.Failure{What: "list release origins", Err: err}
+	}
+	out := apigen.ListReleaseOriginsResponse{Origins: make([]apigen.ReleaseOriginSummary, 0, len(rows))}
+	for _, row := range rows {
+		out.Origins = append(out.Origins, apigen.ReleaseOriginSummary{
+			PackageType:               row.PackageType,
+			PackageName:               row.PackageName,
+			Version:                   row.Version,
+			ReleaseRequestQualifiedID: row.ReleaseRequestQualifiedID,
+			RepositoryName:            row.RepositoryName,
+			RecordedAt:                httpkit.APIInstant(row.RecordedAt.Time),
+		})
+	}
+	return apigen.ListReleaseOrigins200(out).With("Content-Type", contentType), nil
 }

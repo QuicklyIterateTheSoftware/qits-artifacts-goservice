@@ -249,10 +249,10 @@ func TestTheDryRunWithholdsAYoungIdentityWhole(t *testing.T) {
 	young := now.Add(-time.Hour)
 	old := daysAgo(30)
 	p := Plan{Retained: map[string]struct{}{}, Dead: []Dead{
-		{Identity: Identity{"r", "young-row", ""}, StampedAt: young, Blobs: []Blob{{Key: "a", ID: "a", Size: 1, StoredAt: old}}},
-		{Identity: Identity{"r", "young-blob", ""}, StampedAt: old, Blobs: []Blob{{Key: "b", ID: "b", Size: 2, StoredAt: young}, {Key: "c", ID: "c", Size: 4, StoredAt: old}}},
-		{Identity: Identity{"r", "old", ""}, StampedAt: old, Blobs: []Blob{{Key: "d", ID: "d", Size: 8, StoredAt: old}}},
-		{Identity: Identity{"r", "no-stamp", ""}, Blobs: []Blob{{Key: "e", ID: "e", Size: 16}}},
+		{Identity: Identity{Repository: "r", Identity: "young-row", Rule: ""}, StampedAt: young, Blobs: []Blob{{Key: "a", ID: "a", Size: 1, StoredAt: old}}},
+		{Identity: Identity{Repository: "r", Identity: "young-blob", Rule: ""}, StampedAt: old, Blobs: []Blob{{Key: "b", ID: "b", Size: 2, StoredAt: young}, {Key: "c", ID: "c", Size: 4, StoredAt: old}}},
+		{Identity: Identity{Repository: "r", Identity: "old", Rule: ""}, StampedAt: old, Blobs: []Blob{{Key: "d", ID: "d", Size: 8, StoredAt: old}}},
+		{Identity: Identity{Repository: "r", Identity: "no-stamp", Rule: ""}, Blobs: []Blob{{Key: "e", ID: "e", Size: 16}}},
 	}}
 	matured := p.Figures("", &grace)
 	want(t, "sweepable", keys(matured.Sweepable), []string{"d", "e"})

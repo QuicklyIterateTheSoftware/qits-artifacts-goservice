@@ -26,14 +26,16 @@ package gc
 
 import (
 	"context"
-	"io"
+	"errors"
 	"net/http"
 	"sync"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // GC is the garbage collection of one service instance.
@@ -119,75 +121,95 @@ func FamilyWith(s settings.Settings) app.Family {
 // admin or system; the sweep needs system.
 func Register(mux app.Mux, d *app.Deps) {
 	g := For(d)
-	mux.Handle("GET /artifacts/api/gc/plan", d.Read(http.HandlerFunc(g.servePlan)))
-	mux.Handle("POST /artifacts/api/gc/plan", d.Roles(app.RoleAdmin, app.RoleSystem)(http.HandlerFunc(g.servePlan)))
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{
+		apigen.OpGetGcPlan:                          app.ReadRoles,
+		apigen.OpPlanGcWithSuppliedPins:             {app.RoleAdmin, app.RoleSystem},
+		apigen.OpPlanGcRepositoriesWithSuppliedPins: {app.RoleAdmin, app.RoleSystem},
+		apigen.OpSweepGc:                            {app.RoleSystem},
+	})
+	apigen.RegisterGcPlanController(mux, g, gate, d.Failed, apicall.Options{NoNewline: true, ContentLength: true})
 	mux.Handle("GET /artifacts/api/gc/repositories", d.Read(http.HandlerFunc(g.serveRepositories)))
-	mux.Handle("POST /artifacts/api/gc/repositories", d.Roles(app.RoleAdmin, app.RoleSystem)(http.HandlerFunc(g.serveRepositories)))
-	mux.Handle("POST /artifacts/api/gc/sweep", d.Roles(app.RoleSystem)(http.HandlerFunc(g.serveSweep)))
 }
 
 // maxBody is the largest request body: the five pin documents are small.
 const maxBody = 32 << 20
 
-// supplied reads the optional pins of a POST. ok is false when it answered
-// 400: a caller that meant to supply pins and mistyped them must not get a
-// run that read other ones.
-func (g *GC) supplied(w http.ResponseWriter, r *http.Request) (*pins.Supplied, bool) {
-	if r.Method != http.MethodPost || r.Body == nil {
-		return nil, true
+// supplied reads the optional pins of a POST. An error is the 400: a caller
+// that meant to supply pins and mistyped them must not get a run that read
+// other ones.
+func supplied(body *apigen.GcSuppliedPins, err error) (*pins.Supplied, error) {
+	if err == nil && body == nil {
+		return nil, nil
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err == nil {
 		var s *pins.Supplied
-		if s, err = pins.ParseSupplied(body); err == nil {
-			return s, true
+		if s, err = pins.ParseSupplied(*body); err == nil {
+			return s, nil
 		}
 	}
-	httpkit.Message(w, http.StatusBadRequest,
-		`the gc request body must be {"pins":{"deployments":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…,"runnerImages":…}} or absent: `+err.Error())
-	return nil, false
+	return nil, errors.New(
+		`the gc request body must be {"pins":{"deployments":…,"dependencies":…,"workspaceLaunches":…,"projectLaunches":…,"runnerImages":…}} or absent: ` + err.Error())
 }
 
-func (g *GC) servePlan(w http.ResponseWriter, r *http.Request) {
-	supplied, ok := g.supplied(w, r)
-	if !ok {
-		return
-	}
-	report, err := g.newRun().plan(r.Context(), supplied)
+func (g *GC) GetGcPlan(ctx context.Context, _ apigen.GetGcPlanCall) (none apigen.GetGcPlanAnswer, _ error) {
+	report, err := g.newRun().plan(ctx, nil)
 	if err != nil {
-		g.d.Fail(w, r, "gc plan", err)
-		return
+		return none, &app.Failure{What: "gc plan", Err: err}
 	}
-	httpkit.JSON(w, http.StatusOK, report)
+	return apigen.GetGcPlan200(planReportOf(report)), nil
 }
 
-func (g *GC) serveRepositories(w http.ResponseWriter, r *http.Request) {
-	supplied, ok := g.supplied(w, r)
-	if !ok {
-		return
-	}
-	report, err := g.newRun().plan(r.Context(), supplied)
+func (g *GC) PlanGcWithSuppliedPins(ctx context.Context, call apigen.PlanGcWithSuppliedPinsCall) (none apigen.PlanGcWithSuppliedPinsAnswer, _ error) {
+	pins, err := supplied(call.Body(maxBody))
 	if err != nil {
-		g.d.Fail(w, r, "gc plan", err)
-		return
+		return apigen.PlanGcWithSuppliedPins400(apigen.Message{Message: err.Error()}), nil
 	}
-	httpkit.JSON(w, http.StatusOK, repositoriesReport{
+	report, err := g.newRun().plan(ctx, pins)
+	if err != nil {
+		return none, &app.Failure{What: "gc plan", Err: err}
+	}
+	return apigen.PlanGcWithSuppliedPins200(planReportOf(report)), nil
+}
+
+func (g *GC) PlanGcRepositoriesWithSuppliedPins(ctx context.Context, call apigen.PlanGcRepositoriesWithSuppliedPinsCall) (none apigen.PlanGcRepositoriesWithSuppliedPinsAnswer, _ error) {
+	pins, err := supplied(call.Body(maxBody))
+	if err != nil {
+		return apigen.PlanGcRepositoriesWithSuppliedPins400(apigen.Message{Message: err.Error()}), nil
+	}
+	report, err := g.newRun().plan(ctx, pins)
+	if err != nil {
+		return none, &app.Failure{What: "gc plan", Err: err}
+	}
+	return apigen.PlanGcRepositoriesWithSuppliedPins200(repositoriesReportOf(perRepository(report))), nil
+}
+
+func perRepository(report planReport) repositoriesReport {
+	return repositoriesReport{
 		GeneratedAt: report.GeneratedAt, Executable: report.Executable, PinFailures: report.PinFailures,
 		GraceWindow: report.GraceWindow, Repositories: report.Repositories,
-	})
+	}
 }
 
-func (g *GC) serveSweep(w http.ResponseWriter, r *http.Request) {
-	supplied, ok := g.supplied(w, r)
-	if !ok {
+// serveRepositories is GET /gc/repositories, which the API document leaves out.
+func (g *GC) serveRepositories(w http.ResponseWriter, r *http.Request) {
+	report, err := g.newRun().plan(r.Context(), nil)
+	if err != nil {
+		g.d.Fail(w, r, "gc plan", err)
 		return
+	}
+	httpkit.JSON(w, http.StatusOK, repositoriesReportOf(perRepository(report)))
+}
+
+func (g *GC) SweepGc(ctx context.Context, call apigen.SweepGcCall) (none apigen.SweepGcAnswer, _ error) {
+	pins, err := supplied(call.Body(maxBody))
+	if err != nil {
+		return apigen.SweepGc400(apigen.Message{Message: err.Error()}), nil
 	}
 	// The sweep runs to its end when the caller hangs up: a sweep cut in
 	// the middle of a delete is what leaves work half done.
-	report, err := g.newRun().sweep(context.WithoutCancel(r.Context()), supplied)
+	report, err := g.newRun().sweep(context.WithoutCancel(ctx), pins)
 	if err != nil {
-		g.d.Fail(w, r, "gc sweep", err)
-		return
+		return none, &app.Failure{What: "gc sweep", Err: err}
 	}
-	httpkit.JSON(w, http.StatusOK, report)
+	return apigen.SweepGc200(sweepReportOf(report)), nil
 }

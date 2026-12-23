@@ -247,7 +247,7 @@ func TestRecordsOfTheJavaStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := listOf(t, env, "ci-baselines", "")
-	if len(got) != 1 || got[0].ID != strings.Repeat("a", 64) || got[0].CreatedAt != "2026-11-01T10:00:00Z" || got[0].Metadata["qits.path"] != "old.png" {
+	if len(got) != 1 || got[0].ID != strings.Repeat("a", 64) || string(got[0].CreatedAt) != `"2026-11-01T10:00:00Z"` || got[0].Metadata["qits.path"] != "old.png" {
 		t.Errorf("the list: %+v", got)
 	}
 	if n, _, _ := Count(context.Background(), env.Pool, "ci-baselines"); n != 1 {

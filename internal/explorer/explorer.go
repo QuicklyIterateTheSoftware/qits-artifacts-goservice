@@ -44,41 +44,22 @@
 package explorer
 
 import (
-	"bytes"
-	"encoding/json"
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 const base = "/artifacts/api/repositories/{repo}/"
-
-// Routes are the explorer's reads, as the API document has them. All take
-// the four read roles.
-var Routes = []string{
-	"GET " + base + "images",
-	"GET " + base + "images/{image}/tags",
-	"GET " + base + "images/{image}/manifests",
-	"GET " + base + "packages",
-	"GET " + base + "packages/{package}/versions",
-	"GET " + base + "maven-packages",
-	"GET " + base + "maven-packages/{coordinate}/versions",
-	"GET " + base + "daemons",
-	"GET " + base + "daemons/{daemon}/versions",
-	"GET " + base + "docs",
-	"GET " + base + "docs/{site}/versions",
-	"GET " + base + "apks",
-	"GET " + base + "apks/{apk}/versions",
-	"GET /artifacts/api/store/summary",
-}
 
 // catchAll are the patterns for names with slashes. The API document has
 // each of them as the one-segment pattern above.
@@ -94,161 +75,126 @@ func Family() app.Family {
 	return app.Family{Name: "explorer", Register: Register, Hidden: catchAll}
 }
 
-// Register registers the routes.
+// Register registers the operations of the API document, and the catch-alls
+// for names with slashes, which the handlers of the operations serve.
 func Register(mux app.Mux, d *app.Deps) {
 	h := &handlers{d}
-	route := func(pattern string, serve http.HandlerFunc) { mux.Handle(pattern, d.Read(serve)) }
+	served := map[apicall.Operation]http.Handler{}
+	gate := func(op apicall.Operation, next http.Handler) http.Handler {
+		served[op] = next
+		if _, ok := names[op]; ok {
+			next = named(op, next)
+		}
+		return d.Read(next)
+	}
+	wire := apicall.Options{NoNewline: true, PlainHTML: true, ContentLength: true}
+	apigen.RegisterImageBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterPackageBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterMavenBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterDaemonBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterDocsBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterApkBrowseController(mux, h, gate, d.Failed, wire)
+	apigen.RegisterStoreController(mux, h, gate, d.Failed, wire)
 
-	route("GET "+base+"images", h.images)
-	route("GET "+base+"images/{image}/tags", h.named("images", "tags", h.tags))
-	route("GET "+base+"images/{image}/manifests", h.named("images", "manifests", h.manifests))
-	route("GET "+base+"images/{rest...}", h.named("images", "", h.imageLists))
-
-	route("GET "+base+"packages", h.npmPackages)
-	route("GET "+base+"packages/{package}/versions", h.named("packages", "versions", h.npmVersions))
-	route("GET "+base+"packages/{rest...}", h.named("packages", "versions", h.npmVersions))
-
-	route("GET "+base+"maven-packages", h.mavenPackages)
-	route("GET "+base+"maven-packages/{coordinate}/versions", h.named("maven-packages", "versions", h.mavenVersions))
-	route("GET "+base+"maven-packages/{rest...}", h.named("maven-packages", "versions", h.mavenVersions))
-
-	route("GET "+base+"daemons", h.daemons)
-	route("GET "+base+"daemons/{daemon}/versions", func(w http.ResponseWriter, r *http.Request) {
-		h.daemonVersions(w, r, strings.ReplaceAll(r.PathValue("daemon"), "\x00", "?")) // "?" is in no daemon name
-	})
-
-	route("GET "+base+"docs", h.docsSites)
-	route("GET "+base+"docs/{site}/versions", h.named("docs", "versions", h.docsVersions))
-	route("GET "+base+"docs/{rest...}", h.named("docs", "versions", h.docsVersions))
-
-	route("GET "+base+"apks", h.apks)
-	route("GET "+base+"apks/{apk}/versions", func(w http.ResponseWriter, r *http.Request) {
-		h.apkVersions(w, r, strings.ReplaceAll(r.PathValue("apk"), "\x00", "?")) // "?" is in no apk name
-	})
-
-	route("GET /artifacts/api/store/summary", h.summary)
+	mux.Handle("GET "+base+"images/{rest...}", d.Read(imageLists(served[apigen.OpListImageTagSummaries], served[apigen.OpListImageManifestSummaries])))
+	mux.Handle("GET "+base+"packages/{rest...}", d.Read(named(apigen.OpListNpmVersionSummaries, served[apigen.OpListNpmVersionSummaries])))
+	mux.Handle("GET "+base+"maven-packages/{rest...}", d.Read(named(apigen.OpListMavenVersionSummaries, served[apigen.OpListMavenVersionSummaries])))
+	mux.Handle("GET "+base+"docs/{rest...}", d.Read(named(apigen.OpListDocsVersionSummaries, served[apigen.OpListDocsVersionSummaries])))
 }
 
 type handlers struct{ d *app.Deps }
 
-// named serves a route whose path is .../{repo}/<kind>/<name>/<suffix>. The
-// name is everything between: it may hold slashes, written "/" or "%2F".
-// The Java pattern is greedy, so "x/tags/tags" names the image "x/tags".
-// With suffix "" the handler gets the whole tail and splits it itself.
-func (h *handlers) named(kind, suffix string, serve func(w http.ResponseWriter, r *http.Request, name string)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		// The path is /artifacts/api/repositories/<repo>/<kind>/<tail>.
-		_, after, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/artifacts/api/repositories/"), "/")
-		tail, ok := strings.CutPrefix(after, kind+"/")
-		if !ok {
+// name is where an operation's path has a name: .../{repo}/<kind>/<name>/<suffix>.
+type name struct{ kind, suffix, parameter string }
+
+// names are the operations whose name may hold slashes.
+var names = map[apicall.Operation]name{
+	apigen.OpListImageTagSummaries:      {"images", "tags", "image"},
+	apigen.OpListImageManifestSummaries: {"images", "manifests", "image"},
+	apigen.OpListNpmVersionSummaries:    {"packages", "versions", "package"},
+	apigen.OpListMavenVersionSummaries:  {"maven-packages", "versions", "coordinate"},
+	apigen.OpListDocsVersionSummaries:   {"docs", "versions", "site"},
+}
+
+// named hands next the name of a route whose path is
+// .../{repo}/<kind>/<name>/<suffix>. The name is everything between: it may
+// hold slashes, written "/" or "%2F". The Java pattern is greedy, so
+// "x/tags/tags" names the image "x/tags".
+func named(op apicall.Operation, next http.Handler) http.Handler {
+	n := names[op]
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tail, ok := tailOf(r, n.kind)
+		if ok {
+			tail, ok = strings.CutSuffix(tail, "/"+n.suffix)
+		}
+		name, valid := nameIn(tail)
+		if !ok || !valid {
 			http.NotFound(w, r)
 			return
 		}
-		if suffix != "" {
-			if tail, ok = strings.CutSuffix(tail, "/"+suffix); !ok {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		name, err := url.PathUnescape(tail)
-		// No row holds a NUL byte, and the database refuses to be asked.
-		if err != nil || name == "" || strings.ContainsRune(name, 0) {
-			http.NotFound(w, r)
-			return
-		}
-		serve(w, r, name)
-	}
+		r.SetPathValue(n.parameter, name)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // imageLists is the catch-all below images/: the tail ends in /tags or in
-// /manifests.
-func (h *handlers) imageLists(w http.ResponseWriter, r *http.Request, tail string) {
-	if image, ok := strings.CutSuffix(tail, "/tags"); ok && image != "" {
-		h.tags(w, r, image)
-	} else if image, ok := strings.CutSuffix(tail, "/manifests"); ok && image != "" {
-		h.manifests(w, r, image)
-	} else {
+// /manifests, whose slash may be written "%2F" too.
+func imageLists(tags, manifests http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tail, ok := tailOf(r, "images")
+		name, valid := nameIn(tail)
+		if ok && valid {
+			for suffix, next := range map[string]http.Handler{"/tags": tags, "/manifests": manifests} {
+				if image, ok := strings.CutSuffix(name, suffix); ok && image != "" {
+					r.SetPathValue("image", image)
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
 		http.NotFound(w, r)
-	}
+	})
 }
 
-// repository checks that the repository of the request is there and has the
-// type the route lists. It answers 404 or 400 itself and then returns false.
-func (h *handlers) repository(w http.ResponseWriter, r *http.Request, want repositories.Type) (string, bool) {
-	name := r.PathValue("repo")
-	row, err := h.d.Queries().GetRepository(r.Context(), strings.ReplaceAll(name, "\x00", ""))
+// tailOf is what follows the kind in the path as it was sent:
+// /artifacts/api/repositories/<repo>/<kind>/<tail>.
+func tailOf(r *http.Request, kind string) (string, bool) {
+	_, after, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/artifacts/api/repositories/"), "/")
+	return strings.CutPrefix(after, kind+"/")
+}
+
+// nameIn is tail without its escapes. No row holds a NUL byte, and the
+// database refuses to be asked.
+func nameIn(tail string) (string, bool) {
+	name, err := url.PathUnescape(tail)
+	return name, err == nil && name != "" && !strings.ContainsRune(name, 0)
+}
+
+// refusal is why a repository's list is not answered: there is no such
+// repository, or it is of another type.
+type refusal struct {
+	missing bool
+	why     apigen.Message
+}
+
+// repository checks that the repository is there and has the type the route
+// lists.
+func (h *handlers) repository(ctx context.Context, name string, want repositories.Type) (string, *refusal, error) {
+	row, err := h.d.Queries().GetRepository(ctx, strings.ReplaceAll(name, "\x00", ""))
 	switch {
-	case err != nil && !isNoRows(err):
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
 		// Never a 404: the repository would look gone while the database restarts.
-		h.d.Fail(w, r, "reading repository "+name, err)
-		return "", false
+		return "", nil, &app.Failure{What: "reading repository " + name, Err: err}
 	case err != nil || row.Name != name:
-		httpkit.Message(w, http.StatusNotFound, "No such artifacts repository: "+name)
-		return "", false
+		return "", &refusal{true, apigen.Message{Message: "No such artifacts repository: " + name}}, nil
 	case row.Type != want.Key:
 		is := repositories.Type{Key: row.Type}.Wire()
-		httpkit.Message(w, http.StatusBadRequest, "Repository '"+name+"' is "+is+", not "+want.Wire())
-		return "", false
+		return "", &refusal{false, apigen.Message{Message: "Repository '" + name + "' is " + is + ", not " + want.Wire()}}, nil
 	}
-	return name, true
+	return name, nil, nil
 }
 
-// instant is a time in the Java service's JSON form (Instant.toString).
-type instant struct{ time.Time }
-
-func (t instant) MarshalJSON() ([]byte, error) {
-	return []byte(`"` + httpkit.Instant(t.Time) + `"`), nil
-}
-
-func (t *instant) UnmarshalJSON(raw []byte) error {
-	var text string
-	if err := json.Unmarshal(raw, &text); err != nil {
-		return err
-	}
-	parsed, err := time.Parse(time.RFC3339Nano, text)
-	t.Time = parsed
-	return err
-}
-
-func at(t time.Time) instant { return instant{t} }
+func at(t time.Time) apigen.Instant { return httpkit.APIInstant(t) }
 
 // optional is a time that may be null (accessedAt: never read).
-func optional(t *time.Time) *instant {
-	if t == nil {
-		return nil
-	}
-	return &instant{*t}
-}
-
-// writeJSON answers 200 with v. Unlike encoding/json's default it does not
-// escape <, > and &: the Java service does not.
-func writeJSON(w http.ResponseWriter, v any) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	raw := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
-}
-
-func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
-
-// errAnswered: the helper has written the answer already.
-var errAnswered = errors.New("explorer: answered")
-
-// finish writes the answer of a list: the body, or the 500 of a failed read.
-func (h *handlers) finish(w http.ResponseWriter, r *http.Request, what string, body any, err error) {
-	switch {
-	case errors.Is(err, errAnswered):
-	case err != nil:
-		h.d.Fail(w, r, what, err)
-	default:
-		writeJSON(w, body)
-	}
-}
+func optional(t *time.Time) apigen.Instant { return httpkit.APIInstantOrNull(t) }

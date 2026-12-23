@@ -166,6 +166,29 @@ func (d *Deps) Fail(w http.ResponseWriter, r *http.Request, what string, err err
 	w.WriteHeader(http.StatusInternalServerError)
 }
 
+// Failure is why an operation of the generated API answers 500.
+type Failure struct {
+	What string
+	Err  error
+}
+
+func (f *Failure) Error() string { return f.What + " failed: " + f.Err.Error() }
+func (f *Failure) Unwrap() error { return f.Err }
+
+// ErrLogged is an error that is in the log already.
+var ErrLogged = errors.New("app: logged already")
+
+// Failed is Fail for the generated API (apicall.Failure): it logs err, and the 500 has no body.
+func (d *Deps) Failed(r *http.Request, err error) any {
+	if errors.Is(err, ErrLogged) {
+		return nil
+	}
+	f := &Failure{What: "the request", Err: err}
+	errors.As(err, &f)
+	d.LogFailure(r, f.What+" failed", f.Err)
+	return nil
+}
+
 // LogFailure logs err, why r failed: at debug when r's own caller went away
 // and err is that cancellation, else at error. A call beneath that was
 // cancelled or timed out while the caller waits is an error (qits-4800).

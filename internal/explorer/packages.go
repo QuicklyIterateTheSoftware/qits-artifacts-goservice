@@ -1,10 +1,13 @@
 package explorer
 
 import (
-	"net/http"
+	"context"
 	"sort"
 	"strings"
+	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
@@ -14,24 +17,13 @@ import (
 
 // packageJSON is the Java PackageSummary. Latest is the version the latest
 // dist-tag names, or null.
-type packageJSON struct {
-	Name         string  `json:"name"`
-	VersionCount int64   `json:"versionCount"`
-	Latest       *string `json:"latest"`
-}
+type packageJSON = apigen.PackageSummary
 
 // packageVersionJSON is the Java PackageVersionSummary.
-type packageVersionJSON struct {
-	Version          string   `json:"version"`
-	TarballSizeBytes *int64   `json:"tarballSizeBytes"`
-	PublishedAt      instant  `json:"publishedAt"`
-	AccessedAt       *instant `json:"accessedAt"`
-	DistTags         []string `json:"distTags"`
-}
+type packageVersionJSON = apigen.PackageVersionSummary
 
 func packageVersionOf(v npm.Version) packageVersionJSON {
-	size := v.SizeBytes
-	return packageVersionJSON{Version: v.Version, TarballSizeBytes: &size, PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), DistTags: []string{}}
+	return packageVersionJSON{Version: v.Version, TarballSizeBytes: v.SizeBytes, PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), DistTags: []string{}}
 }
 
 // tagVersions puts on each version the dist-tags that name it, ascending.
@@ -50,33 +42,49 @@ func tagVersions(list []packageVersionJSON, tags map[string]string) {
 	}
 }
 
-// npmPackages is listNpmPackages: the packages of an npm repository, by name.
-func (h *handlers) npmPackages(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repository(w, r, repositories.NPMPackages)
-	if !ok {
-		return
+// ListNpmPackages is: the packages of an npm repository, by name.
+func (h *handlers) ListNpmPackages(ctx context.Context, call apigen.ListNpmPackagesCall) (none apigen.ListNpmPackagesAnswer, _ error) {
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.NPMPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListNpmPackages404(refused.why), nil
+	case refused != nil:
+		return apigen.ListNpmPackages400(refused.why), nil
 	}
-	rows, err := npm.Packages(r.Context(), h.d.DB, repo)
+	rows, err := npm.Packages(ctx, h.d.DB, repo)
 	list := make([]packageJSON, 0, len(rows))
 	for _, p := range rows {
 		list = append(list, packageJSON{Name: p.Name, VersionCount: p.VersionCount, Latest: p.Latest})
 	}
-	h.finish(w, r, "listing the packages of "+repo, map[string]any{"packages": list}, err)
-}
-
-// npmVersions is listNpmVersionSummaries: the versions of one package, by
-// version text (not semver).
-func (h *handlers) npmVersions(w http.ResponseWriter, r *http.Request, pkg string) {
-	repo, ok := h.repository(w, r, repositories.NPMPackages)
-	if !ok {
-		return
+	if err != nil {
+		return none, &app.Failure{What: "listing the packages of " + repo, Err: err}
 	}
-	list, err := h.listNpmVersions(w, r, repo, pkg)
-	h.finish(w, r, "listing the versions of "+pkg, map[string]any{"versions": list}, err)
+	return apigen.ListNpmPackages200(apigen.ListNpmPackagesResponse{Packages: list}), nil
 }
 
-func (h *handlers) listNpmVersions(w http.ResponseWriter, r *http.Request, repo, pkg string) ([]packageVersionJSON, error) {
-	ctx := r.Context()
+// ListNpmVersionSummaries is: the versions of one package, by
+// version text (not semver).
+func (h *handlers) ListNpmVersionSummaries(ctx context.Context, call apigen.ListNpmVersionSummariesCall) (none apigen.ListNpmVersionSummariesAnswer, _ error) {
+	pkg := call.Package()
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.NPMPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListNpmVersionSummaries404(refused.why), nil
+	case refused != nil:
+		return apigen.ListNpmVersionSummaries400(refused.why), nil
+	}
+	list, err := h.listNpmVersions(ctx, repo, pkg)
+	if err != nil {
+		return none, &app.Failure{What: "listing the versions of " + pkg, Err: err}
+	}
+	return apigen.ListNpmVersionSummaries200(apigen.ListNpmVersionsResponse{Versions: list}), nil
+}
+
+func (h *handlers) listNpmVersions(ctx context.Context, repo, pkg string) ([]packageVersionJSON, error) {
 	rows, err := npm.Versions(ctx, h.d.DB, repo, pkg)
 	if err != nil {
 		return nil, err
@@ -101,20 +109,11 @@ func (h *handlers) listNpmVersions(w http.ResponseWriter, r *http.Request, repo,
 
 // mavenPackageJSON is the Java MavenPackageSummary. Name is
 // groupId:artifactId. SizeBytes is the plain sum of the files.
-type mavenPackageJSON struct {
-	Name         string `json:"name"`
-	VersionCount int64  `json:"versionCount"`
-	SizeBytes    int64  `json:"sizeBytes"`
-}
+type mavenPackageJSON = apigen.MavenPackageSummary
 
 // mavenVersionJSON is the Java MavenVersionSummary. PublishedAt is the
 // earliest file of the version.
-type mavenVersionJSON struct {
-	Version     string   `json:"version"`
-	Files       []string `json:"files"`
-	SizeBytes   int64    `json:"sizeBytes"`
-	PublishedAt instant  `json:"publishedAt"`
-}
+type mavenVersionJSON = apigen.MavenVersionSummary
 
 // foldMavenPackages makes one line per groupId:artifactId of the files that
 // keep accepts, by name.
@@ -148,24 +147,25 @@ func foldMavenPackages(files []maven.File, keep func(maven.File) bool) []mavenPa
 // foldMavenVersions makes one line per version of the files of one
 // coordinate, by version text. The files keep their order (by path).
 func foldMavenVersions(files []maven.File) []mavenVersionJSON {
-	byVersion := map[string]*mavenVersionJSON{}
+	byVersion, first := map[string]*mavenVersionJSON{}, map[string]time.Time{}
 	for _, f := range files {
 		if !f.Parsed {
 			continue
 		}
 		v := byVersion[f.Version]
 		if v == nil {
-			v = &mavenVersionJSON{Version: f.Version, PublishedAt: at(f.StoredAt)}
-			byVersion[f.Version] = v
+			v = &mavenVersionJSON{Version: f.Version}
+			byVersion[f.Version], first[f.Version] = v, f.StoredAt
 		}
 		v.Files = append(v.Files, f.Name)
 		v.SizeBytes += f.SizeBytes
-		if f.StoredAt.Before(v.PublishedAt.Time) {
-			v.PublishedAt = at(f.StoredAt)
+		if f.StoredAt.Before(first[f.Version]) {
+			first[f.Version] = f.StoredAt
 		}
 	}
 	out := make([]mavenVersionJSON, 0, len(byVersion))
 	for _, v := range byVersion {
+		v.PublishedAt = at(first[v.Version])
 		out = append(out, *v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Version < out[j].Version })
@@ -174,30 +174,46 @@ func foldMavenVersions(files []maven.File) []mavenVersionJSON {
 
 func every(maven.File) bool { return true }
 
-// mavenPackages is listMavenPackages: the coordinates of a Maven repository.
-func (h *handlers) mavenPackages(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repository(w, r, repositories.MavenPackages)
-	if !ok {
-		return
+// ListMavenPackages is: the coordinates of a Maven repository.
+func (h *handlers) ListMavenPackages(ctx context.Context, call apigen.ListMavenPackagesCall) (none apigen.ListMavenPackagesAnswer, _ error) {
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.MavenPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListMavenPackages404(refused.why), nil
+	case refused != nil:
+		return apigen.ListMavenPackages400(refused.why), nil
 	}
-	files, err := maven.ListFiles(r.Context(), h.d.DB, repo)
+	files, err := maven.ListFiles(ctx, h.d.DB, repo)
 	list := foldMavenPackages(files, every)
-	h.finish(w, r, "listing the Maven packages of "+repo, map[string]any{"packages": list}, err)
+	if err != nil {
+		return none, &app.Failure{What: "listing the Maven packages of " + repo, Err: err}
+	}
+	return apigen.ListMavenPackages200(apigen.ListMavenPackagesResponse{Packages: list}), nil
 }
 
-// mavenVersions is listMavenVersionSummaries: the versions of one
+// ListMavenVersionSummaries is: the versions of one
 // groupId:artifactId.
-func (h *handlers) mavenVersions(w http.ResponseWriter, r *http.Request, coordinate string) {
-	repo, ok := h.repository(w, r, repositories.MavenPackages)
-	if !ok {
-		return
+func (h *handlers) ListMavenVersionSummaries(ctx context.Context, call apigen.ListMavenVersionSummariesCall) (none apigen.ListMavenVersionSummariesAnswer, _ error) {
+	coordinate := call.Coordinate()
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.MavenPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListMavenVersionSummaries404(refused.why), nil
+	case refused != nil:
+		return apigen.ListMavenVersionSummaries400(refused.why), nil
 	}
 	var files []maven.File
-	var err error
 	// Anything that is not exactly groupId:artifactId names no file.
 	if group, artifact, found := strings.Cut(coordinate, ":"); found {
-		files, err = maven.ListArtifactFiles(r.Context(), h.d.DB, repo, group, artifact)
+		files, err = maven.ListArtifactFiles(ctx, h.d.DB, repo, group, artifact)
 	}
 	list := foldMavenVersions(files)
-	h.finish(w, r, "listing the versions of "+coordinate, map[string]any{"versions": list}, err)
+	if err != nil {
+		return none, &app.Failure{What: "listing the versions of " + coordinate, Err: err}
+	}
+	return apigen.ListMavenVersionSummaries200(apigen.ListMavenVersionsResponse{Versions: list}), nil
 }

@@ -1,8 +1,10 @@
 package explorer
 
 import (
-	"net/http"
+	"context"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
@@ -10,31 +12,9 @@ import (
 // summaryJSON is the Java StoreSummary: fourteen numbers, always all there.
 // The four figures of the pull-through caches are always 0: this service has
 // no cache type (qits-mirror reports its own).
-type summaryJSON struct {
-	// OciPerImageSumBytes adds the size of every image: a layer that two
-	// images share counts twice.
-	OciPerImageSumBytes int64 `json:"ociPerImageSumBytes"`
-	// OciUnionBytes is every blob an OCI manifest reaches, counted once.
-	OciUnionBytes  int64 `json:"ociUnionBytes"`
-	OciMirrorBytes int64 `json:"ociMirrorBytes"`
-	// OrphanBytes is always 0 here (package comment).
-	OrphanBytes            int64 `json:"orphanBytes"`
-	NpmPublishedBytes      int64 `json:"npmPublishedBytes"`
-	NpmProxyTarballBytes   int64 `json:"npmProxyTarballBytes"`
-	NpmProxyPackumentBytes int64 `json:"npmProxyPackumentBytes"`
-	MavenPublishedBytes    int64 `json:"mavenPublishedBytes"`
-	MavenProxyBytes        int64 `json:"mavenProxyBytes"`
-	DaemonBinaryBytes      int64 `json:"daemonBinaryBytes"`
-	DocsBytes              int64 `json:"docsBytes"`
-	SbomBytes              int64 `json:"sbomBytes"`
-	GoModuleBytes          int64 `json:"goModuleBytes"`
-	// DiskTotalBytes is every stored file plus OciUnionBytes. The three CI
-	// types and the Android packages (apk-packages, qits-4176) have no figure
-	// of their own and count only here: the answer keeps the Java shape.
-	DiskTotalBytes int64 `json:"diskTotalBytes"`
-}
+type summaryJSON = apigen.StoreSummary
 
-// summary is getStoreSummary.
+// GetStoreSummary is the figures of the store.
 //
 // Cost: it reads rows only, never the volume. One read of the repository
 // list; per repository the figure of its type as the repository list shows
@@ -42,13 +22,15 @@ type summaryJSON struct {
 // rows); per OCI repository three more reads of its image rows (oci.Images);
 // one sum over stored_file. With the ten seeded repositories that is about
 // 20 queries. No figure is cached: two processes serve one store.
-func (h *handlers) summary(w http.ResponseWriter, r *http.Request) {
-	out, err := h.localSummary(r)
-	h.finish(w, r, "summing the store", out, err)
+func (h *handlers) GetStoreSummary(ctx context.Context, _ apigen.GetStoreSummaryCall) (none apigen.GetStoreSummaryAnswer, _ error) {
+	out, err := h.localSummary(ctx)
+	if err != nil {
+		return none, &app.Failure{What: "summing the store", Err: err}
+	}
+	return apigen.GetStoreSummary200(out), nil
 }
 
-func (h *handlers) localSummary(r *http.Request) (summaryJSON, error) {
-	ctx := r.Context()
+func (h *handlers) localSummary(ctx context.Context) (summaryJSON, error) {
 	var out summaryJSON
 	field := map[string]*int64{
 		repositories.OCIImages.Key:      &out.OciUnionBytes,

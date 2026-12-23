@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
@@ -27,18 +29,30 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.message }
 
-func (h *handler) wrap(fn func(http.ResponseWriter, *http.Request) error) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := fn(w, r); err != nil {
-			var ae *apiError
-			if errors.As(err, &ae) {
-				writePlain(w, ae.status, ae.message)
-				return
-			}
-			h.d.Fail(w, r, "handle mirror request", err)
-		}
-	})
+// The three raw operations refuse in plain text.
+
+func (h *handler) ListMirrorRepositoryPackages(w http.ResponseWriter, r *http.Request) {
+	h.answer(w, r, h.listRepositoryPackages)
 }
+
+func (h *handler) EvictCacheEntry(w http.ResponseWriter, r *http.Request) {
+	h.answer(w, r, h.evictCacheEntry)
+}
+
+func (h *handler) SweepMirrorGc(w http.ResponseWriter, r *http.Request) { h.answer(w, r, h.sweepGC) }
+
+func (h *handler) answer(w http.ResponseWriter, r *http.Request, fn func(http.ResponseWriter, *http.Request) error) {
+	if err := fn(w, r); err != nil {
+		var ae *apiError
+		if errors.As(err, &ae) {
+			writePlain(w, ae.status, ae.message)
+			return
+		}
+		h.d.Fail(w, r, failure, err)
+	}
+}
+
+const failure = "handle mirror request"
 
 func writePlain(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -46,70 +60,28 @@ func writePlain(w http.ResponseWriter, status int, msg string) {
 	_, _ = w.Write([]byte(msg))
 }
 
-// --- DTOs matching qits-mirror-service OpenAPI & golden masters ---
-
-type mirrorRepositoryRow struct {
-	Name           string    `json:"name"`
-	Type           string    `json:"type"`
-	Upstream       *string   `json:"upstream"`
-	CreatedAt      time.Time `json:"createdAt"`
-	EvictionWindow *string   `json:"evictionWindow"`
-}
-
-type listRepositoriesResponse struct {
-	Repositories []mirrorRepositoryRow `json:"repositories"`
-}
-
-type ociUpstreamRow struct {
-	Host         string    `json:"host"`
-	Namespace    string    `json:"namespace"`
-	CachedImages int64     `json:"cachedImages"`
-	CreatedAt    time.Time `json:"createdAt"`
-}
-
-type listUpstreamsResponse struct {
-	Upstreams []ociUpstreamRow `json:"upstreams"`
-}
-
-type cachedPackageVersionRow struct {
-	Version        string     `json:"version"`
-	Labels         []string   `json:"labels"`
-	Files          []string   `json:"files"`
-	SizeBytes      int64      `json:"sizeBytes"`
-	CachedAt       time.Time  `json:"cachedAt"`
-	LastAccessedAt *time.Time `json:"lastAccessedAt"`
-}
-
-type cachedPackageRow struct {
-	Name           string                    `json:"name"`
-	Versions       []cachedPackageVersionRow `json:"versions"`
-	SizeBytes      int64                     `json:"sizeBytes"`
-	LastAccessedAt *time.Time                `json:"lastAccessedAt"`
-}
-
-type listPackagesResponse struct {
-	Repository mirrorRepositoryRow `json:"repository"`
-	Packages   []cachedPackageRow  `json:"packages"`
-}
-
-type evictedResponse struct {
-	Repository  string `json:"repository"`
-	Path        string `json:"path"`
-	Kind        string `json:"kind"`
-	RowsRemoved int64  `json:"rowsRemoved"`
-}
+// The answers, as docs/openapi.yml has them.
+type (
+	mirrorRepositoryRow      = apigen.MirrorRepositoryRow
+	listRepositoriesResponse = apigen.MirrorListRepositoriesResponse
+	ociUpstreamRow           = apigen.MirrorOciUpstreamRow
+	listUpstreamsResponse    = apigen.MirrorListUpstreamsResponse
+	cachedPackageVersionRow  = apigen.MirrorCachedPackageVersionRow
+	cachedPackageRow         = apigen.MirrorCachedPackageRow
+	listPackagesResponse     = apigen.MirrorListPackagesResponse
+	evictedResponse          = apigen.MirrorEvicted
+)
 
 // --- Handlers ---
 
-func (h *handler) listRepositories(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
+func (h *handler) ListMirrorRepositories(ctx context.Context, _ apigen.ListMirrorRepositoriesCall) (none apigen.ListMirrorRepositoriesAnswer, _ error) {
 	rows, err := h.d.Queries().MirrorListRepositories(ctx)
 	if err != nil {
-		return err
+		return none, &app.Failure{What: failure, Err: err}
 	}
 	ups, err := h.d.Queries().MirrorListOciUpstreams(ctx)
 	if err != nil {
-		return err
+		return none, &app.Failure{What: failure, Err: err}
 	}
 	ociDomains := make(map[string]string, len(ups))
 	for _, u := range ups {
@@ -119,8 +91,7 @@ func (h *handler) listRepositories(w http.ResponseWriter, r *http.Request) error
 	for _, row := range rows {
 		out = append(out, h.toRepositoryRow(row.Name, row.Type, row.CreatedAt.Time.UTC(), ociDomains[row.Name]))
 	}
-	httpkit.JSON(w, http.StatusOK, listRepositoriesResponse{Repositories: out})
-	return nil
+	return apigen.ListMirrorRepositories200(listRepositoriesResponse{Repositories: out}), nil
 }
 
 func (h *handler) toRepositoryRow(name, dbType string, createdAt time.Time, ociDomain string) mirrorRepositoryRow {
@@ -160,10 +131,10 @@ func (h *handler) toRepositoryRow(name, dbType string, createdAt time.Time, ociD
 	}
 }
 
-func (h *handler) listUpstreams(w http.ResponseWriter, r *http.Request) error {
-	rows, err := h.d.Queries().MirrorListOciUpstreams(r.Context())
+func (h *handler) ListMirrorUpstreams(ctx context.Context, _ apigen.ListMirrorUpstreamsCall) (none apigen.ListMirrorUpstreamsAnswer, _ error) {
+	rows, err := h.d.Queries().MirrorListOciUpstreams(ctx)
 	if err != nil {
-		return err
+		return none, &app.Failure{What: failure, Err: err}
 	}
 	out := make([]ociUpstreamRow, 0, len(rows))
 	for _, row := range rows {
@@ -174,8 +145,7 @@ func (h *handler) listUpstreams(w http.ResponseWriter, r *http.Request) error {
 			CreatedAt:    row.CreatedAt.Time.UTC(),
 		})
 	}
-	httpkit.JSON(w, http.StatusOK, listUpstreamsResponse{Upstreams: out})
-	return nil
+	return apigen.ListMirrorUpstreams200(listUpstreamsResponse{Upstreams: out}), nil
 }
 
 func (h *handler) listRepositoryPackages(w http.ResponseWriter, r *http.Request) error {

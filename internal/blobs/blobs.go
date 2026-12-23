@@ -48,9 +48,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // Family is this package's entry in internal/families.
@@ -60,10 +62,12 @@ func Family() app.Family { return app.Family{Name: "blobs", Register: Register} 
 // does not cover /artifacts/api, so the role check is on the route.
 func Register(mux app.Mux, d *app.Deps) {
 	h := &handlers{d}
-	mux.Handle("POST /artifacts/api/repositories/{repo}/blobs", d.Roles(app.RoleCIRun)(http.HandlerFunc(h.upload)))
-	mux.Handle("GET /artifacts/api/repositories/{repo}/blobs", d.Read(http.HandlerFunc(h.list)))
-	mux.Handle("GET /artifacts/api/repositories/{repo}/blobs/{id}", d.Read(http.HandlerFunc(h.read)))
-	mux.Handle("HEAD /artifacts/api/repositories/{repo}/blobs/{id}", d.Read(http.HandlerFunc(h.read)))
+	apigen.RegisterBlobController(mux, h, apicall.Roles(d.Roles, map[apicall.Operation][]string{
+		apigen.OpUploadBlob:          {app.RoleCIRun},
+		apigen.OpListArtifactRecords: app.ReadRoles,
+		apigen.OpGetBlob:             app.ReadRoles,
+		apigen.OpHeadBlob:            app.ReadRoles,
+	}), d.Failed)
 	for key := range profiles {
 		d.CountWith(key, func(ctx context.Context, repository string) (int64, int64, error) {
 			return Count(ctx, d.DB, repository)
@@ -72,6 +76,13 @@ func Register(mux app.Mux, d *app.Deps) {
 }
 
 type handlers struct{ d *app.Deps }
+
+// All four operations are raw (docs/openapi.yml says why of each).
+
+func (h *handlers) UploadBlob(w http.ResponseWriter, r *http.Request)          { h.upload(w, r) }
+func (h *handlers) ListArtifactRecords(w http.ResponseWriter, r *http.Request) { h.list(w, r) }
+func (h *handlers) GetBlob(w http.ResponseWriter, r *http.Request)             { h.read(w, r) }
+func (h *handlers) HeadBlob(w http.ResponseWriter, r *http.Request)            { h.read(w, r) }
 
 // profile holds the upload rules of one repository type (14.1.8).
 type profile struct {

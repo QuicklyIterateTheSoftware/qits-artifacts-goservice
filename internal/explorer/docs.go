@@ -2,9 +2,10 @@ package explorer
 
 import (
 	"context"
-	"net/http"
 	"path"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/docs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
@@ -13,25 +14,12 @@ import (
 
 // siteJSON is the Java DocsSiteSummary. SizeBytes is every file of every
 // version of the site, the same bytes counted once.
-type siteJSON struct {
-	Name              string  `json:"name"`
-	VersionCount      int64   `json:"versionCount"`
-	LatestVersion     string  `json:"latestVersion"`
-	LatestPublishedAt instant `json:"latestPublishedAt"`
-	SizeBytes         int64   `json:"sizeBytes"`
-}
+type siteJSON = apigen.DocsSiteSummary
 
 // docsVersionJSON is the Java DocsVersionSummary. SizeBytes counts the same
 // bytes at two paths of the version once (the wire's totalBytes does not).
 // Metadata is always there; its keys are sorted.
-type docsVersionJSON struct {
-	Version     string            `json:"version"`
-	FileCount   int               `json:"fileCount"`
-	SizeBytes   int64             `json:"sizeBytes"`
-	PublishedAt instant           `json:"publishedAt"`
-	AccessedAt  *instant          `json:"accessedAt"`
-	Metadata    map[string]string `json:"metadata"`
-}
+type docsVersionJSON = apigen.DocsVersionSummary
 
 // bytesUnder is the bytes of the stored files below dir, the same bytes
 // counted once. It reads the stored_file rows: one index range scan.
@@ -46,20 +34,27 @@ func siteDir(repo, name string) (string, error) {
 	return path.Dir(dir), err
 }
 
-// docsSites is listDocsSiteSummaries: the sites of a docs repository, by
+// ListDocsSiteSummaries is: the sites of a docs repository, by
 // name. Cost: two reads of the repository's versions (docs.Versions) and
 // one range scan per site for its size.
-func (h *handlers) docsSites(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repository(w, r, repositories.Docs)
-	if !ok {
-		return
+func (h *handlers) ListDocsSiteSummaries(ctx context.Context, call apigen.ListDocsSiteSummariesCall) (none apigen.ListDocsSiteSummariesAnswer, _ error) {
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.Docs)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListDocsSiteSummaries404(refused.why), nil
+	case refused != nil:
+		return apigen.ListDocsSiteSummaries400(refused.why), nil
 	}
-	list, err := h.listDocsSites(w, r, repo)
-	h.finish(w, r, "listing the docs sites of "+repo, map[string]any{"sites": list}, err)
+	list, err := h.listDocsSites(ctx, repo)
+	if err != nil {
+		return none, &app.Failure{What: "listing the docs sites of " + repo, Err: err}
+	}
+	return apigen.ListDocsSiteSummaries200(apigen.ListDocsSitesResponse{Sites: list}), nil
 }
 
-func (h *handlers) listDocsSites(w http.ResponseWriter, r *http.Request, repo string) ([]siteJSON, error) {
-	ctx := r.Context()
+func (h *handlers) listDocsSites(ctx context.Context, repo string) ([]siteJSON, error) {
 	versions, err := docs.Versions(ctx, h.d.DB, repo)
 	if err != nil {
 		return nil, err
@@ -79,27 +74,35 @@ func (h *handlers) listDocsSites(w http.ResponseWriter, r *http.Request, repo st
 	return list, nil
 }
 
-// docsVersions is listDocsVersionSummaries: the versions of one site, newest
+// ListDocsVersionSummaries is: the versions of one site, newest
 // first. Cost: one read of the site's versions and one range scan per
 // version for its size.
-func (h *handlers) docsVersions(w http.ResponseWriter, r *http.Request, site string) {
-	repo, ok := h.repository(w, r, repositories.Docs)
-	if !ok {
-		return
+func (h *handlers) ListDocsVersionSummaries(ctx context.Context, call apigen.ListDocsVersionSummariesCall) (none apigen.ListDocsVersionSummariesAnswer, _ error) {
+	site := call.Site()
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.Docs)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListDocsVersionSummaries404(refused.why), nil
+	case refused != nil:
+		return apigen.ListDocsVersionSummaries400(refused.why), nil
 	}
-	list, err := h.listDocsVersions(w, r, repo, site)
-	h.finish(w, r, "listing the versions of docs site "+site, map[string]any{"versions": list}, err)
+	list, err := h.listDocsVersions(ctx, repo, site)
+	if err != nil {
+		return none, &app.Failure{What: "listing the versions of docs site " + site, Err: err}
+	}
+	return apigen.ListDocsVersionSummaries200(apigen.ListDocsVersionsResponse{Versions: list}), nil
 }
 
-func (h *handlers) listDocsVersions(w http.ResponseWriter, r *http.Request, repo, site string) ([]docsVersionJSON, error) {
-	ctx := r.Context()
+func (h *handlers) listDocsVersions(ctx context.Context, repo, site string) ([]docsVersionJSON, error) {
 	versions, err := docs.SiteVersions(ctx, h.d.DB, repo, site)
 	if err != nil {
 		return nil, err
 	}
 	list := make([]docsVersionJSON, 0, len(versions))
 	for _, v := range versions {
-		row := docsVersionJSON{Version: v.Version, FileCount: v.FileCount, PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), Metadata: v.Meta}
+		row := docsVersionJSON{Version: v.Version, FileCount: int32(v.FileCount), PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), Metadata: v.Meta}
 		if row.Metadata == nil {
 			row.Metadata = map[string]string{}
 		}

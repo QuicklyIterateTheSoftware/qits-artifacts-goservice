@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"sort"
 	"strconv"
 	"strings"
@@ -305,4 +306,15 @@ func Instant(t time.Time) string {
 		return t.Format("2006-01-02T15:04:05.000Z")
 	}
 	return t.Format("2006-01-02T15:04:05.000000Z")
+}
+
+// APIInstant is Instant as the JSON of the generated API.
+func APIInstant(t time.Time) apigen.Instant { return apigen.Instant(`"` + Instant(t) + `"`) }
+
+// APIInstantOrNull is null for a time that is not there.
+func APIInstantOrNull(t *time.Time) apigen.Instant {
+	if t == nil {
+		return nil
+	}
+	return APIInstant(*t)
 }

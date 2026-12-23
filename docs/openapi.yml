@@ -1,13 +1,17 @@
 # THE API DOCUMENT of the artifacts service, copied from the Java service
 # (qits-artifacts-service docs/openapi.yml): this service must serve the same
 # operations. The route test (internal/server) keeps it in step with the
-# registered routes. Edit it by hand from now on.
+# registered routes. Edit it by hand, then run openapigen (README.md):
+# internal/apigen, the types and routes of the API under /artifacts/api, is
+# generated from it. Properties stand in the order they are sent, and required
+# says that a field is always there (qits-4859).
 ---
 openapi: 3.1.0
 paths:
   /artifacts/docs/{repository}:
     get:
       operationId: listDocsSites
+      x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
       summary: "Every docs site in the repository, with its version count and latest\
         \ version."
       parameters:
@@ -29,6 +33,7 @@ paths:
   /artifacts/docs/{repository}/{site}:
     get:
       operationId: listDocsVersions
+      x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
       summary: "The versions of one docs site, newest first. meta.<key>=<value> query\
         \ parameters filter by metadata."
       parameters:
@@ -57,6 +62,7 @@ paths:
   /artifacts/docs/{repository}/{site}/-/{version}:
     get:
       operationId: getDocsVersion
+      x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
       summary: "One version of a docs site, with the paths of its files."
       parameters:
       - name: repository
@@ -88,6 +94,7 @@ paths:
       x-qits-any-caller: "Every client reads the published docs. A live browser session (the qits-session cookie) opens it too."
     put:
       operationId: putDocs
+      x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
       summary: Publishes one version of a docs site from a .tar.gz bundle. X-Artifacts-Meta-<key>
         headers set its metadata.
       parameters:
@@ -128,6 +135,7 @@ paths:
   /artifacts/docs/{repository}/{site}/-/{version}/{path}:
     get:
       operationId: getDocsFile
+      x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
       summary: "One file of a docs version, as stored, with its media type and ETag."
       parameters:
       - name: repository
@@ -168,6 +176,7 @@ paths:
   /docs/api/sites:
     get:
       operationId: listDocsPageSites
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "Every published docs site, grouped by the scope of its name, in name order."
       responses:
         "200":
@@ -180,6 +189,7 @@ paths:
   /docs/api/versions:
     get:
       operationId: listDocsPageVersions
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "Every version of one docs site, newest first. ?branch= keeps the versions of one git branch."
       parameters:
       - name: site
@@ -215,6 +225,7 @@ paths:
   /docs/api/version:
     get:
       operationId: getDocsPageVersion
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "One version with the paths of its files: the document of /artifacts/docs."
       parameters:
       - name: site
@@ -250,6 +261,7 @@ paths:
   /docs/{site}/-/{version}:
     get:
       operationId: openDocsPage
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "Sends a browser to the same path with a slash at the end. The files of a bundle are named relative to it."
       parameters:
       - name: site
@@ -270,6 +282,7 @@ paths:
   /docs/{site}/-/{version}/:
     get:
       operationId: getDocsPageIndex
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "The entry page of a bundle, its index.html."
       parameters:
       - name: site
@@ -301,6 +314,7 @@ paths:
   /docs/{site}/-/{version}/{path}:
     get:
       operationId: getDocsPageFile
+      x-qits-in-subtree: the docs pages, whose handler tells its paths apart itself
       summary: "One file of a bundle, as a web page uses it."
       parameters:
       - name: site
@@ -338,6 +352,7 @@ paths:
   /artifacts/sboms/{packageType}/{packageName}:
     get:
       operationId: listSbomVersions
+      x-qits-in-subtree: the SBOM wire, whose handler tells its paths apart itself
       x-qits-action:
         version: 1
         command: artifacts sbom versions
@@ -385,6 +400,7 @@ paths:
   /artifacts/sboms/{packageType}/{packageName}/-/{version}:
     get:
       operationId: getSbom
+      x-qits-in-subtree: the SBOM wire, whose handler tells its paths apart itself
       summary: "The CycloneDX document published for one release, byte for byte."
       parameters:
       - name: packageType
@@ -411,6 +427,7 @@ paths:
       x-qits-any-caller: Every client reads the published SBOMs.
     head:
       operationId: headSbom
+      x-qits-in-subtree: the SBOM wire, whose handler tells its paths apart itself
       summary: Whether a document is published for one release; its digest in Docker-Content-Digest.
       parameters:
       - name: packageType
@@ -437,6 +454,7 @@ paths:
       x-qits-any-caller: Every client reads the published SBOMs.
     put:
       operationId: putSbom
+      x-qits-in-subtree: the SBOM wire, whose handler tells its paths apart itself
       summary: Publishes the CycloneDX document of one release. First write wins.
       parameters:
       - name: packageType
@@ -476,6 +494,7 @@ paths:
   /artifacts/daemons/{daemon}/{version}:
     get:
       operationId: getDaemon
+      x-qits-in-subtree: the daemon wire, whose handler tells its paths apart itself
       summary: "One daemon version's bytes, application/octet-stream."
       parameters:
       - name: daemon
@@ -496,6 +515,7 @@ paths:
       x-qits-any-caller: Every node, container and CLI downloads the published daemons.
     head:
       operationId: headDaemon
+      x-qits-in-subtree: the daemon wire, whose handler tells its paths apart itself
       summary: Whether one daemon version is published; its digest in Docker-Content-Digest
         and ETag.
       parameters:
@@ -517,6 +537,7 @@ paths:
       x-qits-any-caller: Every node, container and CLI downloads the published daemons.
     put:
       operationId: putDaemon
+      x-qits-in-subtree: the daemon wire, whose handler tells its paths apart itself
       summary: Publishes one daemon binary version.
       parameters:
       - name: daemon
@@ -549,6 +570,7 @@ paths:
   /artifacts/apk/{name}/{version}:
     get:
       operationId: getApk
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
       summary: "One Android package version's bytes, application/vnd.android.package-archive,\
         \ with Content-Disposition attachment; filename=\"<name>-<version>.apk\"."
       parameters:
@@ -576,6 +598,7 @@ paths:
         - qits:ci-run
     head:
       operationId: headApk
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
       summary: Whether one Android package version is published; the headers of getApk.
       parameters:
       - name: name
@@ -601,6 +624,7 @@ paths:
         - qits:ci-run
     put:
       operationId: putApk
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
       summary: "Publishes one signed Android package version (a CI run only). The\
         \ store does not read the APK: the publisher states its versionCode and\
         \ the SHA-256 of its signing certificate in two required headers."
@@ -656,6 +680,7 @@ paths:
   /artifacts/content-hashes/{type}/{name}/-/{version}:
     get:
       operationId: getContentHash
+      x-qits-in-subtree: the content-hash wire, whose handler tells its paths apart itself
       summary: The content hash recorded for one version of a maven or npm package.
       parameters:
       - name: type
@@ -687,6 +712,7 @@ paths:
   /artifacts/content-hashes/{type}/{name}/-/newest:
     get:
       operationId: getNewestContentHash
+      x-qits-in-subtree: the content-hash wire, whose handler tells its paths apart itself
       summary: "The newest version of a maven or npm package, by version order, and\
         \ its content hash."
       parameters:
@@ -713,6 +739,7 @@ paths:
   /artifacts/maven/{repository}/{groupPath}/{artifact}/maven-metadata.xml:
     get:
       operationId: getMavenMetadata
+      x-qits-in-subtree: the Maven protocol, whose handler tells its paths apart itself
       summary: The maven-metadata.xml derived from the versions deployed under one
         groupId/artifactId.
       parameters:
@@ -741,6 +768,7 @@ paths:
   /artifacts/maven/{repository}/{groupPath}/{artifact}/{version}/{file}:
     get:
       operationId: getMavenFile
+      x-qits-in-subtree: the Maven protocol, whose handler tells its paths apart itself
       summary: "One deployed file of a maven version (a pom, a jar), as stored."
       parameters:
       - name: repository
@@ -776,6 +804,7 @@ paths:
       x-qits-any-caller: Every build resolves Maven packages here.
     put:
       operationId: putMavenFile
+      x-qits-in-subtree: the Maven protocol, whose handler tells its paths apart itself
       summary: Deploys one file of a maven version. X-Artifacts-Content-Hash on the
         pom records the version's content hash.
       parameters:
@@ -823,6 +852,7 @@ paths:
   /artifacts/npm/{repository}/{package}:
     get:
       operationId: getNpmPackument
+      x-qits-in-subtree: the npm protocol, whose handler tells its paths apart itself
       summary: "The packument of one package, with every version's manifest under\
         \ versions and the dist-tags."
       parameters:
@@ -845,6 +875,7 @@ paths:
       x-qits-any-caller: Every build resolves npm packages here.
     put:
       operationId: putNpmPackage
+      x-qits-in-subtree: the npm protocol, whose handler tells its paths apart itself
       summary: "Publishes one version of a package, as npm publish sends it (the tarball\
         \ base64 under _attachments)."
       parameters:
@@ -875,6 +906,7 @@ paths:
   /artifacts/npm/{repository}/{package}/-/{tarball}:
     head:
       operationId: headNpmTarball
+      x-qits-in-subtree: the npm protocol, whose handler tells its paths apart itself
       summary: Whether one version's tarball is published.
       parameters:
       - name: repository
@@ -901,6 +933,7 @@ paths:
   /artifacts/npm/{repository}/-/package/{package}/dist-tags/{tag}:
     put:
       operationId: putNpmDistTag
+      x-qits-in-subtree: the npm protocol, whose handler tells its paths apart itself
       summary: Points one dist-tag of a package at a published version; the body is
         the version as a JSON string.
       parameters:
@@ -938,6 +971,7 @@ paths:
   /v2/{name}/manifests/{reference}:
     get:
       operationId: getImageManifest
+      x-qits-in-subtree: the OCI distribution protocol, whose handler tells its paths apart itself
       summary: "The manifest an image tag or digest names, in the media type it was\
         \ pushed with."
       parameters:
@@ -959,6 +993,7 @@ paths:
       x-qits-any-caller: Every node and build pulls images here.
     head:
       operationId: headImageManifest
+      x-qits-in-subtree: the OCI distribution protocol, whose handler tells its paths apart itself
       summary: Whether an image tag or digest resolves; its digest in Docker-Content-Digest.
       parameters:
       - name: name
@@ -980,6 +1015,7 @@ paths:
   /v2/{name}/tags/list:
     get:
       operationId: listImageTags
+      x-qits-in-subtree: the OCI distribution protocol, whose handler tells its paths apart itself
       summary: "The tags of one image, paged by n and last."
       description: "A hosted (oci-images) repository answers the tags in its store.\
         \ A mirror (oci-mirror) repository answers the tags its upstream registry\
@@ -1009,6 +1045,7 @@ paths:
   /artifacts/go/go/{module}/@v/list:
     get:
       operationId: listGoModuleVersions
+      x-qits-in-subtree: the Go module proxy protocol, whose handler tells its paths apart itself
       summary: "The published versions of one hosted Go module (GOPROXY protocol,\
         \ qits-3108)."
       parameters:
@@ -1027,6 +1064,7 @@ paths:
   /artifacts/go/go/{module}/@v/{version}.mod:
     put:
       operationId: putGoModuleMod
+      x-qits-in-subtree: the Go module proxy protocol, whose handler tells its paths apart itself
       summary: Publishes the go.mod of one module version (qits-3164). The qits CLI
         sends it before the zip.
       parameters:
@@ -1059,6 +1097,7 @@ paths:
   /artifacts/go/go/{module}/@v/{version}.zip:
     put:
       operationId: putGoModuleZip
+      x-qits-in-subtree: the Go module proxy protocol, whose handler tells its paths apart itself
       summary: Publishes the zip of one module version (qits-3164). Its go.mod must
         equal the published .mod. X-Artifacts-Content-Hash records the version's content
         hash.
@@ -1123,6 +1162,22 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "413":
+          description: "The body is too large"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "503":
+          description: "A sweep or another purge runs, or the dependency pins could not be read; nothing was removed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Purge
       tags:
       - Application Purge Controller
@@ -1151,6 +1206,10 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Plan With Supplied Pins
       tags:
       - Gc Plan Controller
@@ -1202,6 +1261,10 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Repositories With Supplied Pins
       tags:
       - Gc Plan Controller
@@ -1231,6 +1294,10 @@ paths:
           description: Not Allowed
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Sweep
       tags:
       - Gc Plan Controller
@@ -1265,6 +1332,10 @@ paths:
                 $ref: "#/components/schemas/InventoryDigestsPage"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
         "401":
           description: Not Authorized
         "403":
@@ -1306,6 +1377,10 @@ paths:
                 $ref: "#/components/schemas/InventoryFilesPage"
         "400":
           description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
         "401":
           description: Not Authorized
         "403":
@@ -1322,6 +1397,7 @@ paths:
   /artifacts/api/mirror/gc/sweep:
     post:
       operationId: sweepMirrorGc
+      x-qits-raw: "it refuses in plain text"
       requestBody:
         content:
           application/json:
@@ -1388,6 +1464,7 @@ paths:
   /artifacts/api/mirror/repositories/{repository}/entries:
     delete:
       operationId: evictCacheEntry
+      x-qits-raw: "it refuses in plain text"
       parameters:
       - name: repository
         in: path
@@ -1428,6 +1505,7 @@ paths:
   /artifacts/api/mirror/repositories/{repository}/packages:
     get:
       operationId: listMirrorRepositoryPackages
+      x-qits-raw: "it refuses in plain text"
       x-qits-action:
         version: 1
         command: artifacts mirror packages
@@ -1536,6 +1614,12 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "No packageType or no packageName"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: List
       tags:
       - Release Origin Controller
@@ -1576,6 +1660,7 @@ paths:
         \ headers. Answers 201 {id, existing}: id is the sha256 hex, existing whether\
         \ those bytes were already stored. 413 past the type's size cap."
       operationId: uploadBlob
+      x-qits-raw: "the bytes of a file"
       parameters:
       - name: repo
         in: path
@@ -1611,6 +1696,7 @@ paths:
         - qits:ci-run
     get:
       operationId: listArtifactRecords
+      x-qits-raw: "its parameters meta.<key> have no names of their own"
       parameters:
       - name: repo
         in: path
@@ -1670,6 +1756,7 @@ paths:
       summary: "One stored file's bytes by content id, typed as uploaded; 404 when\
         \ the repository holds no record of it."
       operationId: getBlob
+      x-qits-raw: "a file"
       parameters:
       - name: id
         in: path
@@ -1707,6 +1794,7 @@ paths:
       summary: Whether the repository holds a record of the content id; its type and
         length in the headers.
       operationId: headBlob
+      x-qits-raw: "a file"
       parameters:
       - name: id
         in: path
@@ -1758,6 +1846,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Android packages
       tags:
       - Apk Browse Controller
@@ -1792,6 +1892,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: "Versions, newest first by publish time"
       tags:
       - Apk Browse Controller
@@ -1821,6 +1933,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Daemons
       tags:
       - Daemon Browse Controller
@@ -1871,6 +1995,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Versions
       tags:
       - Daemon Browse Controller
@@ -1900,6 +2036,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Sites
       tags:
       - Docs Browse Controller
@@ -1951,6 +2099,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Versions
       tags:
       - Docs Browse Controller
@@ -1993,6 +2153,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Images
       tags:
       - Image Browse Controller
@@ -2071,6 +2243,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type, or a filter that cannot be read"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Manifests
       tags:
       - Image Browse Controller
@@ -2150,6 +2334,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type, or a filter that cannot be read"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Tags
       tags:
       - Image Browse Controller
@@ -2179,6 +2375,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Packages
       tags:
       - Maven Browse Controller
@@ -2229,6 +2437,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Versions
       tags:
       - Maven Browse Controller
@@ -2258,6 +2478,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Packages
       tags:
       - Package Browse Controller
@@ -2308,6 +2540,18 @@ paths:
           description: Not Authorized
         "403":
           description: Not Allowed
+        "400":
+          description: "The repository is of another type"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: "No such repository"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
       summary: Versions
       tags:
       - Package Browse Controller
@@ -2795,6 +3039,7 @@ components:
           type: string
     ApplicationPurgeReport:
       type: object
+      required: [application, removed]
       properties:
         application:
           type: string
@@ -2804,6 +3049,7 @@ components:
             $ref: "#/components/schemas/PurgedPackage"
     ArtifactRecordDto:
       type: object
+      required: [id, repository, mediatype, size, createdAt, accessedAt, metadata]
       properties:
         id:
           type: string
@@ -2817,13 +3063,16 @@ components:
         createdAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
         metadata:
           type: object
           additionalProperties:
             type: string
     ApkSummary:
       type: object
+      required: [name, versionCount, latestVersion, latestVersionCode, latestPublishedAt, sizeBytes]
       properties:
         name:
           type: string
@@ -2842,6 +3091,8 @@ components:
           format: int64
     ApkVersionSummary:
       type: object
+      required: [version, versionCode, digest, sizeBytes, certificateSha256, publishedAt,
+        accessedAt]
       properties:
         version:
           type: string
@@ -2858,9 +3109,12 @@ components:
         publishedAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
     DaemonSummary:
       type: object
+      required: [name, versionCount, latestVersion, latestPublishedAt, sizeBytes]
       properties:
         name:
           type: string
@@ -2876,6 +3130,7 @@ components:
           format: int64
     DaemonVersionSummary:
       type: object
+      required: [version, digest, sizeBytes, publishedAt, accessedAt]
       properties:
         version:
           type: string
@@ -2887,9 +3142,12 @@ components:
         publishedAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
     DocsSiteSummary:
       type: object
+      required: [name, versionCount, latestVersion, latestPublishedAt, sizeBytes]
       properties:
         name:
           type: string
@@ -2905,6 +3163,7 @@ components:
           format: int64
     DocsVersionSummary:
       type: object
+      required: [version, fileCount, sizeBytes, publishedAt, accessedAt, metadata]
       properties:
         version:
           type: string
@@ -2917,13 +3176,17 @@ components:
         publishedAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
         metadata:
           type: object
           additionalProperties:
             type: string
     GcDiskReport:
       type: object
+      required: [state, blobTablesBytesBefore, blobTablesBytesAfter, databaseBytesBefore,
+        databaseBytesAfter, segmentsDrained, segmentsDropped, segmentsHeld, bytesMoved]
       properties:
         state:
           type: string
@@ -2953,6 +3216,7 @@ components:
           format: int64
     GcIdentity:
       type: object
+      required: [repository, identity, rule]
       properties:
         repository:
           type: string
@@ -2962,6 +3226,7 @@ components:
           type: string
     GcWarning:
       type: object
+      required: [type, repository, identity, problem, action]
       properties:
         type:
           type: string
@@ -2976,12 +3241,13 @@ components:
           description: What the GC did about it.
           type: string
     GcSuppliedPins:
+      # Read as it was sent: what a mistake answers depends on it (internal/gc/pins).
+      x-qits-raw: true
       description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs, and every member is required: a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
       type: object
       properties:
         pins:
-          type: object
-          nullable: true
+          type: [object, "null"]
           properties:
             deployments:
               description: The answer of qits-deployments' GET /deployments/api/pins. Never empty.
@@ -3000,6 +3266,7 @@ components:
               type: object
     GcPinSource:
       type: object
+      required: [source, url, answered, outcome, readAt, tookMillis, pinCount, keeps]
       properties:
         source:
           type: string
@@ -3023,6 +3290,8 @@ components:
             type: string
     GcPlanReport:
       type: object
+      required: [summary, generatedAt, dryRun, graceWindow, executable, pinFailures, pins,
+        configuration, types, repositories, sweep, untouchable]
       properties:
         summary:
           $ref: "#/components/schemas/GcPlanSummary"
@@ -3065,6 +3334,8 @@ components:
             $ref: "#/components/schemas/GcWarning"
     GcPlanSummary:
       type: object
+      required: [executable, headline, identitiesCondemned, blobsSweepable, reclaimableBytes,
+        reclaimable, withheldByGraceWindow, types]
       properties:
         executable:
           type: boolean
@@ -3090,6 +3361,7 @@ components:
             type: string
     GcRepositoriesPlanResponse:
       type: object
+      required: [generatedAt, executable, pinFailures, graceWindow, repositories]
       properties:
         generatedAt:
           $ref: "#/components/schemas/Instant"
@@ -3107,17 +3379,19 @@ components:
             $ref: "#/components/schemas/GcRepositoryPlanSummary"
     GcRepositoryPlanSummary:
       type: object
+      required: [repository, type, strategy, note, error, identitiesCondemned, identitiesKept,
+        blobsSweepable, reclaimableBytes, withheldByGraceWindow, withheldBytes]
       properties:
         repository:
           type: string
         type:
           type: string
         strategy:
-          type: string
+          type: [string, "null"]
         note:
-          type: string
+          type: [string, "null"]
         error:
-          type: string
+          type: [string, "null"]
         identitiesCondemned:
           type: integer
           format: int32
@@ -3138,6 +3412,8 @@ components:
           format: int64
     GcSweepOutcome:
       type: object
+      required: [blobsUnlinked, bytesReclaimed, withheldByGraceWindow, withheldBytes,
+        stillReferenced, alreadyGone, unlinkedBlobIds]
       properties:
         blobsUnlinked:
           type: integer
@@ -3163,6 +3439,7 @@ components:
             type: string
     GcSweepPlan:
       type: object
+      required: [blobCount, reclaimableBytes, withheldByGraceWindow, withheldBytes, blobIds]
       properties:
         blobCount:
           type: integer
@@ -3182,6 +3459,8 @@ components:
             type: string
     GcSweepReport:
       type: object
+      required: [executedAt, dryRun, graceWindow, aborted, pins, types, sweep, disk, untouchable,
+        runId]
       properties:
         executedAt:
           $ref: "#/components/schemas/Instant"
@@ -3190,7 +3469,7 @@ components:
         graceWindow:
           type: string
         aborted:
-          type: string
+          type: [string, "null"]
         pins:
           type: array
           items:
@@ -3202,7 +3481,9 @@ components:
         sweep:
           $ref: "#/components/schemas/GcSweepOutcome"
         disk:
-          $ref: "#/components/schemas/GcDiskReport"
+          oneOf:
+          - $ref: "#/components/schemas/GcDiskReport"
+          - type: "null"
         untouchable:
           $ref: "#/components/schemas/GcUntouchablePool"
         runId:
@@ -3214,26 +3495,29 @@ components:
             $ref: "#/components/schemas/GcWarning"
     GcTypeConfiguration:
       type: object
+      required: [type, strategy, window, rule]
       properties:
         type:
           type: string
         strategy:
-          type: string
+          type: [string, "null"]
         window:
-          type: string
+          type: [string, "null"]
         rule:
           type: string
     GcTypePlan:
       type: object
+      required: [type, strategy, note, error, dead, kept, blobsReleased, blobsSweepable,
+        reclaimableBytes]
       properties:
         type:
           type: string
         strategy:
-          type: string
+          type: [string, "null"]
         note:
-          type: string
+          type: [string, "null"]
         error:
-          type: string
+          type: [string, "null"]
         dead:
           type: array
           items:
@@ -3253,15 +3537,16 @@ components:
           format: int64
     GcTypeSweepResult:
       type: object
+      required: [type, strategy, note, error, deleted, withheldByGraceWindow]
       properties:
         type:
           type: string
         strategy:
-          type: string
+          type: [string, "null"]
         note:
-          type: string
+          type: [string, "null"]
         error:
-          type: string
+          type: [string, "null"]
         deleted:
           type: array
           items:
@@ -3272,6 +3557,7 @@ components:
             $ref: "#/components/schemas/GcIdentity"
     GcUntouchablePool:
       type: object
+      required: [reason, blobCount, bytes, blobIds]
       properties:
         reason:
           type: string
@@ -3285,8 +3571,61 @@ components:
           type: array
           items:
             type: string
+        orphans:
+          description: The orphan sweep's own figures. Absent on an aborted run.
+          $ref: "#/components/schemas/GcOrphanReport"
+    GcOrphanReport:
+      description: "What the orphan sweep found on the volume: files that no row names, and rows whose file is missing."
+      type: object
+      required: [filesWithoutRow, filesWithoutRowBytes, removed, removedBytes,
+        withheldByGraceWindow, withheldBytes, unowned, unownedBytes, removedPaths, rowsWithoutFile,
+        truncated, error]
+      properties:
+        filesWithoutRow:
+          type: integer
+          format: int32
+        filesWithoutRowBytes:
+          type: integer
+          format: int64
+        removed:
+          type: integer
+          format: int32
+        removedBytes:
+          type: integer
+          format: int64
+        withheldByGraceWindow:
+          type: integer
+          format: int32
+        withheldBytes:
+          type: integer
+          format: int64
+        unowned:
+          type: integer
+          format: int32
+        unownedBytes:
+          type: integer
+          format: int64
+        removedPaths:
+          type: array
+          items:
+            type: string
+        rowsWithoutFile:
+          type: array
+          items:
+            type: string
+        truncated:
+          type: boolean
+        error:
+          type: [string, "null"]
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
     ImageManifestSummary:
       type: object
+      required: [digest, mediaType, sizeBytes, createdAt, accessedAt, tags]
       properties:
         digest:
           type: string
@@ -3298,13 +3637,16 @@ components:
         createdAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
         tags:
           type: array
           items:
             type: string
     ImageSummary:
       type: object
+      required: [name, tagCount, manifestCount, sizeBytes]
       properties:
         name:
           type: string
@@ -3319,6 +3661,7 @@ components:
           format: int64
     ImageTagSummary:
       type: object
+      required: [tag, digest, sizeBytes, createdAt, accessedAt]
       properties:
         tag:
           type: string
@@ -3330,14 +3673,19 @@ components:
         createdAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
     Instant:
       type: string
       format: date-time
+      # Written with 0, 3 or 6 digits of the second, which Go's time.Time does not.
+      x-qits-raw: true
       examples:
       - 2022-03-10T16:15:50Z
     ListApkVersionsResponse:
       type: object
+      required: [versions]
       properties:
         versions:
           type: array
@@ -3345,6 +3693,7 @@ components:
             $ref: "#/components/schemas/ApkVersionSummary"
     ListApksResponse:
       type: object
+      required: [apks]
       properties:
         apks:
           type: array
@@ -3352,6 +3701,7 @@ components:
             $ref: "#/components/schemas/ApkSummary"
     ListBlobsResponse:
       type: object
+      required: [records]
       properties:
         records:
           type: array
@@ -3359,6 +3709,7 @@ components:
             $ref: "#/components/schemas/ArtifactRecordDto"
     ListDaemonVersionsResponse:
       type: object
+      required: [versions]
       properties:
         versions:
           type: array
@@ -3366,6 +3717,7 @@ components:
             $ref: "#/components/schemas/DaemonVersionSummary"
     ListDaemonsResponse:
       type: object
+      required: [daemons]
       properties:
         daemons:
           type: array
@@ -3373,6 +3725,7 @@ components:
             $ref: "#/components/schemas/DaemonSummary"
     ListDocsSitesResponse:
       type: object
+      required: [sites]
       properties:
         sites:
           type: array
@@ -3380,6 +3733,7 @@ components:
             $ref: "#/components/schemas/DocsSiteSummary"
     ListDocsVersionsResponse:
       type: object
+      required: [versions]
       properties:
         versions:
           type: array
@@ -3387,6 +3741,7 @@ components:
             $ref: "#/components/schemas/DocsVersionSummary"
     ListImagesResponse:
       type: object
+      required: [images]
       properties:
         images:
           type: array
@@ -3394,6 +3749,7 @@ components:
             $ref: "#/components/schemas/ImageSummary"
     ListManifestsResponse:
       type: object
+      required: [manifests]
       properties:
         manifests:
           type: array
@@ -3401,6 +3757,7 @@ components:
             $ref: "#/components/schemas/ImageManifestSummary"
     ListMavenPackagesResponse:
       type: object
+      required: [packages]
       properties:
         packages:
           type: array
@@ -3408,6 +3765,7 @@ components:
             $ref: "#/components/schemas/MavenPackageSummary"
     ListMavenVersionsResponse:
       type: object
+      required: [versions]
       properties:
         versions:
           type: array
@@ -3415,6 +3773,7 @@ components:
             $ref: "#/components/schemas/MavenVersionSummary"
     ListNpmPackagesResponse:
       type: object
+      required: [packages]
       properties:
         packages:
           type: array
@@ -3422,6 +3781,7 @@ components:
             $ref: "#/components/schemas/PackageSummary"
     ListNpmVersionsResponse:
       type: object
+      required: [versions]
       properties:
         versions:
           type: array
@@ -3429,6 +3789,7 @@ components:
             $ref: "#/components/schemas/PackageVersionSummary"
     InventoryDigestsPage:
       type: object
+      required: [digests, next]
       properties:
         digests:
           type: array
@@ -3436,11 +3797,11 @@ components:
             type: string
           description: "sha256:<hex>, in order"
         next:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The after of the next page; null on the last page
     InventoryFilesPage:
       type: object
+      required: [paths, next]
       properties:
         paths:
           type: array
@@ -3448,11 +3809,11 @@ components:
             type: string
           description: "URL paths such as /artifacts/maven/maven/org/x/lib/1.0/lib-1.0.jar, in order"
         next:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The after of the next page; null on the last page
     ListReleaseOriginsResponse:
       type: object
+      required: [origins]
       properties:
         origins:
           type: array
@@ -3460,6 +3821,7 @@ components:
             $ref: "#/components/schemas/ReleaseOriginSummary"
     ListRepositoriesResponse:
       type: object
+      required: [repositories]
       properties:
         repositories:
           type: array
@@ -3467,6 +3829,7 @@ components:
             $ref: "#/components/schemas/RepositorySummary"
     ListTagsResponse:
       type: object
+      required: [tags]
       properties:
         tags:
           type: array
@@ -3474,6 +3837,7 @@ components:
             $ref: "#/components/schemas/ImageTagSummary"
     MavenPackageSummary:
       type: object
+      required: [name, versionCount, sizeBytes]
       properties:
         name:
           type: string
@@ -3485,6 +3849,7 @@ components:
           format: int64
     MavenVersionSummary:
       type: object
+      required: [version, files, sizeBytes, publishedAt]
       properties:
         version:
           type: string
@@ -3499,6 +3864,7 @@ components:
           $ref: "#/components/schemas/Instant"
     PackageSummary:
       type: object
+      required: [name, versionCount, latest]
       properties:
         name:
           type: string
@@ -3506,9 +3872,10 @@ components:
           type: integer
           format: int64
         latest:
-          type: string
+          type: [string, "null"]
     PackageVersionSummary:
       type: object
+      required: [version, tarballSizeBytes, publishedAt, accessedAt, distTags]
       properties:
         version:
           type: string
@@ -3518,13 +3885,16 @@ components:
         publishedAt:
           $ref: "#/components/schemas/Instant"
         accessedAt:
-          $ref: "#/components/schemas/Instant"
+          oneOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
         distTags:
           type: array
           items:
             type: string
     PurgedPackage:
       type: object
+      required: [type, repository, name, versions]
       properties:
         type:
           type: string
@@ -3538,6 +3908,8 @@ components:
             type: string
     ReleaseOriginSummary:
       type: object
+      required: [packageType, packageName, version, releaseRequestQualifiedId, repositoryName,
+        recordedAt]
       properties:
         packageType:
           type: string
@@ -3546,13 +3918,14 @@ components:
         version:
           type: string
         releaseRequestQualifiedId:
-          type: string
+          type: [string, "null"]
         repositoryName:
-          type: string
+          type: [string, "null"]
         recordedAt:
           $ref: "#/components/schemas/Instant"
     RepositorySummary:
       type: object
+      required: [name, type, createdAt, itemCount, sizeBytes]
       properties:
         name:
           type: string
@@ -3568,6 +3941,9 @@ components:
           format: int64
     StoreSummary:
       type: object
+      required: [ociPerImageSumBytes, ociUnionBytes, ociMirrorBytes, orphanBytes,
+        npmPublishedBytes, npmProxyTarballBytes, npmProxyPackumentBytes, mavenPublishedBytes,
+        mavenProxyBytes, daemonBinaryBytes, docsBytes, sbomBytes, goModuleBytes, diskTotalBytes]
       properties:
         ociPerImageSumBytes:
           type: integer
@@ -3613,6 +3989,8 @@ components:
           format: int64
     MirrorBlobs:
       type: object
+      required: [reclaimable, reclaimableBytes, unlinked, reclaimedBytes, withheld, withheldBytes,
+        stillReferenced, alreadyGone]
       properties:
         reclaimable:
           type: integer
@@ -3640,6 +4018,7 @@ components:
           format: int32
     MirrorCachedPackageRow:
       type: object
+      required: [name, versions, sizeBytes, lastAccessedAt]
       properties:
         name:
           type: string
@@ -3651,11 +4030,11 @@ components:
           type: integer
           format: int64
         lastAccessedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
     MirrorCachedPackageVersionRow:
       type: object
+      required: [version, labels, files, sizeBytes, cachedAt, lastAccessedAt]
       properties:
         version:
           type: string
@@ -3674,11 +4053,11 @@ components:
           type: string
           format: date-time
         lastAccessedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
     MirrorEvicted:
       type: object
+      required: [repository, path, kind, rowsRemoved]
       properties:
         repository:
           type: string
@@ -3691,6 +4070,7 @@ components:
           format: int64
     MirrorListPackagesResponse:
       type: object
+      required: [repository, packages]
       properties:
         repository:
           $ref: "#/components/schemas/MirrorRepositoryRow"
@@ -3700,6 +4080,7 @@ components:
             $ref: "#/components/schemas/MirrorCachedPackageRow"
     MirrorListRepositoriesResponse:
       type: object
+      required: [repositories]
       properties:
         repositories:
           type: array
@@ -3707,6 +4088,7 @@ components:
             $ref: "#/components/schemas/MirrorRepositoryRow"
     MirrorListUpstreamsResponse:
       type: object
+      required: [upstreams]
       properties:
         upstreams:
           type: array
@@ -3714,6 +4096,7 @@ components:
             $ref: "#/components/schemas/MirrorOciUpstreamRow"
     MirrorOciUpstreamRow:
       type: object
+      required: [host, namespace, cachedImages, createdAt]
       properties:
         host:
           type: string
@@ -3727,6 +4110,7 @@ components:
           format: date-time
     MirrorPins:
       type: object
+      required: [supplied, images]
       properties:
         supplied:
           type: boolean
@@ -3735,22 +4119,22 @@ components:
           format: int32
     MirrorRepositoryRow:
       type: object
+      required: [name, type, upstream, createdAt, evictionWindow]
       properties:
         name:
           type: string
         type:
           type: string
         upstream:
-          type: string
-          nullable: true
+          type: [string, "null"]
         createdAt:
           type: string
           format: date-time
         evictionWindow:
-          type: string
-          nullable: true
+          type: [string, "null"]
     MirrorSweepReport:
       type: object
+      required: [startedAt, dryRun, pins, types, blobs, summary]
       properties:
         startedAt:
           type: string
@@ -3769,12 +4153,13 @@ components:
           type: string
     MirrorTypeLine:
       type: object
+      required: [type, window, condemned, superseded, unpinned, deleted, kept, pinned, withheld,
+        errors, failure, note]
       properties:
         type:
           type: string
         window:
-          type: string
-          nullable: true
+          type: [string, "null"]
         condemned:
           type: integer
           format: int32
@@ -3801,11 +4186,9 @@ components:
           items:
             type: string
         failure:
-          type: string
-          nullable: true
+          type: [string, "null"]
         note:
-          type: string
-          nullable: true
+          type: [string, "null"]
     UploadResult:
       type: object
       properties:

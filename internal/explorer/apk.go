@@ -1,36 +1,24 @@
 package explorer
 
 import (
-	"net/http"
+	"context"
+	"strings"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
 
 // apkJSON is one Android package of listApks (qits-4176). The latest
 // version is the one published last, as the public "latest" serves.
 // SizeBytes counts the same bytes of two versions once.
-type apkJSON struct {
-	Name              string  `json:"name"`
-	VersionCount      int64   `json:"versionCount"`
-	LatestVersion     string  `json:"latestVersion"`
-	LatestVersionCode int64   `json:"latestVersionCode"`
-	LatestPublishedAt instant `json:"latestPublishedAt"`
-	SizeBytes         int64   `json:"sizeBytes"`
-}
+type apkJSON = apigen.ApkSummary
 
 // apkVersionJSON is one version of listApkVersions. Digest is
 // sha256:<hex>; CertificateSha256 is the signing certificate's SHA-256,
 // 64 lower-case hex characters.
-type apkVersionJSON struct {
-	Version           string   `json:"version"`
-	VersionCode       int64    `json:"versionCode"`
-	Digest            string   `json:"digest"`
-	SizeBytes         int64    `json:"sizeBytes"`
-	CertificateSha256 string   `json:"certificateSha256"`
-	PublishedAt       instant  `json:"publishedAt"`
-	AccessedAt        *instant `json:"accessedAt"`
-}
+type apkVersionJSON = apigen.ApkVersionSummary
 
 func apkVersionOf(e apk.Entry) apkVersionJSON {
 	return apkVersionJSON{
@@ -59,26 +47,43 @@ func foldApks(entries []apk.Entry) []apkJSON {
 	return out
 }
 
-// apks is listApks: the Android packages of a repository, by name.
-func (h *handlers) apks(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repository(w, r, repositories.APKPackages)
-	if !ok {
-		return
+// ListApks is: the Android packages of a repository, by name.
+func (h *handlers) ListApks(ctx context.Context, call apigen.ListApksCall) (none apigen.ListApksAnswer, _ error) {
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.APKPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListApks404(refused.why), nil
+	case refused != nil:
+		return apigen.ListApks400(refused.why), nil
 	}
-	entries, err := apk.List(r.Context(), h.d.DB, repo)
-	h.finish(w, r, "listing the apks of "+repo, map[string]any{"apks": foldApks(entries)}, err)
+	entries, err := apk.List(ctx, h.d.DB, repo)
+	if err != nil {
+		return none, &app.Failure{What: "listing the apks of " + repo, Err: err}
+	}
+	return apigen.ListApks200(apigen.ListApksResponse{Apks: foldApks(entries)}), nil
 }
 
-// apkVersions is listApkVersions: the versions of one package, newest first.
-func (h *handlers) apkVersions(w http.ResponseWriter, r *http.Request, name string) {
-	repo, ok := h.repository(w, r, repositories.APKPackages)
-	if !ok {
-		return
+// ListApkVersions is: the versions of one package, newest first.
+func (h *handlers) ListApkVersions(ctx context.Context, call apigen.ListApkVersionsCall) (none apigen.ListApkVersionsAnswer, _ error) {
+	name := strings.ReplaceAll(call.Apk(), "\x00", "?") // "?" is in no apk name
+	repo, refused, err := h.repository(ctx, call.Repo(), repositories.APKPackages)
+	switch {
+	case err != nil:
+		return none, err
+	case refused != nil && refused.missing:
+		return apigen.ListApkVersions404(refused.why), nil
+	case refused != nil:
+		return apigen.ListApkVersions400(refused.why), nil
 	}
-	entries, err := apk.Versions(r.Context(), h.d.DB, repo, name)
+	entries, err := apk.Versions(ctx, h.d.DB, repo, name)
 	list := make([]apkVersionJSON, 0, len(entries))
 	for _, e := range entries {
 		list = append(list, apkVersionOf(e))
 	}
-	h.finish(w, r, "listing the versions of apk "+name, map[string]any{"versions": list}, err)
+	if err != nil {
+		return none, &app.Failure{What: "listing the versions of apk " + name, Err: err}
+	}
+	return apigen.ListApkVersions200(apigen.ListApkVersionsResponse{Versions: list}), nil
 }

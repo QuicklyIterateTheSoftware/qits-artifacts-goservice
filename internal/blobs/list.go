@@ -8,23 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 )
 
 // recordJSON is one record on the wire, in the Java service's key order.
-type recordJSON struct {
-	ID         string            `json:"id"`
-	Repository string            `json:"repository"`
-	MediaType  string            `json:"mediatype"`
-	Size       int64             `json:"size"`
-	CreatedAt  string            `json:"createdAt"`
-	AccessedAt *string           `json:"accessedAt"`
-	Metadata   map[string]string `json:"metadata"`
-}
+type recordJSON = apigen.ArtifactRecordDto
 
-type listJSON struct {
-	Records []recordJSON `json:"records"`
-}
+type listJSON = apigen.ListBlobsResponse
 
 // filter is the parsed query of the list route (14.1.6).
 type filter struct {
@@ -140,8 +131,8 @@ func (f filter) matches(l listed) bool {
 
 func localListed(rec Record) listed {
 	l := listed{created: rec.CreatedAt, accessed: rec.AccessedAt, rowID: rec.rowID}
-	l.json = recordJSON{ID: rec.BlobID, Repository: rec.Repository, MediaType: rec.MediaType, Size: rec.SizeBytes,
-		CreatedAt: httpkit.Instant(rec.CreatedAt), Metadata: rec.Meta}
+	l.json = recordJSON{ID: rec.BlobID, Repository: rec.Repository, Mediatype: rec.MediaType, Size: rec.SizeBytes,
+		CreatedAt: httpkit.APIInstant(rec.CreatedAt), Metadata: rec.Meta}
 	return l
 }
 
@@ -187,10 +178,7 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 			}
 			groups[group] = true
 		}
-		if l.accessed != nil {
-			s := httpkit.Instant(*l.accessed)
-			l.json.AccessedAt = &s
-		}
+		l.json.AccessedAt = httpkit.APIInstantOrNull(l.accessed)
 		if l.json.Metadata == nil {
 			l.json.Metadata = map[string]string{}
 		}

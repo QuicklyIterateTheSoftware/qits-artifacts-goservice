@@ -29,13 +29,15 @@
 package inventory
 
 import (
-	"net/http"
+	"context"
+	"errors"
 	"strconv"
 	"strings"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // MaxLimit is the largest page, and the page when no limit is asked for.
@@ -56,81 +58,74 @@ func Family() app.Family {
 // Register registers the two lists. The four read roles may read them; the
 // node mirror's credential holds qits:agent.
 func Register(mux app.Mux, d *app.Deps) {
-	mux.Handle("GET /artifacts/api/inventory/files", d.Read(files(d)))
-	mux.Handle("GET /artifacts/api/inventory/digests", d.Read(digests(d)))
-}
-
-type filesPage struct {
-	Paths []string `json:"paths"`
-	Next  *string  `json:"next"`
-}
-
-type digestsPage struct {
-	Digests []string `json:"digests"`
-	Next    *string  `json:"next"`
-}
-
-func files(d *app.Deps) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		after, limit, ok := page(w, r)
-		if !ok {
-			return
-		}
-		rows, err := d.Queries().InventoryFiles(r.Context(), store.InventoryFilesParams{
-			After: strings.TrimPrefix(after, urlPrefix), MaxRows: int32(limit + 1)})
-		if err != nil {
-			d.Fail(w, r, "list the stored files", err)
-			return
-		}
-		rows, next := cut(rows, limit)
-		out := filesPage{Paths: make([]string, 0, len(rows))}
-		for _, p := range rows {
-			out.Paths = append(out.Paths, urlPrefix+p)
-		}
-		if next {
-			out.Next = &out.Paths[len(out.Paths)-1]
-		}
-		httpkit.JSON(w, http.StatusOK, out)
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{
+		apigen.OpListInventoryFiles:   app.ReadRoles,
+		apigen.OpListInventoryDigests: app.ReadRoles,
 	})
+	apigen.RegisterInventory(mux, lists{d}, gate, d.Failed, apicall.Options{NoNewline: true, ContentLength: true})
 }
 
-func digests(d *app.Deps) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		after, limit, ok := page(w, r)
-		if !ok {
-			return
-		}
-		rows, err := d.Queries().InventoryDigests(r.Context(), store.InventoryDigestsParams{
-			After: after, MaxRows: int32(limit + 1)})
-		if err != nil {
-			d.Fail(w, r, "list the image digests", err)
-			return
-		}
-		rows, next := cut(rows, limit)
-		out := digestsPage{Digests: rows}
-		if out.Digests == nil {
-			out.Digests = []string{}
-		}
-		if next {
-			out.Next = &out.Digests[len(out.Digests)-1]
-		}
-		httpkit.JSON(w, http.StatusOK, out)
-	})
-}
+type lists struct{ d *app.Deps }
 
-// page reads the cursor and the limit. It writes a refusal itself.
-func page(w http.ResponseWriter, r *http.Request) (after string, limit int, ok bool) {
-	q := r.URL.Query()
-	limit = MaxLimit
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 {
-			httpkit.Message(w, http.StatusBadRequest, "limit must be a whole number from 1 to "+strconv.Itoa(MaxLimit))
-			return "", 0, false
-		}
-		limit = min(n, MaxLimit)
+func (l lists) ListInventoryFiles(ctx context.Context, call apigen.ListInventoryFilesCall) (none apigen.ListInventoryFilesAnswer, _ error) {
+	limit, err := limitOf(call.Limit())
+	if err != nil {
+		return apigen.ListInventoryFiles400(apigen.Message{Message: err.Error()}), nil
 	}
-	return q.Get("after"), limit, true
+	rows, err := l.d.Queries().InventoryFiles(ctx, store.InventoryFilesParams{
+		After: strings.TrimPrefix(call.After(), urlPrefix), MaxRows: int32(limit + 1)})
+	if err != nil {
+		return none, &app.Failure{What: "list the stored files", Err: err}
+	}
+	rows, next := cut(rows, limit)
+	out := apigen.InventoryFilesPage{Paths: make([]string, 0, len(rows))}
+	for _, p := range rows {
+		out.Paths = append(out.Paths, urlPrefix+p)
+	}
+	if next {
+		out.Next = &out.Paths[len(out.Paths)-1]
+	}
+	return apigen.ListInventoryFiles200(out), nil
+}
+
+func (l lists) ListInventoryDigests(ctx context.Context, call apigen.ListInventoryDigestsCall) (none apigen.ListInventoryDigestsAnswer, _ error) {
+	limit, err := limitOf(call.Limit())
+	if err != nil {
+		return apigen.ListInventoryDigests400(apigen.Message{Message: err.Error()}), nil
+	}
+	rows, err := l.d.Queries().InventoryDigests(ctx, store.InventoryDigestsParams{After: call.After(), MaxRows: int32(limit + 1)})
+	if err != nil {
+		return none, &app.Failure{What: "list the image digests", Err: err}
+	}
+	rows, next := cut(rows, limit)
+	out := apigen.InventoryDigestsPage{Digests: rows}
+	if out.Digests == nil {
+		out.Digests = []string{}
+	}
+	if next {
+		out.Next = &out.Digests[len(out.Digests)-1]
+	}
+	return apigen.ListInventoryDigests200(out), nil
+}
+
+// limitOf is the page's size: the largest without a limit, and for one that is larger.
+func limitOf(asked *int32, err error) (int, error) {
+	limit := MaxLimit
+	var wrong *apicall.ParameterError
+	switch {
+	case asked != nil:
+		limit = int(*asked)
+	case errors.Is(err, apicall.ErrEmpty):
+	case errors.As(err, &wrong):
+		limit, err = strconv.Atoi(wrong.Value) // a number above int32
+		if err != nil {
+			limit = 0
+		}
+	}
+	if limit < 1 {
+		return 0, errors.New("limit must be a whole number from 1 to " + strconv.Itoa(MaxLimit))
+	}
+	return min(limit, MaxLimit), nil
 }
 
 // cut keeps the first limit rows of a read of limit+1, and says whether a

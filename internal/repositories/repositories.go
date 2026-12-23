@@ -15,10 +15,12 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
+	"qits.wohlben.eu/qits-integrations-golib/apicall"
 )
 
 // Family is this package's entry in internal/families.
@@ -33,7 +35,8 @@ func Family() app.Family {
 // Register registers the two routes.
 func Register(mux app.Mux, d *app.Deps) {
 	h := &handlers{d}
-	mux.Handle("GET /artifacts/api/repositories", d.Read(http.HandlerFunc(h.list)))
+	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{apigen.OpListRepositories: app.ReadRoles})
+	apigen.RegisterRepositoryController(mux, h, gate, d.Failed, apicall.Options{NoNewline: true, ContentLength: true})
 	mux.Handle("PUT /artifacts/api/repositories/{repo}", d.Roles(app.RoleSystem)(http.HandlerFunc(h.ensure)))
 }
 
@@ -140,6 +143,7 @@ func FindAny(ctx context.Context, db store.DBTX, name string, wants ...Type) (st
 	}
 	return store.Repository{}, Type{}, ErrWrongType
 }
+
 // Path builds a file's path on the volume: <type dir>/<repository>/<segments...>.
 // A segment may not hold a slash; pass each path level as its own segment.
 // It returns blobfs.ErrBadPath for a name that is not safe as a file name.
@@ -153,12 +157,6 @@ type repositoryJSON struct {
 	Name      string `json:"name"`
 	Type      string `json:"type"`
 	CreatedAt string `json:"createdAt"`
-}
-
-type summaryJSON struct {
-	repositoryJSON
-	ItemCount int64  `json:"itemCount"`
-	SizeBytes *int64 `json:"sizeBytes"`
 }
 
 func describe(row store.Repository) repositoryJSON {
@@ -192,26 +190,23 @@ func (h *handlers) ensure(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// list is GET /artifacts/api/repositories: every repository of a registered
-// type, by name, with its item count and size.
-func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+// ListRepositories is every repository of a registered type, by name, with its
+// item count and size.
+func (h *handlers) ListRepositories(ctx context.Context, _ apigen.ListRepositoriesCall) (none apigen.ListRepositoriesAnswer, _ error) {
 	q := h.d.Queries()
 	rows, err := q.ListRepositories(ctx)
 	if err != nil {
-		h.d.Fail(w, r, "listing the repositories", err)
-		return
+		return none, &app.Failure{What: "listing the repositories", Err: err}
 	}
 	totals, err := q.RepositoryFileTotals(ctx)
 	if err != nil {
-		h.d.Fail(w, r, "counting the stored files", err)
-		return
+		return none, &app.Failure{What: "counting the stored files", Err: err}
 	}
 	files := map[string]store.RepositoryFileTotalsRow{}
 	for _, t := range totals {
 		files[t.Repository] = t
 	}
-	out := make([]summaryJSON, 0, len(rows))
+	out := make([]apigen.RepositorySummary, 0, len(rows))
 	for _, row := range rows {
 		t, ok := TypeOf(row.Type)
 		if !ok || t.Proxy {
@@ -220,11 +215,12 @@ func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
 		items, size := files[row.Name].Files, files[row.Name].Bytes
 		if count := h.d.CounterOf(row.Type); count != nil {
 			if items, size, err = count(ctx, row.Name); err != nil {
-				h.d.Fail(w, r, "counting repository "+row.Name, err)
-				return
+				return none, &app.Failure{What: "counting repository " + row.Name, Err: err}
 			}
 		}
-		out = append(out, summaryJSON{describe(row), items, &size})
+		out = append(out, apigen.RepositorySummary{
+			Name: row.Name, Type: t.Wire(), CreatedAt: httpkit.APIInstant(row.CreatedAt.Time), ItemCount: items, SizeBytes: size,
+		})
 	}
-	httpkit.JSON(w, http.StatusOK, map[string]any{"repositories": out})
+	return apigen.ListRepositories200(apigen.ListRepositoriesResponse{Repositories: out}), nil
 }

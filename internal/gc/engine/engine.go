@@ -20,6 +20,7 @@ import (
 	"sort"
 	"time"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
@@ -107,11 +108,7 @@ func (c Candidate) Key() Key { return Key{c.Repository, c.Identity} }
 
 // Identity is one identity in a report, with the rule that decided it
 // (GcIdentity). The field order is the wire order.
-type Identity struct {
-	Repository string `json:"repository"`
-	Identity   string `json:"identity"`
-	Rule       string `json:"rule"`
-}
+type Identity = apigen.GcIdentity
 
 // Pinned answers the rule sentence that keeps a candidate, or "".
 type Pinned func(c Candidate) string
@@ -141,15 +138,7 @@ type Plan struct {
 
 // Warning is one broken identity the GC found: a document it could not
 // read, and what it did about it.
-type Warning struct {
-	Type       string `json:"type"`
-	Repository string `json:"repository"`
-	Identity   string `json:"identity"`
-	// Problem is what was wrong.
-	Problem string `json:"problem"`
-	// Action is what the GC did: what it kept, or what it removed.
-	Action string `json:"action"`
-}
+type Warning = apigen.GcWarning
 
 // Warner is an adapter that warns about broken identities. Its PinnedBy
 // notes each; Warnings answers them for the last PinnedBy.
@@ -273,7 +262,7 @@ func OwnPlan(less func(a, b Candidate) bool, candidates []Candidate, window time
 		plan.Retained[key] = struct{}{}
 	}
 	keep := func(c Candidate, rule string) {
-		plan.Kept = append(plan.Kept, Identity{c.Repository, c.Identity, rule})
+		plan.Kept = append(plan.Kept, Identity{Repository: c.Repository, Identity: c.Identity, Rule: rule})
 		for _, b := range c.Blobs {
 			plan.Retained[b.Key] = struct{}{}
 		}
@@ -285,7 +274,7 @@ func OwnPlan(less func(a, b Candidate) bool, candidates []Candidate, window time
 			keep(c, KeptRelease)
 		} else if c.LastAccessAt.Before(cut) {
 			plan.Dead = append(plan.Dead, Dead{
-				Identity: Identity{c.Repository, c.Identity, DeadUnaccessed(window)},
+				Identity: Identity{Repository: c.Repository, Identity: c.Identity, Rule: DeadUnaccessed(window)},
 				Blobs:    c.Blobs, StampedAt: c.StampedAt,
 			})
 		} else {

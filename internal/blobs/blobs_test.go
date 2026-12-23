@@ -327,14 +327,15 @@ func TestReadAndList(t *testing.T) {
 		t.Fatalf("the list: %+v", records)
 	}
 	first := records[1]
-	if first.Repository != "ci-baselines" || first.MediaType != "image/png" || first.Size != int64(len(body)) || first.AccessedAt != nil ||
-		first.Metadata["mediatype"] != "image/png" || first.Metadata["created-at"] != first.CreatedAt || first.Metadata["git.repository.name"] != "qits-landing-app" {
+	if first.Repository != "ci-baselines" || first.Mediatype != "image/png" || first.Size != int64(len(body)) || string(first.AccessedAt) != "null" ||
+		first.Metadata["mediatype"] != "image/png" || `"`+first.Metadata["created-at"]+`"` != string(first.CreatedAt) || first.Metadata["git.repository.name"] != "qits-landing-app" {
 		t.Errorf("the record: %+v", first)
 	}
 	// The exact bytes of an answer: key order, the explicit null.
+	created := strings.Trim(string(records[0].CreatedAt), `"`)
 	_, raw := env.Request(t, "GET", base+"ci-baselines/blobs?meta.qits.path=other.png", agent, "")
 	want := `{"records":[{"id":"` + id + `","repository":"ci-baselines","mediatype":"image/png","size":` + itoa(len(body)) +
-		`,"createdAt":"` + records[0].CreatedAt + `","accessedAt":null,"metadata":{"created-at":"` + records[0].CreatedAt +
+		`,"createdAt":"` + created + `","accessedAt":null,"metadata":{"created-at":"` + created +
 		`","git.repository.name":"qits-landing-app","mediatype":"image/png","qits.path":"other.png"}}]}`
 	if raw != want {
 		t.Errorf("the list body:\n%s\nwant\n%s", raw, want)
@@ -367,7 +368,7 @@ func TestReadAndList(t *testing.T) {
 		}
 	}
 	for _, rec := range listOf(t, env, "ci-screenshots", "") {
-		if rec.AccessedAt != nil {
+		if string(rec.AccessedAt) != "null" {
 			t.Errorf("a read moved accessedAt in another repository: %+v", rec)
 		}
 	}

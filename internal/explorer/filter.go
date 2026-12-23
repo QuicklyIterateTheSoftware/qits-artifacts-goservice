@@ -1,7 +1,6 @@
 package explorer
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,14 +16,24 @@ type filter struct {
 	neverAccessed                 *bool
 }
 
+// filterCall is a call that has the filter's parameters.
+type filterCall interface {
+	AccessedAfter() string
+	AccessedBefore() string
+	CreatedAfter() string
+	CreatedBefore() string
+	MinSize() string
+	MaxSize() string
+	NeverAccessed() string
+}
+
 // parseFilter reads the filter from the query. The second value is the
 // message of the 400 when a value is not valid; the order of the checks is
 // the Java service's.
-func parseFilter(q url.Values) (filter, string) {
+func parseFilter(call filterCall) (filter, string) {
 	var f filter
 	var problem string
-	instant := func(name string) *time.Time {
-		v := q.Get(name)
+	instant := func(name, v string) *time.Time {
 		if problem != "" || strings.TrimSpace(v) == "" {
 			return nil
 		}
@@ -35,8 +44,7 @@ func parseFilter(q url.Values) (filter, string) {
 		}
 		return &t
 	}
-	number := func(name string) *int64 {
-		v := q.Get(name)
+	number := func(name, v string) *int64 {
 		if problem != "" || strings.TrimSpace(v) == "" {
 			return nil
 		}
@@ -47,13 +55,13 @@ func parseFilter(q url.Values) (filter, string) {
 		}
 		return &n
 	}
-	f.accessedAfter = instant("accessed-after")
-	f.accessedBefore = instant("accessed-before")
-	f.createdAfter = instant("created-after")
-	f.createdBefore = instant("created-before")
-	f.minSize = number("min-size")
-	f.maxSize = number("max-size")
-	if v := q.Get("never-accessed"); problem == "" && strings.TrimSpace(v) != "" {
+	f.accessedAfter = instant("accessed-after", call.AccessedAfter())
+	f.accessedBefore = instant("accessed-before", call.AccessedBefore())
+	f.createdAfter = instant("created-after", call.CreatedAfter())
+	f.createdBefore = instant("created-before", call.CreatedBefore())
+	f.minSize = number("min-size", call.MinSize())
+	f.maxSize = number("max-size", call.MaxSize())
+	if v := call.NeverAccessed(); problem == "" && strings.TrimSpace(v) != "" {
 		switch {
 		case strings.EqualFold(v, "true"):
 			yes := true
@@ -83,7 +91,7 @@ func parseFilter(q url.Values) (filter, string) {
 
 // matches says whether a row passes. A row that was never read (accessedAt
 // nil) passes no access bound.
-func (f filter) matches(size int64, createdAt time.Time, accessedAt *instant) bool {
+func (f filter) matches(size int64, createdAt time.Time, accessedAt *time.Time) bool {
 	return (f.minSize == nil || size >= *f.minSize) &&
 		(f.maxSize == nil || size <= *f.maxSize) &&
 		(f.createdAfter == nil || !createdAt.Before(*f.createdAfter)) &&

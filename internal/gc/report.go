@@ -6,9 +6,9 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 )
 
-// The reports of the GC API (java-surface.md, Part 16 section 1). The field
-// order is the wire order; a null in the Java answer is a null here. The
-// golden masters and the orchestrator's pact hold these shapes.
+// The reports of the GC API (java-surface.md, Part 16 section 1). A null in the
+// Java answer is a nil here. answers.go makes the answers of docs/openapi.yml
+// of them.
 //
 // What "blob" means here: one file of a plain family, or one blob of the OCI
 // store. Its id is the sha256 of its bytes. Two files with the same bytes
@@ -16,45 +16,45 @@ import (
 
 // planReport is the answer of GET and POST /gc/plan (GcPlanReport).
 type planReport struct {
-	Summary       planSummary         `json:"summary"`
-	GeneratedAt   string              `json:"generatedAt"`
-	DryRun        bool                `json:"dryRun"`
-	GraceWindow   string              `json:"graceWindow"`
-	Executable    bool                `json:"executable"`
-	PinFailures   []string            `json:"pinFailures"`
-	Pins          []pinSource         `json:"pins"`
-	Configuration []typeConfiguration `json:"configuration"`
-	Types         []typePlan          `json:"types"`
-	Repositories  []repositorySummary `json:"repositories"`
-	Sweep         sweepPlan           `json:"sweep"`
-	Untouchable   untouchablePool     `json:"untouchable"`
+	Summary       planSummary
+	GeneratedAt   string
+	DryRun        bool
+	GraceWindow   string
+	Executable    bool
+	PinFailures   []string
+	Pins          []pinSource
+	Configuration []typeConfiguration
+	Types         []typePlan
+	Repositories  []repositorySummary
+	Sweep         sweepPlan
+	Untouchable   untouchablePool
 	// Warnings are the broken items the plan found (not in the
 	// Java report; absent when there are none).
-	Warnings []engine.Warning `json:"warnings,omitempty"`
+	Warnings []engine.Warning
 }
 
 // planSummary is GcPlanSummary.
 type planSummary struct {
-	Executable            bool     `json:"executable"`
-	Headline              string   `json:"headline"`
-	IdentitiesCondemned   int      `json:"identitiesCondemned"`
-	BlobsSweepable        int      `json:"blobsSweepable"`
-	ReclaimableBytes      int64    `json:"reclaimableBytes"`
-	Reclaimable           string   `json:"reclaimable"`
-	WithheldByGraceWindow int      `json:"withheldByGraceWindow"`
-	Types                 []string `json:"types"`
+	Executable            bool
+	Headline              string
+	IdentitiesCondemned   int
+	BlobsSweepable        int
+	ReclaimableBytes      int64
+	Reclaimable           string
+	WithheldByGraceWindow int
+	Types                 []string
 }
 
 // pinSource is GcPinSource.
 type pinSource struct {
-	Source     string   `json:"source"`
-	URL        string   `json:"url"`
-	Answered   bool     `json:"answered"`
-	Outcome    string   `json:"outcome"`
-	ReadAt     string   `json:"readAt"`
-	TookMillis int64    `json:"tookMillis"`
-	PinCount   int      `json:"pinCount"`
-	Keeps      []string `json:"keeps"`
+	Source     string
+	URL        string
+	Answered   bool
+	Outcome    string
+	ReadAt     string
+	TookMillis int64
+	PinCount   int
+	Keeps      []string
 }
 
 func pinSources(p *pins.Pins) []pinSource {
@@ -74,49 +74,49 @@ func pinSources(p *pins.Pins) []pinSource {
 
 // typeConfiguration is GcTypeConfiguration.
 type typeConfiguration struct {
-	Type     string  `json:"type"`
-	Strategy *string `json:"strategy"`
-	Window   *string `json:"window"`
-	Rule     string  `json:"rule"`
+	Type     string
+	Strategy *string
+	Window   *string
+	Rule     string
 }
 
 // typePlan is GcTypePlan.
 type typePlan struct {
-	Type             string            `json:"type"`
-	Strategy         *string           `json:"strategy"`
-	Note             *string           `json:"note"`
-	Error            *string           `json:"error"`
-	Dead             []engine.Identity `json:"dead"`
-	Kept             []engine.Identity `json:"kept"`
-	BlobsReleased    int               `json:"blobsReleased"`
-	BlobsSweepable   int               `json:"blobsSweepable"`
-	ReclaimableBytes int64             `json:"reclaimableBytes"`
+	Type             string
+	Strategy         *string
+	Note             *string
+	Error            *string
+	Dead             []engine.Identity
+	Kept             []engine.Identity
+	BlobsReleased    int
+	BlobsSweepable   int
+	ReclaimableBytes int64
 }
 
 // repositorySummary is GcRepositoryPlanSummary.
 type repositorySummary struct {
-	Repository            string  `json:"repository"`
-	Type                  string  `json:"type"`
-	Strategy              *string `json:"strategy"`
-	Note                  *string `json:"note"`
-	Error                 *string `json:"error"`
-	IdentitiesCondemned   int     `json:"identitiesCondemned"`
-	IdentitiesKept        int     `json:"identitiesKept"`
-	BlobsSweepable        int     `json:"blobsSweepable"`
-	ReclaimableBytes      int64   `json:"reclaimableBytes"`
-	WithheldByGraceWindow int     `json:"withheldByGraceWindow"`
-	WithheldBytes         int64   `json:"withheldBytes"`
+	Repository            string
+	Type                  string
+	Strategy              *string
+	Note                  *string
+	Error                 *string
+	IdentitiesCondemned   int
+	IdentitiesKept        int
+	BlobsSweepable        int
+	ReclaimableBytes      int64
+	WithheldByGraceWindow int
+	WithheldBytes         int64
 }
 
 // sweepPlan is GcSweepPlan: what a sweep run now would remove from the
 // volume, the grace window applied. BlobIDs lists the ids of the blobs that
 // have one; a file with no row has none and is counted only (see orphans).
 type sweepPlan struct {
-	BlobCount             int      `json:"blobCount"`
-	ReclaimableBytes      int64    `json:"reclaimableBytes"`
-	WithheldByGraceWindow int      `json:"withheldByGraceWindow"`
-	WithheldBytes         int64    `json:"withheldBytes"`
-	BlobIDs               []string `json:"blobIds"`
+	BlobCount             int
+	ReclaimableBytes      int64
+	WithheldByGraceWindow int
+	WithheldBytes         int64
+	BlobIDs               []string
 }
 
 // untouchablePool is GcUntouchablePool. In the Java store it listed the
@@ -126,73 +126,73 @@ type sweepPlan struct {
 // reported here and never dropped. Orphans is the orphan sweep's own figures;
 // it is absent on an aborted run.
 type untouchablePool struct {
-	Reason    string        `json:"reason"`
-	BlobCount int           `json:"blobCount"`
-	Bytes     int64         `json:"bytes"`
-	BlobIDs   []string      `json:"blobIds"`
-	Orphans   *orphanReport `json:"orphans,omitempty"`
+	Reason    string
+	BlobCount int
+	Bytes     int64
+	BlobIDs   []string
+	Orphans   *orphanReport
 }
 
 // orphanReport is what the orphan sweep found on the volume of the plain
 // families (not in the Java report).
 type orphanReport struct {
 	// FilesWithoutRow: files on the volume that no stored_file row names.
-	FilesWithoutRow      int   `json:"filesWithoutRow"`
-	FilesWithoutRowBytes int64 `json:"filesWithoutRowBytes"`
+	FilesWithoutRow      int
+	FilesWithoutRowBytes int64
 	// Removed: those of them removed (a sweep) or that a sweep now would
 	// remove (a plan): older than the grace window.
-	Removed      int   `json:"removed"`
-	RemovedBytes int64 `json:"removedBytes"`
+	Removed      int
+	RemovedBytes int64
 	// Withheld: younger than the grace window; a publish may be on its way.
-	WithheldByGraceWindow int   `json:"withheldByGraceWindow"`
-	WithheldBytes         int64 `json:"withheldBytes"`
+	WithheldByGraceWindow int
+	WithheldBytes         int64
 	// Unowned: files in a directory that belongs to no repository row. They
 	// are never removed: nothing says whose they are.
-	Unowned      int   `json:"unowned"`
-	UnownedBytes int64 `json:"unownedBytes"`
+	Unowned      int
+	UnownedBytes int64
 	// RemovedPaths and RowsWithoutFile are volume paths, sorted, at most
 	// reportedPaths each; Truncated says that there are more.
-	RemovedPaths    []string `json:"removedPaths"`
-	RowsWithoutFile []string `json:"rowsWithoutFile"`
-	Truncated       bool     `json:"truncated"`
+	RemovedPaths    []string
+	RowsWithoutFile []string
+	Truncated       bool
 	// Error is set when the walk failed; the figures are then partial.
-	Error *string `json:"error"`
+	Error *string
 }
 
 // repositoriesReport is the answer of /gc/repositories (GcRepositoriesPlanResponse).
 type repositoriesReport struct {
-	GeneratedAt  string              `json:"generatedAt"`
-	Executable   bool                `json:"executable"`
-	PinFailures  []string            `json:"pinFailures"`
-	GraceWindow  string              `json:"graceWindow"`
-	Repositories []repositorySummary `json:"repositories"`
+	GeneratedAt  string
+	Executable   bool
+	PinFailures  []string
+	GraceWindow  string
+	Repositories []repositorySummary
 }
 
 // sweepReport is the answer of POST /gc/sweep (GcSweepReport).
 type sweepReport struct {
-	ExecutedAt  string            `json:"executedAt"`
-	DryRun      bool              `json:"dryRun"`
-	GraceWindow string            `json:"graceWindow"`
-	Aborted     *string           `json:"aborted"`
-	Pins        []pinSource       `json:"pins"`
-	Types       []typeSweepResult `json:"types"`
-	Sweep       sweepOutcome      `json:"sweep"`
-	Disk        *diskReport       `json:"disk"`
-	Untouchable untouchablePool   `json:"untouchable"`
-	RunID       string            `json:"runId"`
+	ExecutedAt  string
+	DryRun      bool
+	GraceWindow string
+	Aborted     *string
+	Pins        []pinSource
+	Types       []typeSweepResult
+	Sweep       sweepOutcome
+	Disk        *diskReport
+	Untouchable untouchablePool
+	RunID       string
 	// Warnings are the broken items the run found, and what it did about
 	// each (not in the Java report; absent when there are none). The orchestrator fails its step on any of them.
-	Warnings []engine.Warning `json:"warnings,omitempty"`
+	Warnings []engine.Warning
 }
 
 // typeSweepResult is GcTypeSweepResult.
 type typeSweepResult struct {
-	Type                  string            `json:"type"`
-	Strategy              *string           `json:"strategy"`
-	Note                  *string           `json:"note"`
-	Error                 *string           `json:"error"`
-	Deleted               []engine.Identity `json:"deleted"`
-	WithheldByGraceWindow []engine.Identity `json:"withheldByGraceWindow"`
+	Type                  string
+	Strategy              *string
+	Note                  *string
+	Error                 *string
+	Deleted               []engine.Identity
+	WithheldByGraceWindow []engine.Identity
 }
 
 // sweepOutcome is GcSweepOutcome: what the run removed from the volume.
@@ -200,13 +200,13 @@ type typeSweepResult struct {
 // the files with no row too. UnlinkedBlobIDs has the ids of those that have
 // one, in id order.
 type sweepOutcome struct {
-	BlobsUnlinked         int      `json:"blobsUnlinked"`
-	BytesReclaimed        int64    `json:"bytesReclaimed"`
-	WithheldByGraceWindow int      `json:"withheldByGraceWindow"`
-	WithheldBytes         int64    `json:"withheldBytes"`
-	StillReferenced       int      `json:"stillReferenced"`
-	AlreadyGone           int      `json:"alreadyGone"`
-	UnlinkedBlobIDs       []string `json:"unlinkedBlobIds"`
+	BlobsUnlinked         int
+	BytesReclaimed        int64
+	WithheldByGraceWindow int
+	WithheldBytes         int64
+	StillReferenced       int
+	AlreadyGone           int
+	UnlinkedBlobIDs       []string
 }
 
 // diskReport is GcDiskReport. The Java store kept bytes in Postgres and
@@ -216,15 +216,15 @@ type sweepOutcome struct {
 // the volume before and after the run, the two database figures are the size
 // of the metadata database, and the segment figures are zero.
 type diskReport struct {
-	State                 string `json:"state"`
-	BlobTablesBytesBefore int64  `json:"blobTablesBytesBefore"`
-	BlobTablesBytesAfter  int64  `json:"blobTablesBytesAfter"`
-	DatabaseBytesBefore   int64  `json:"databaseBytesBefore"`
-	DatabaseBytesAfter    int64  `json:"databaseBytesAfter"`
-	SegmentsDrained       int    `json:"segmentsDrained"`
-	SegmentsDropped       int    `json:"segmentsDropped"`
-	SegmentsHeld          int    `json:"segmentsHeld"`
-	BytesMoved            int64  `json:"bytesMoved"`
+	State                 string
+	BlobTablesBytesBefore int64
+	BlobTablesBytesAfter  int64
+	DatabaseBytesBefore   int64
+	DatabaseBytesAfter    int64
+	SegmentsDrained       int
+	SegmentsDropped       int
+	SegmentsHeld          int
+	BytesMoved            int64
 }
 
 func text(s string) *string { return &s }

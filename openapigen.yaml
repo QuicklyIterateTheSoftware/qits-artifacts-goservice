@@ -1,0 +1,74 @@
+# The routes that are no operation the generated code registers. openapigen check refuses any
+# other route registered by hand (qits-4859). The wire protocols tell the paths below their
+# mount apart themselves; docs/openapi.yml has them under x-qits-subtrees.
+exceptions:
+  - route: /artifacts/apk/
+    reason: the APK wire
+  - route: /artifacts/apk
+    reason: answers 404 at the mount of the APK wire
+  - route: /artifacts/content-hashes/
+    reason: the content-hash wire
+  - route: /artifacts/content-hashes
+    reason: answers 404 at the mount of the content-hash wire
+  - route: /artifacts/daemons/
+    reason: the daemon wire
+  - route: /artifacts/daemons
+    reason: answers 404 at the mount of the daemon wire
+  - route: /artifacts/docs/
+    reason: the docs wire
+  - route: /artifacts/docs
+    reason: answers 404 at the mount of the docs wire
+  - route: /artifacts/go/
+    reason: the Go module proxy protocol
+  - route: /artifacts/go
+    reason: answers 404 at the mount of the Go module proxy protocol
+  - route: /artifacts/huggingface/
+    reason: the Hugging Face download protocol
+  - route: /artifacts/huggingface
+    reason: answers 404 at the mount of the Hugging Face download protocol
+  - route: /artifacts/maven/
+    reason: the Maven repository protocol
+  - route: /artifacts/maven
+    reason: answers 404 at the mount of the Maven repository protocol
+  - route: /artifacts/npm/
+    reason: the npm registry protocol
+  - route: /artifacts/npm
+    reason: answers 404 at the mount of the npm registry protocol
+  - route: /artifacts/pypi/
+    reason: the PyPI simple index
+  - route: /artifacts/pypi
+    reason: answers 404 at the mount of the PyPI simple index
+  - route: /artifacts/sboms/
+    reason: the SBOM wire
+  - route: /artifacts/sboms
+    reason: answers 404 at the mount of the SBOM wire
+  - route: /v2/
+    reason: the OCI distribution protocol
+  - route: /v2
+    reason: answers for /v2/, the OCI distribution protocol
+  - route: /docs/
+    reason: the docs bundles as web pages
+  - route: /docs
+    reason: answers for /docs/, the docs pages
+  - route: "GET /artifacts/api/repositories/{repo}/images/{rest...}"
+    reason: an image whose name has slashes; the handler of the generated operation serves it
+  - route: "GET /artifacts/api/repositories/{repo}/packages/{rest...}"
+    reason: an npm package whose name has slashes; the handler of the generated operation serves it
+  - route: "GET /artifacts/api/repositories/{repo}/maven-packages/{rest...}"
+    reason: a Maven coordinate whose name has slashes; the handler of the generated operation serves it
+  - route: "GET /artifacts/api/repositories/{repo}/docs/{rest...}"
+    reason: a docs site whose name has slashes; the handler of the generated operation serves it
+  - route: GET /artifacts/api/gc/repositories
+    reason: the plan per repository without supplied pins, which the document has always left out
+  - route: "PUT /artifacts/api/repositories/{repo}"
+    reason: makes a repository, which the document has always left out
+  - route: /artifacts/token
+    reason: the Basic challenge of docker
+  - route: /artifacts/q/
+    reason: the subtree of the health probes and the OpenAPI document
+  - route: GET /q/health/started
+    reason: a health probe
+  - file: internal/apidocs/apidocs.go
+    reason: serves the OpenAPI document and swagger-ui under a prefix that the server gives
+  - route: GET /maintenance/api/pins
+    reason: a stand-in for qits-maintenance that only the set-up of a contract state starts

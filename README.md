@@ -168,6 +168,15 @@ Tests that need Postgres start an embedded one (`pgtest` of qits-integrations-go
 install. The first run fetches the Postgres binaries through qits-mirror, so it needs
 `QITS_DOMAIN` and the same netrc. A test without its database fails; it never skips.
 
+`docs/openapi.yml` is the source of the API under `/artifacts/api`: `internal/apigen`, its types and
+routes, is generated from it and committed with it (qits-4859). After a change run
+
+    go run qits.wohlben.eu/qits-integrations-golib/openapigen generate
+
+The operations of the wire protocols are marked `x-qits-in-subtree`: a family's own handler serves
+them. The release refuses stale code, and any route registered by hand that `openapigen.yaml` does
+not name with a reason.
+
 `sqlc generate` writes `internal/store` from `migrations/` and `internal/store/queries/`.
 `sqlc diff` must be empty.
 

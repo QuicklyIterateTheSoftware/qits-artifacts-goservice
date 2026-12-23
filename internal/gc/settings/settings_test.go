@@ -58,17 +58,18 @@ func TestDefaultsAndEnv(t *testing.T) {
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_PROJECTS_TIMEOUT", "PT2S")
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_SYSTEM_BASE_URL", "http://localhost:1/system/api/")
 	t.Setenv("QITS_ARTIFACTS_GC_PINS_SYSTEM_TIMEOUT", "PT3S")
-	s, err := FromEnv("example.test")
+	s, err := FromEnv("example.test", "qits.example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *s.Types["oci-images"].Window != 30*24*time.Hour || s.Types["docs"].Strategy != Excluded || s.Grace != time.Hour ||
 		s.Deployments.BaseURL != "http://localhost:1/deployments/api" || s.Projects.Timeout != 2*time.Second ||
-		s.System.BaseURL != "http://localhost:1/system/api" || s.System.Timeout != 3*time.Second {
+		s.System.BaseURL != "http://localhost:1/system/api" || s.System.Timeout != 3*time.Second ||
+		s.GoModulePrefix != "qits.example.org" {
 		t.Fatalf("env: %+v", s)
 	}
 	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "cache")
-	if _, err := FromEnv("example.test"); err == nil {
+	if _, err := FromEnv("example.test", "qits.example.org"); err == nil {
 		t.Fatal("strategy cache: want an error")
 	}
 }

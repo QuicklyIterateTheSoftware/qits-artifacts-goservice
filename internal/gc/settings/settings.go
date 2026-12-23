@@ -53,7 +53,7 @@ type Settings struct {
 	// since qits-4786.
 	Deployments, Maintenance, Workspaces, Projects, System PinSource
 	// GoModulePrefix is the prefix of the platform's own Go modules
-	// (qits.<domain>). The SBOM keep rule maps a Go SBOM to a module with it.
+	// (config.Config.GoModulePrefix). The SBOM keep rule maps a Go SBOM to a module with it.
 	// Empty: no Go module counts as present.
 	GoModulePrefix string
 }
@@ -88,8 +88,10 @@ func Defaults(domain string) Settings {
 }
 
 // FromEnv reads the settings from the environment, on top of Defaults.
-func FromEnv(domain string) (Settings, error) {
+// goModulePrefix is the prefix the store takes Go modules under.
+func FromEnv(domain, goModulePrefix string) (Settings, error) {
 	s := Defaults(domain)
+	s.GoModulePrefix = goModulePrefix
 	var err error
 	fail := func(name string, e error) {
 		if e != nil && err == nil {

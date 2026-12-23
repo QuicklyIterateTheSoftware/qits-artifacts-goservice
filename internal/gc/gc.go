@@ -60,7 +60,7 @@ func For(d *app.Deps) *GC {
 	if g, ok := instances.Load(d); ok {
 		return g.(*GC)
 	}
-	s, err := settings.FromEnv(d.Config.Domain)
+	s, err := settings.FromEnv(d.Config.Domain, d.Config.GoModulePrefix())
 	g := &GC{d: d, settings: s, invalid: err, build: strategiesOf}
 	g.read = func(ctx context.Context, s settings.Settings, supplied *pins.Supplied) *pins.Pins {
 		return pins.NewReader(d, s).Read(ctx, supplied)

@@ -121,7 +121,7 @@ func (s *service) load(d *app.Deps) (settings.Settings, error) {
 			s.settings = *s.fixed
 			return
 		}
-		s.settings, s.err = settings.FromEnv(d.Config.Domain)
+		s.settings, s.err = settings.FromEnv(d.Config.Domain, d.Config.GoModulePrefix())
 	})
 	return s.settings, s.err
 }

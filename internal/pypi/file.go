@@ -17,6 +17,9 @@ import (
 // maxMetadataBytes is the limit of a .metadata file.
 const maxMetadataBytes = 16 << 20
 
+// known is for an answer from the index alone: the file was never fetched.
+const known fill.Origin = "known"
+
 // volumePath is where the file at rel (<2>/<2>/<60>/<filename>) is stored.
 func volumePath(repository, rel string) (string, error) {
 	return repositories.Path(repositories.PyPIProxy, repository, append([]string{"files"}, strings.Split(rel, "/")...)...)
@@ -62,8 +65,10 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, rel s
 	notModified := strings.Contains(r.Header.Get("If-None-Match"), etag)
 	if notModified || r.Method == http.MethodHead {
 		stored, err := h.d.Files.Get(ctx, path)
+		origin := known
 		switch {
 		case err == nil:
+			origin = fill.Hit
 			size = stored.SizeBytes
 			if err := h.d.Files.Touch(ctx, path); err != nil {
 				h.d.Log.Warn("pypi: the access time was not written", "path", path, "error", err)
@@ -72,7 +77,7 @@ func (h *handler) file(w http.ResponseWriter, r *http.Request, repository, rel s
 			return err
 		}
 		setHeaders()
-		h.answered(repository, "files/"+rel, fill.Hit)
+		h.answered(repository, "files/"+rel, origin)
 		if notModified {
 			w.WriteHeader(http.StatusNotModified)
 			return nil

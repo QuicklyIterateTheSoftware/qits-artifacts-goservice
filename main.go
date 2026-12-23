@@ -215,7 +215,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 		Hosts:         servedHosts(),
 		Log:           log,
 		// Running downloads and uploads get 30 s to end. With the 5 s below
-		// and stopWait it must fit in stop_grace_period
+		// and publicClaimWait it must fit in stop_grace_period
 		// (.config/qits/deployments.yml), after which the container is killed.
 		Linger: 30 * time.Second,
 		// Without a certificate: stop at once. With one: tlsserve's 5 s,
@@ -243,14 +243,15 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	claimCtx, stopClaim := context.WithCancel(ctx)
 	claimed := startPublicClaim(claimCtx, cfg, tokens, d, log)
 	err = tlsserve.Serve(ctx, handler, opts)
-	stopFamilies(d, log)
 	stopClaim()
+	stopFamilies(d, log)
 	awaitPublicClaim(claimed, publicClaimWait, log)
 	return err
 }
 
 // stopWait bounds app.Deps.Stop. No client is there any more, so the caches
 // need it only to store a file that is complete.
+// The public claim drains meanwhile.
 const stopWait = 5 * time.Second
 
 // stopFamilies ends the families' own work: the fetches from upstream.

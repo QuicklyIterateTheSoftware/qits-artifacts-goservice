@@ -42,9 +42,10 @@ certificate_reload: memory
 # the GC sweep). Both tasks must run on the node that holds the volume.
 update_order: start-first
 
-# main.go stops in at most 40 s: 5 s until clients moved over, 30 s for running downloads and
-# uploads, 5 s for the caches to store what they fetched. The default of 30 s would cut that.
-stop_grace_period: 45s
+# main.go stops in at most 60 s: 5 s until clients moved over, 30 s for running downloads and
+# uploads, 25 s for the public claim to drain, while the caches store what they fetched. The default
+# of 30 s would cut that.
+stop_grace_period: 65s
 
 # The artifact files. The volume is named qits-artifacts-goservice-data.
 volumes: private:data:/data

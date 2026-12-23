@@ -312,3 +312,53 @@ func otherDatabase(t *testing.T, dsn, name string) string {
 	u.Path = "/" + name
 	return u.String()
 }
+
+// A download from PyPI that is under way when the service stops: run ends
+// the fetch and leaves no temp file.
+func TestRunEndsTheFetchesFromUpstream(t *testing.T) {
+	idp, data := environment(t)
+	const file = "ab/cd/0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab/tiny-1.zip"
+	gone := make(chan struct{})
+	var up *httptest.Server
+	up = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/packages/"+file {
+			_, _ = io.WriteString(w, `{"files":[{"filename":"tiny-1.zip","url":"`+up.URL+"/packages/"+file+`","hashes":{"sha256":"`+strings.Repeat("0", 64)+`"}}]}`)
+			return
+		}
+		_, _ = w.Write(make([]byte, 1<<20))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+		close(gone)
+	}))
+	defer up.Close()
+	t.Setenv("QITS_ARTIFACTS_PYPI_PROXY_UPSTREAM", up.URL+"/simple/")
+	t.Setenv("QITS_ARTIFACTS_PYPI_PROXY_FILES_UPSTREAM", up.URL+"/packages/")
+	url, stop := serve(t)
+	if res, _ := get(t, "GET", url+"/artifacts/pypi/pypi/simple/tiny/", idp.Agent(t)); res.StatusCode != 200 {
+		t.Fatalf("the project page: %d", res.StatusCode)
+	}
+	req, _ := http.NewRequest("GET", url+"/artifacts/pypi/pypi/files/"+file, nil)
+	req.Header.Set("Authorization", "Bearer "+idp.Agent(t))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("the file: %v %v", res, err)
+	}
+	res.Body.Close() // the client leaves, the fetch goes on
+	select {
+	case <-gone:
+		t.Fatal("the fetch ended with its client")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(filepath.Join(data, ".tmp"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("temp files after the stop: %v %v", left, err)
+	}
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		t.Error("the fetch goes on after the stop")
+	}
+}

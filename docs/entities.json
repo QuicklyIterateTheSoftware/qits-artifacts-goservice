@@ -440,6 +440,26 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.PypiFile",
+      "table": "pypi_file",
+      "marking": "technical",
+      "reason": "Files named by the cached PyPI project pages, with the digests they must have; only these are fetched and served",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.PypiIndex",
+      "table": "pypi_index",
+      "marking": "technical",
+      "reason": "Cached PyPI project page (gzip of the JSON as served) with ETag and fetch timestamp",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.ReleaseOrigin",
       "table": "release_origin",
       "marking": "domain",

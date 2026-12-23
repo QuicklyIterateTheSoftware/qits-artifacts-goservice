@@ -18,6 +18,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/npm"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/purge"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/pypi"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/sbom"
@@ -43,5 +44,6 @@ func All() []app.Family {
 		inventory.Family(),
 		apk.Family(),
 		mirror.Family(),
+		pypi.Family(),
 	}
 }

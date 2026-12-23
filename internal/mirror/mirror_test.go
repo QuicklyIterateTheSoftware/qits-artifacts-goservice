@@ -118,8 +118,8 @@ func TestMirrorAPIAndSweepLifecycle(t *testing.T) {
 	if err := json.Unmarshal(body, &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Repositories) != 7 {
-		t.Fatalf("got %d mirror repositories, want 7: %s", len(list.Repositories), body)
+	if len(list.Repositories) != 8 {
+		t.Fatalf("got %d mirror repositories, want 8: %s", len(list.Repositories), body)
 	}
 	byName := map[string]string{}
 	for _, r := range list.Repositories {

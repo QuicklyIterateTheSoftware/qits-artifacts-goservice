@@ -22,7 +22,7 @@ func init() {
 
 	stRegister("a mirror holding no cache roots", stNoParams, func(c *states.Context) error {
 		_, err := c.Deps.DB.Exec(c.Ctx,
-			`DELETE FROM repository WHERE type IN ('NPM_PROXY', 'MAVEN_PROXY', 'GO_PROXY', 'OCI_MIRROR')`)
+			`DELETE FROM repository WHERE type IN ('NPM_PROXY', 'MAVEN_PROXY', 'GO_PROXY', 'OCI_MIRROR', 'PYPI_PROXY')`)
 		return err
 	})
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/engine"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gomod"
@@ -118,8 +120,9 @@ func (h *handler) runSweep(ctx context.Context, req SweepRequest) (mirrorSweepRe
 	mavenLine := h.sweepMavenProxy(ctx, now, grace, dryRun, byType[repositories.MavenProxy.Key], &blobs)
 	npmLine := h.sweepNpmProxy(ctx, now, grace, dryRun, byType[repositories.NPMProxy.Key], &blobs)
 	ociLine := h.sweepOciMirror(ctx, now, grace, dryRun, req.Pins, byType[repositories.OCIMirror.Key], &blobs)
+	pypiLine := h.sweepPyPIProxy(ctx, now, grace, dryRun, byType[repositories.PyPIProxy.Key], &blobs)
 
-	types := []sweepTypeLine{goLine, mavenLine, npmLine, ociLine}
+	types := []sweepTypeLine{goLine, mavenLine, npmLine, ociLine, pypiLine}
 	summary := formatSweepSummary(dryRun, req.Pins, types, blobs)
 	if h.d.Log != nil {
 		h.d.Log.Info(summary)
@@ -320,6 +323,59 @@ func (h *handler) sweepGoProxy(ctx context.Context, now time.Time, grace time.Du
 						})
 					}
 				}
+			}
+		}
+	}
+	return line
+}
+
+func (h *handler) sweepPyPIProxy(ctx context.Context, now time.Time, grace time.Duration, dryRun bool, repos []string, blobs *sweepBlobsReport) sweepTypeLine {
+	win := h.windowFor(repositories.PyPIProxy.Wire(), 90)
+	cutoff := now.Add(-win)
+	line := sweepTypeLine{
+		Type:   repositories.PyPIProxy.Wire(),
+		Window: strPtr(isoDuration(win)),
+		Errors: []string{},
+	}
+	for _, repo := range repos {
+		files, err := h.d.Queries().PypiListStoredFiles(ctx, repo)
+		if err != nil {
+			line.Failure = strPtr(err.Error())
+			return line
+		}
+		for _, f := range files {
+			last := f.StoredAt.Time
+			if f.AccessedAt.Valid && f.AccessedAt.Time.After(last) {
+				last = f.AccessedAt.Time
+			}
+			if !last.Before(cutoff) {
+				line.Kept++
+				continue
+			}
+			if grace > 0 && now.Sub(f.StoredAt.Time) < grace {
+				line.Withheld++
+				blobs.Withheld++
+				blobs.WithheldBytes += f.SizeBytes
+				continue
+			}
+			line.Condemned++
+			blobs.Reclaimable++
+			blobs.ReclaimableBytes += f.SizeBytes
+			if !dryRun {
+				if _, err := h.d.Files.Delete(ctx, f.Path); err != nil {
+					line.Errors = append(line.Errors, fmt.Sprintf("%s: %v", f.Path, err))
+					continue
+				}
+				line.Deleted++
+				blobs.Unlinked++
+				blobs.ReclaimedBytes += f.SizeBytes
+			}
+		}
+		if !dryRun {
+			if _, err := h.d.Queries().PypiDeleteOldIndexes(ctx, store.PypiDeleteOldIndexesParams{
+				Repository: repo, Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true},
+			}); err != nil {
+				line.Errors = append(line.Errors, fmt.Sprintf("the old indexes of %s: %v", repo, err))
 			}
 		}
 	}

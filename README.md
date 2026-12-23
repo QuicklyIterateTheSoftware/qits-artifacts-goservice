@@ -7,6 +7,10 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - The wire surface is the Java service's: Maven, npm, Go modules, OCI images, docs, SBOMs, daemon
   binaries, CI blobs, the explorer API. `docs/openapi.yml` is the Java API document, plus what
   this service added: the inventories and the Android package store (`/artifacts/apk`, qits-4176).
+- PyPI through a cache (`internal/pypi`, qits-4723): `pip install --index-url
+  https://registry.qits.<domain>/artifacts/pypi/pypi/simple`. As every read it needs a credential.
+  pip takes it from a netrc: a platform JWT is the password of the user `oauth2`. Without one, pip
+  gets the redirect to the login page, not a 401, because it accepts HTML too.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).

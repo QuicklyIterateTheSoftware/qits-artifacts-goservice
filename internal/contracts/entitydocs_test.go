@@ -62,6 +62,10 @@ var entityDocs = entitydocs.Options{
 			"Cached upstream maven-metadata.xml document with ETag, Last-Modified and fetch timestamp"),
 		"go_proxy_document": entitydocs.Technical(
 			"Cached upstream Go module proxy metadata documents (@v/list, @latest) with validators and fetch timestamp"),
+		"pypi_index": entitydocs.Technical(
+			"Cached PyPI project page (gzip of the JSON as served) with ETag and fetch timestamp"),
+		"pypi_file": entitydocs.Technical(
+			"Files named by the cached PyPI project pages, with the digests they must have; only these are fetched and served"),
 	},
 }
 

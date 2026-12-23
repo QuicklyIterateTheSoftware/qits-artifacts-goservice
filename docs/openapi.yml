@@ -2472,6 +2472,20 @@ x-qits-subtrees:
       security:
       - SecurityScheme:
         - qits:ci-run
+  /artifacts/pypi:
+    get:
+      operationId: pypiRoot
+      x-qits-any-caller: "Nothing is here: it answers 404."
+    head:
+      operationId: pypiRootHead
+      x-qits-any-caller: "Nothing is here: it answers 404."
+  /artifacts/pypi/:
+    get:
+      operationId: pypiRead
+      x-qits-any-caller: "Every build resolves Python packages here: the cached ones of PyPI."
+    head:
+      operationId: pypiReadHead
+      x-qits-any-caller: "Every build resolves Python packages here: the cached ones of PyPI."
   /artifacts/q/:
     get:
       operationId: probesAndApiDocument

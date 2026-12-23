@@ -21,7 +21,7 @@ type Type struct {
 // (maven-packages).
 func (t Type) Wire() string { return strings.ReplaceAll(strings.ToLower(t.Key), "_", "-") }
 
-// The fifteen types this service serves: eleven hosted types and four
+// The sixteen types this service serves: eleven hosted types and five
 // pull-through cache types.
 var (
 	CIScreenshots  = Type{Key: "CI_SCREENSHOTS", Dir: "blobs"}
@@ -41,13 +41,14 @@ var (
 	MavenProxy = Type{Key: "MAVEN_PROXY", Dir: "maven", Proxy: true}
 	GoProxy    = Type{Key: "GO_PROXY", Dir: "go", Proxy: true}
 	OCIMirror  = Type{Key: "OCI_MIRROR", Dir: "oci", Proxy: true}
+	PyPIProxy  = Type{Key: "PYPI_PROXY", Dir: "pypi", Proxy: true}
 )
 
 // Types are all registered types.
 var Types = []Type{
 	CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages,
 	DaemonBinaries, Docs, SBOMs, GoModules, APKPackages,
-	NPMProxy, MavenProxy, GoProxy, OCIMirror,
+	NPMProxy, MavenProxy, GoProxy, OCIMirror, PyPIProxy,
 }
 
 // KeyOf turns the wire form or the stored form into the stored key: trimmed,
@@ -83,7 +84,7 @@ type Seed struct {
 	Type Type
 }
 
-// Seeds are the hosted repositories (eleven) plus the seven pull-through
+// Seeds are the hosted repositories (eleven) plus the eight pull-through
 // cache repositories. The names are constants: no setting renames or adds
 // one.
 var Seeds = []Seed{
@@ -105,4 +106,5 @@ var Seeds = []Seed{
 	{"hub", OCIMirror},
 	{"quay", OCIMirror},
 	{"redhat", OCIMirror},
+	{"pypi", PyPIProxy},
 }

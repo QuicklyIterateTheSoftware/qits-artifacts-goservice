@@ -32,6 +32,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/sbom` | `/artifacts/sboms/` | built |
 | `internal/daemons` | `/artifacts/daemons/`, and `/artifacts/public/cli/` on qits-public (`public.go`, claimed in `main.go`) | built (public: qits-4236) |
 | `internal/apk` | `/artifacts/apk/`, and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
+| `internal/pypi` | `/artifacts/pypi/` | built (qits-4723); pull-through cache of PyPI, nothing is published here |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |
 | `internal/blobs` | `/artifacts/api/repositories/{repo}/blobs...` | built |
 | `internal/explorer` | the other `/artifacts/api/repositories/{repo}/...` reads, `store/summary` | built |
@@ -73,6 +74,7 @@ Everything a handler needs comes in `*app.Deps`:
     func (d *Deps) Roles(roles ...string) func(http.Handler) http.Handler
     func (d *Deps) Read(h http.Handler) http.Handler       // admin, agent, system, ci-run
     func (d *Deps) Fail(w http.ResponseWriter, what string, err error)   // log + 500
+    func (d *Deps) AtStop(stop func(ctx) error)          // ends your background work after the server drained
     func (d *Deps) CountWith(typeKey string, c app.Counter)   // your figures in the repositories list
     func app.Lock(ctx, pool, name) (release func(), ok bool, err error)  // advisory lock
 
@@ -139,7 +141,7 @@ the clients follow the temp file while it grows. The package comment has the pro
     func (f *Filler) Open(ctx, fill.Spec) (*Blob, error)                      // stored, joined or started
     func (b *Blob) Serve(w, r, stall) error                                   // 200, 206, 416; an error: nothing was sent
     func (b *Blob) Origin() Origin; Size() int64; Close() error               // Origin: hit, fill or join
-    func (f *Filler) Shutdown(ctx) error                                      // after the HTTP server has drained
+    func (f *Filler) Shutdown(ctx) error                                      // d.AtStop(filler.Shutdown) in Register
     type Spec struct { File files.New; Digest; Size, MaxBytes int64; Get; Within }
     fill.SHA256(hex), fill.GitBlob(hex); fill.UnknownSize
     errors: *StatusError (upstream's answer), *blobfs.TooLargeError, blobfs.ErrDigestMismatch, ErrSizeMismatch, ErrChanged, ErrIdle, ErrConflict, ErrClosed
@@ -163,7 +165,8 @@ with a JSON message (`WriteTooLarge`), or your family's own shape.
 
     func Find(ctx, db, name string, want Type) (store.Repository, error)   // ErrNotFound, ErrWrongType
     func Path(t Type, repository string, segments ...string) (string, error)
-    Types: CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages
+    Types: CIScreenshots, CIVideos, CIBaselines, OCIImages, NPMPackages, MavenPackages, DaemonBinaries, Docs, SBOMs, GoModules, APKPackages,
+    and the caches NPMProxy, MavenProxy, GoProxy, OCIMirror, PyPIProxy
 
 ## Building a family: the pattern
 
@@ -201,6 +204,7 @@ and is tested. The core of it:
     /data/go/<repo>/<module path>/@v/<version>.{info,mod,zip}
     /data/docs/<repo>/..., /data/sboms/<repo>/..., /data/daemons/<repo>/...
     /data/apk/<repo>/<name>/<name>-<version>.apk
+    /data/pypi/<repo>/files/<2>/<2>/<60>/<filename>, and <filename>.metadata
     /data/blobs/<ci-* repo>/...
     /data/oci/                                      distribution's own layout; only internal/oci writes here
     /data/.tmp/                                     only blobfs writes here
@@ -251,6 +255,8 @@ history table, so the order in which families add files does not matter.
 | purge | V1300-V1399 | `schema_migrations_purge` | `queries/purge.sql` |
 | backfill (retired) | V1400-V1499 | `schema_migrations_backfill` | none; V1401 dropped its tables |
 | apk | V1500-V1599 | `schema_migrations_apk` | `queries/apk.sql` |
+| mirror | V1600-V1699 | `schema_migrations_mirror` | `queries/mirror.sql` |
+| pypi | V1700-V1799 | `schema_migrations_pypi` | `queries/pypi.sql` |
 
 - Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
 - Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a

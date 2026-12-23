@@ -181,7 +181,12 @@ func Start(t testing.TB, opts Options) *Env {
 		Domain:   cfg.Domain,
 	})
 	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		srv.Close()
+		stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = d.Stop(stop)
+	})
 	return &Env{
 		URL: srv.URL, Deps: d, Idp: idp, Pool: pool, Data: volume.Root(), Handler: handler,
 		Register: func(mux app.Mux) {

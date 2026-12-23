@@ -214,7 +214,9 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 		PlainListener: plain,
 		Hosts:         servedHosts(),
 		Log:           log,
-		// Running downloads and uploads get 30 s to end.
+		// Running downloads and uploads get 30 s to end. With the 5 s below
+		// and stopWait it must fit in stop_grace_period
+		// (.config/qits/deployments.yml), after which the container is killed.
 		Linger: 30 * time.Second,
 		// Without a certificate: stop at once. With one: tlsserve's 5 s,
 		// so pooled clients move to the new task.
@@ -241,9 +243,23 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	claimCtx, stopClaim := context.WithCancel(ctx)
 	claimed := startPublicClaim(claimCtx, cfg, tokens, d, log)
 	err = tlsserve.Serve(ctx, handler, opts)
+	stopFamilies(d, log)
 	stopClaim()
 	awaitPublicClaim(claimed, publicClaimWait, log)
 	return err
+}
+
+// stopWait bounds app.Deps.Stop. No client is there any more, so the caches
+// need it only to store a file that is complete.
+const stopWait = 5 * time.Second
+
+// stopFamilies ends the families' own work: the fetches from upstream.
+func stopFamilies(d *app.Deps, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+	defer cancel()
+	if err := d.Stop(ctx); err != nil {
+		log.Warn("work of the families was cut at shutdown", "waited", stopWait, "error", err)
+	}
 }
 
 // publicClaimWait bounds the wait for the claim's release and drain on

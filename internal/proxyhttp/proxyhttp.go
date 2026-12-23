@@ -51,6 +51,14 @@ func NewClient() *Client {
 	}
 }
 
+// NewNoRedirectClient is NewClient for a caller that judges every redirect
+// itself: it gets the 3xx answer.
+func NewNoRedirectClient() *Client {
+	c := NewClient()
+	c.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
+}
+
 // Do builds and sends an outbound HTTP request. Keeping all upstream
 // http.NewRequestWithContext calls here keeps the pact call-guard explicit.
 func (c *Client) Do(ctx context.Context, method, targetURL string, headers http.Header) (*http.Response, error) {

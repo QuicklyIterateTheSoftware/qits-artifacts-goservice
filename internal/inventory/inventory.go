@@ -78,7 +78,7 @@ func (l lists) ListInventoryFiles(ctx context.Context, call apigen.ListInventory
 		return none, &app.Failure{What: "list the stored files", Err: err}
 	}
 	rows, next := cut(rows, limit)
-	out := apigen.InventoryFilesPage{Paths: make([]string, 0, len(rows))}
+	out := apigen.InventoryFilesPage{Paths: make([]string, 0, len(rows)), Next: nil}
 	for _, p := range rows {
 		out.Paths = append(out.Paths, urlPrefix+p)
 	}
@@ -98,7 +98,7 @@ func (l lists) ListInventoryDigests(ctx context.Context, call apigen.ListInvento
 		return none, &app.Failure{What: "list the image digests", Err: err}
 	}
 	rows, next := cut(rows, limit)
-	out := apigen.InventoryDigestsPage{Digests: rows}
+	out := apigen.InventoryDigestsPage{Digests: rows, Next: nil}
 	if out.Digests == nil {
 		out.Digests = []string{}
 	}

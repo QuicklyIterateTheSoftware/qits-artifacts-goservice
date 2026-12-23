@@ -154,7 +154,7 @@ func foldMavenVersions(files []maven.File) []mavenVersionJSON {
 		}
 		v := byVersion[f.Version]
 		if v == nil {
-			v = &mavenVersionJSON{Version: f.Version}
+			v = &mavenVersionJSON{Version: f.Version, Files: nil, SizeBytes: 0, PublishedAt: nil}
 			byVersion[f.Version], first[f.Version] = v, f.StoredAt
 		}
 		v.Files = append(v.Files, f.Name)

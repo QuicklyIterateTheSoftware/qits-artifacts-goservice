@@ -34,7 +34,7 @@ func foldApks(entries []apk.Entry) []apkJSON {
 	seen := map[string]bool{} // SHA-256 of the current name's versions
 	for _, e := range entries {
 		if n := len(out); n == 0 || out[n-1].Name != e.Name {
-			out = append(out, apkJSON{Name: e.Name, LatestVersion: e.Version, LatestVersionCode: e.VersionCode, LatestPublishedAt: at(e.PublishedAt)})
+			out = append(out, apkJSON{Name: e.Name, LatestVersion: e.Version, LatestVersionCode: e.VersionCode, LatestPublishedAt: at(e.PublishedAt), VersionCount: 0, SizeBytes: 0})
 			seen = map[string]bool{}
 		}
 		a := &out[len(out)-1]

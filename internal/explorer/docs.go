@@ -62,7 +62,7 @@ func (h *handlers) listDocsSites(ctx context.Context, repo string) ([]siteJSON, 
 	catalog := docs.Catalog(versions)
 	list := make([]siteJSON, 0, len(catalog))
 	for _, s := range catalog {
-		site := siteJSON{Name: s.Name, VersionCount: int64(s.VersionCount), LatestVersion: s.LatestVersion, LatestPublishedAt: at(s.LatestPublishedAt)}
+		site := siteJSON{Name: s.Name, VersionCount: int64(s.VersionCount), LatestVersion: s.LatestVersion, LatestPublishedAt: at(s.LatestPublishedAt), SizeBytes: 0}
 		// A name that is no directory name has no file.
 		if dir, err := siteDir(repo, s.Name); err == nil {
 			if site.SizeBytes, err = h.bytesUnder(ctx, repo, dir); err != nil {
@@ -102,7 +102,7 @@ func (h *handlers) listDocsVersions(ctx context.Context, repo, site string) ([]d
 	}
 	list := make([]docsVersionJSON, 0, len(versions))
 	for _, v := range versions {
-		row := docsVersionJSON{Version: v.Version, FileCount: int32(v.FileCount), PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), Metadata: v.Meta}
+		row := docsVersionJSON{Version: v.Version, FileCount: int32(v.FileCount), PublishedAt: at(v.PublishedAt), AccessedAt: optional(v.AccessedAt), Metadata: v.Meta, SizeBytes: 0}
 		if row.Metadata == nil {
 			row.Metadata = map[string]string{}
 		}

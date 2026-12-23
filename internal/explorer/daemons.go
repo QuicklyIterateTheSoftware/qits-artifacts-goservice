@@ -32,7 +32,7 @@ func foldDaemons(entries []daemons.Entry, keep func(daemons.Entry) bool) []daemo
 			continue
 		}
 		if n := len(out); n == 0 || out[n-1].Name != e.Name {
-			out = append(out, daemonJSON{Name: e.Name, LatestVersion: e.Version, LatestPublishedAt: at(e.PublishedAt)})
+			out = append(out, daemonJSON{Name: e.Name, LatestVersion: e.Version, LatestPublishedAt: at(e.PublishedAt), VersionCount: 0, SizeBytes: 0})
 			seen = map[string]bool{}
 		}
 		d := &out[len(out)-1]

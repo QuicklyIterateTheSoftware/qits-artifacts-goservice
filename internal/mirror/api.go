@@ -407,7 +407,7 @@ func (h *handler) pypiPackages(ctx context.Context, repoName string) ([]cachedPa
 		k := release{*f.Project, pypi.VersionOf(*f.Project, strings.TrimSuffix(name, ".metadata"))}
 		row := releases[k]
 		if row == nil {
-			row = &cachedPackageVersionRow{Version: k.version, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC()}
+			row = &cachedPackageVersionRow{Version: k.version, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC(), Files: nil, SizeBytes: 0, LastAccessedAt: nil}
 			releases[k] = row
 		}
 		row.Files = append(row.Files, name)
@@ -441,7 +441,7 @@ func (h *handler) huggingFacePackages(ctx context.Context, repoName string) ([]c
 	for _, f := range files { // sorted by model and commit
 		rows := byPkg[f.Model]
 		if len(rows) == 0 || rows[len(rows)-1].Version != f.CommitID {
-			rows = append(rows, cachedPackageVersionRow{Version: f.CommitID, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC()})
+			rows = append(rows, cachedPackageVersionRow{Version: f.CommitID, Labels: []string{}, CachedAt: f.StoredAt.Time.UTC(), Files: nil, SizeBytes: 0, LastAccessedAt: nil})
 			byPkg[f.Model] = rows
 		}
 		row := &rows[len(rows)-1]

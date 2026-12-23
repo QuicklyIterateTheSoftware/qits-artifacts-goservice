@@ -248,7 +248,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 	}
 	if gap != nil {
 		a.warnings = append(a.warnings, engine.Warning{
-			Type: repositories.NPMPackages.Wire(), Identity: gap.Coordinate,
+			Repository: "", Type: repositories.NPMPackages.Wire(), Identity: gap.Coordinate,
 			Problem: gap.Reason, Action: engine.KeptWholeType(repositories.NPMPackages.Wire()),
 		})
 	} else if len(closed.Broken) > 0 {

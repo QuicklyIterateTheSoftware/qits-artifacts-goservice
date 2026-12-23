@@ -414,7 +414,7 @@ func (a *Adapter) PinnedBy(ctx context.Context, candidates []engine.Candidate, p
 		a.warnings = warningsOf(candidates, closed.Broken)
 	} else if incomplete != nil {
 		a.warnings = []engine.Warning{{
-			Type: repositories.MavenPackages.Wire(), Identity: incomplete.Coordinate,
+			Repository: "", Type: repositories.MavenPackages.Wire(), Identity: incomplete.Coordinate,
 			Problem: incomplete.Reason, Action: engine.KeptWholeType(repositories.MavenPackages.Wire()),
 		}}
 	}

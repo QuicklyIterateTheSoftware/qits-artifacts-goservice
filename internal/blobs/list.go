@@ -132,7 +132,8 @@ func (f filter) matches(l listed) bool {
 func localListed(rec Record) listed {
 	l := listed{created: rec.CreatedAt, accessed: rec.AccessedAt, rowID: rec.rowID}
 	l.json = recordJSON{ID: rec.BlobID, Repository: rec.Repository, Mediatype: rec.MediaType, Size: rec.SizeBytes,
-		CreatedAt: httpkit.APIInstant(rec.CreatedAt), Metadata: rec.Meta}
+		CreatedAt: httpkit.APIInstant(rec.CreatedAt), Metadata: rec.Meta,
+		AccessedAt: nil}
 	return l
 }
 

@@ -565,13 +565,13 @@ func TestAFileWithAnotherDigestIsNeverComplete(t *testing.T) {
 	}
 	req, _ := http.NewRequest("GET", w.URL+files1+bigName, nil)
 	req.Header.Set("Authorization", "Bearer "+w.agent)
-	big, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer big.Body.Close()
-	if n, err := io.Copy(io.Discard, big.Body); err == nil {
-		t.Errorf("a big file ended well after %d bytes", n)
+	// The digest may be known before the first byte is sent: then it is a
+	// failure, or a connection that ends without an answer.
+	if big, err := http.DefaultClient.Do(req); err == nil {
+		defer big.Body.Close()
+		if n, err := io.Copy(io.Discard, big.Body); err == nil && big.StatusCode != 502 {
+			t.Errorf("a big file ended well after %d bytes: %d", n, big.StatusCode)
+		}
 	}
 	if got := w.stored(t); len(got) != 0 {
 		t.Errorf("stored: %v", got)

@@ -125,7 +125,7 @@ func NewIdp(t testing.TB) *Idp {
 		var in struct{ Token string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if in.Token != LiveToken {
-			http.Error(w, "unknown token", http.StatusNotFound)
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"accessToken": idp.sign(idp.GrantRoles, nil), "expiresIn": 3600})
@@ -138,7 +138,7 @@ func NewIdp(t testing.TB) *Idp {
 		var in struct{ Token string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if in.Token != LiveSession {
-			http.Error(w, "unknown session", http.StatusNotFound)
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{

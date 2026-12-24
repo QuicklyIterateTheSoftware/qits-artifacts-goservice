@@ -172,13 +172,29 @@ func tarGz(t testing.TB, name, content string) []byte {
 	return buf.Bytes()
 }
 
+// The project the application of the seed belongs to.
+const project = "qits"
+
 // site publishes one docs version with one file, index.html. from, when
-// set, is its git.repository.name metadata.
+// set, is its git.repository.name metadata, with the project of the seed.
 func (w *world) site(name, version, from string) {
+	w.t.Helper()
+	if from == "" {
+		w.siteOf(name, version, "", "")
+		return
+	}
+	w.siteOf(name, version, from, project)
+}
+
+// siteOf is site with the project; "" sends no qits.project.slug metadata.
+func (w *world) siteOf(name, version, from, project string) {
 	w.t.Helper()
 	headers := map[string]string{"Content-Type": "application/gzip"}
 	if from != "" {
 		headers["X-Artifacts-Meta-"+docs.MetaRepository] = from
+	}
+	if project != "" {
+		headers["X-Artifacts-Meta-"+docs.MetaProject] = project
 	}
 	w.publish("PUT", "/artifacts/docs/"+repoDocs+"/"+name+"/-/"+version, tarGz(w.t, "index.html", name+" "+version), headers)
 }
@@ -297,7 +313,14 @@ func (w *world) sbom(packageType, name, version string) {
 
 // origin records who released a version, as the event listener does.
 // repository "" records a row that names a release request and no repository.
+// The project is the one of the seed.
 func (w *world) origin(packageType, name, version, repository string) {
+	w.t.Helper()
+	w.originOf(packageType, name, version, repository, project)
+}
+
+// originOf is origin with the project; "" records none.
+func (w *world) originOf(packageType, name, version, repository, project string) {
 	w.t.Helper()
 	o := releaseorigin.Origin{PackageType: packageType, PackageName: name, Version: version}
 	if repository == "" {
@@ -305,6 +328,9 @@ func (w *world) origin(packageType, name, version, repository string) {
 		o.ReleaseRequestQualifiedID = &request
 	} else {
 		o.RepositoryName = &repository
+	}
+	if project != "" {
+		o.ProjectSlug = &project
 	}
 	if err := releaseorigin.Record(w.ctx(), w.env.Deps, o); err != nil {
 		w.t.Fatal(err)

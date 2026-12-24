@@ -28,16 +28,19 @@ const (
 	dockerOrigin = "docker"
 )
 
-// targets is the application (A) and the repositories named with it (R).
+// targets is the application (A), its project and the repositories named with
+// it (R). The project makes no candidate: it decides with the publisher
+// (run.goes).
 type targets struct {
 	application  string
+	project      string
 	repositories map[string]bool
 	// sorted is repositories in byte order, for the rules that walk them.
 	sorted []string
 }
 
-func newTargets(application string, repositories map[string]bool) targets {
-	t := targets{application: application, repositories: repositories}
+func newTargets(application, project string, repositories map[string]bool) targets {
+	t := targets{application: application, project: project, repositories: repositories}
 	for name := range repositories {
 		t.sorted = append(t.sorted, name)
 	}

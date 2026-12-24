@@ -56,6 +56,70 @@ func TestApplyMakesTheBaseTablesAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// The rows from before the first project other than qits (2026-12-23T18:24:58Z)
+// get the project qits, the later ones none (qits-5116). The two files run a
+// second time here, through the migrator, on rows as a running service had them.
+func TestTheProjectOfTheRowsFromBeforeTheSecondProject(t *testing.T) {
+	ctx := context.Background()
+	pool := testkit.Database(t)
+	const before, cutoff = "2026-12-23T18:24:57.999Z", "2026-12-23T18:24:58Z"
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("alter table release_origin drop column project_slug")
+	exec("delete from schema_migrations_releaseorigin where version = 1101")
+	exec("delete from schema_migrations_docs where version = 501")
+
+	for _, row := range []struct {
+		name                string
+		request, repository any
+		recordedAt          string
+	}{
+		{"before", nil, "x-service", before},
+		{"before, no repository", "x-rr-1", nil, before},
+		{"at the cut-off", nil, "x-service", cutoff},
+	} {
+		exec(`insert into release_origin (package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at)
+			values ('npm', $1, '1', $2, $3, $4::text::timestamptz)`, row.name, row.request, row.repository, row.recordedAt)
+	}
+	exec("insert into repository (name, type) values ('docs', 'DOCS')")
+	for _, row := range [][3]string{
+		{"before", `{"git.repository.name":"x-service","git.branch.name":"main"}`, before},
+		{"before, no repository", `{"git.branch.name":"main"}`, before},
+		{"before, with a project", `{"git.repository.name":"x-service","qits.project.slug":"alpha"}`, before},
+		{"at the cut-off", `{"git.repository.name":"x-service"}`, cutoff},
+	} {
+		exec(`insert into docs_site (repository, name, version, file_count, total_bytes, published_at, stored_at, meta)
+			values ('docs', $1, '1', 1, 1, $2::text::timestamptz, $2::text::timestamptz, $3::text::jsonb)`, row[0], row[2], row[1])
+	}
+
+	if n, err := migrations.Apply(ctx, pool); err != nil || n != 2 {
+		t.Fatalf("applied %d files, %v; want the two", n, err)
+	}
+	read := func(query string) string {
+		t.Helper()
+		var out string
+		if err := pool.QueryRow(ctx, query).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got, want := read(`select string_agg(package_name || ': ' || coalesce(project_slug, '<null>'), E'\n' order by package_name collate "C") from release_origin`),
+		"at the cut-off: <null>\nbefore: qits\nbefore, no repository: <null>"; got != want {
+		t.Errorf("release_origin:\n%s\nwant\n%s", got, want)
+	}
+	if got, want := read(`select string_agg(name || ': ' || meta::text, E'\n' order by name collate "C") from docs_site`),
+		`at the cut-off: {"git.repository.name": "x-service"}
+before: {"git.branch.name": "main", "qits.project.slug": "qits", "git.repository.name": "x-service"}
+before, no repository: {"git.branch.name": "main"}
+before, with a project: {"qits.project.slug": "alpha", "git.repository.name": "x-service"}`; got != want {
+		t.Errorf("docs_site:\n%s\nwant\n%s", got, want)
+	}
+}
+
 // Why each block has its own history table: with one shared history the
 // migrator refuses a file below the newest applied version, so the family
 // with the lower block could never release after the one with the higher

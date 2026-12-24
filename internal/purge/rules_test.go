@@ -10,8 +10,8 @@ import (
 
 // The naming rules of step 1, with the look-alikes that must not match.
 func TestTheNamingRules(t *testing.T) {
-	x := newTargets("x", map[string]bool{"x-service": true, "x-frontend": true})
-	qits := newTargets("qits-system", map[string]bool{"qits-system-service": true})
+	x := newTargets("x", "qits", map[string]bool{"x-service": true, "x-frontend": true})
+	qits := newTargets("qits-system", "qits", map[string]bool{"qits-system-service": true})
 
 	for _, c := range []struct {
 		t    targets
@@ -59,7 +59,7 @@ func TestTheNamingRules(t *testing.T) {
 	}{
 		{x, "@qits/x-golden-masters @qits/x @qits/x-frontend @qits/x-service"},
 		{qits, "@qits/system-golden-masters @qits/qits-system @qits/system @qits/qits-system-service"},
-		{newTargets("qits-qits-a", map[string]bool{"qits-a": true}), "@qits/qits-a-golden-masters @qits/qits-qits-a @qits/qits-a"},
+		{newTargets("qits-qits-a", "qits", map[string]bool{"qits-a": true}), "@qits/qits-a-golden-masters @qits/qits-qits-a @qits/qits-a"},
 	} {
 		if got := strings.Join(c.t.npmPackages(), " "); got != c.want {
 			t.Errorf("npmPackages(%s) = %s", c.t.application, got)

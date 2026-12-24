@@ -25,11 +25,12 @@ const (
 	// coordinate eu.wohlben.qits:<application>-golden-masters.
 	stPurgeApplication = "contract-application"
 	stPurgeRepository  = stPurgeApplication + "-service"
+	stPurgeProject     = "qits"
 	stPurgeSite        = "@contracts/" + stPurgeApplication
 	stPurgeArtifact    = stPurgeApplication + "-golden-masters"
 
 	// fxPurgeBody is the body of the recorded purge call. No set-up sends it.
-	fxPurgeBody = "{\"repositories\":[\"" + stPurgeRepository + "\"]}"
+	fxPurgeBody = "{\"project\":\"" + stPurgeProject + "\",\"repositories\":[\"" + stPurgeRepository + "\"]}"
 )
 
 func init() {
@@ -41,7 +42,7 @@ func init() {
 			", no request), then "+stOriginVersion+" (request "+stOriginRequest+", repository "+stOriginRepository+")")
 
 	stRegister("an application with published artifacts", func() map[string]string {
-		return map[string]string{"application": stPurgeApplication, "repository": stPurgeRepository}
+		return map[string]string{"application": stPurgeApplication, "project": stPurgeProject, "repository": stPurgeRepository}
 	}, func(c *states.Context) error {
 		if err := stPublishDocs(c, stPurgeSite, stDocsVersion, fxDocsBundle, map[string]string{stBranchKey: stDocsBranch}); err != nil {
 			return err
@@ -49,6 +50,6 @@ func init() {
 		return stDeployMavenPom(c, stPurgeArtifact, stMavenVersion)
 	})
 	states.NeedsFamily("an application with published artifacts", "releaseorigin",
-		"two rows with repository "+stPurgeRepository+" and no request: docs "+stPurgeSite+" "+stDocsVersion+
-			", maven "+stMavenGroup+":"+stPurgeArtifact+" "+stMavenVersion+" (the purge removes a version only when its recorded publisher is named)")
+		"two rows with repository "+stPurgeRepository+" of project "+stPurgeProject+" and no request: docs "+stPurgeSite+" "+stDocsVersion+
+			", maven "+stMavenGroup+":"+stPurgeArtifact+" "+stMavenVersion+" (the purge removes a version only when its recorded publisher and its project are named)")
 }

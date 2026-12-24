@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -69,6 +70,17 @@ func (h *handler) deploy(w http.ResponseWriter, r *http.Request, repository, pat
 		httpkit.Close(w)
 		httpkit.Text(w, http.StatusBadRequest, "not a maven artifact path: "+path+
 			" — expected <group segments>/<artifact>/<version>/<file> with the file starting with <artifact>-")
+		return
+	}
+
+	// Another repository's name is refused before a byte is stored (qits-5196).
+	switch refusal, err := releaseorigin.MayPublish(r.Context(), d.DB, d.Log, "maven", parsed.GroupID+":"+parsed.ArtifactID); {
+	case err != nil:
+		h.fail(w, r, "deploy of "+path, err)
+		return
+	case refusal != "":
+		httpkit.Close(w)
+		httpkit.Text(w, http.StatusForbidden, refusal)
 		return
 	}
 

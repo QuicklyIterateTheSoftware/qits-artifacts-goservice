@@ -3,9 +3,11 @@ package releaseorigin
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -43,4 +45,38 @@ func OwnerOf(ctx context.Context, db store.DBTX, packageType, packageName string
 		return Owner{}, false, nil
 	}
 	return Owner{ID: *o.RepositoryID, Publisher: Publisher{Repository: name, Project: deref(o.ProjectSlug)}}, true, nil
+}
+
+// nouns are the package types in the sentence of a refusal.
+var nouns = map[string]string{
+	"apk": "apk", "daemon": "daemon", "docker": "image", "go": "Go module", "maven": "Maven package", "npm": "npm package",
+}
+
+// MayPublish holds the publish of ctx to the name's owner (OwnerOf): refusal is
+// "" when it may go on, else the sentence of a 403. packageType and packageName
+// are what a release calls the package (docker, maven, npm, go, daemon, apk).
+//
+// It guards against a mistake in a release.yml. A token that names no repository
+// passes with a warning: the bootstrap's, and one of a qits-idp that does not
+// take the claim (qits-release then asks for a token without it).
+func MayPublish(ctx context.Context, db store.DBTX, log *slog.Logger, packageType, packageName string) (refusal string, err error) {
+	owner, owned, err := OwnerOf(ctx, db, packageType, packageName)
+	if err != nil || !owned {
+		return "", err
+	}
+	noun, repository := nouns[packageType], ingress.PublisherRepository(ctx)
+	if repository == "" {
+		log.Warn("a package is published by a token that names no repository", "type", packageType, "name", packageName, "owner", owner.Repository)
+		return "", nil
+	}
+	if strings.EqualFold(repository, owner.ID) {
+		return "", nil
+	}
+	by := owner.Repository
+	if owner.Project != "" {
+		by = owner.Project + "/" + by
+	}
+	log.Warn("refused a package of another repository", "type", packageType, "name", packageName, "owner", by, "ownerId", owner.ID, "repositoryId", repository)
+	return "the " + noun + " name '" + packageName + "' belongs to the repository " + by +
+		", which released its newest version; publish under another name, or archive that repository to hand the name over", nil
 }

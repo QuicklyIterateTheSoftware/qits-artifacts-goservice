@@ -46,6 +46,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -294,6 +295,15 @@ func storeFile(ctx context.Context, d *app.Deps, temp *blobfs.Temp, s stored) (f
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version string) {
 	d, ctx := h.d, r.Context()
 	if !repository(w, r, d) {
+		return
+	}
+	switch refusal, err := releaseorigin.MayPublish(ctx, d.DB, d.Log, "apk", name); {
+	case err != nil:
+		fail(w, r, d, "reading who releases an apk", err)
+		return
+	case refusal != "":
+		httpkit.Close(w)
+		httpkit.Text(w, http.StatusForbidden, refusal)
 		return
 	}
 	if reservedVersions[version] {

@@ -18,6 +18,7 @@ import (
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -210,6 +211,25 @@ func (g *Registry) putManifest(w http.ResponseWriter, r *http.Request, rt route)
 	if r.ContentLength > limit {
 		tooLarge()
 		return
+	}
+	// Another repository's release is refused at its version tag, the first
+	// request that says it is a release (qits-5196): a blob upload names no tag.
+	// The blobs it sent are of no image, and the sweep removes them. Any other
+	// tag and a push by digest are no release's version.
+	if releaseTag.MatchString(rt.ref) {
+		refusal, err := releaseorigin.MayPublish(r.Context(), g.db, g.log, "docker", rt.name)
+		if err != nil {
+			g.log.Error("oci: could not read who releases an image", "name", rt.name, "error", err)
+			httpkit.Close(w)
+			w.Header().Set("Retry-After", "5")
+			writeError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "the registry's database could not be reached; retry", nil)
+			return
+		}
+		if refusal != "" {
+			httpkit.Close(w)
+			Refuse(w, r, http.StatusForbidden, refusal)
+			return
+		}
 	}
 	// Read the body before the lock: a slow client must not hold it.
 	raw, err := io.ReadAll(io.LimitReader(httpkit.Upload(w, r, g.idle), limit+1))

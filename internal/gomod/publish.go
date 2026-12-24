@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
@@ -12,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -71,6 +73,18 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, ta
 	c := coordinate{repository, module, version, req.module, req.version}
 	if _, err := filePath(repository, req.module, req.version, req.kind); err != nil {
 		fail(w, http.StatusBadRequest, "invalid module path "+req.module+": a path element is too long to store")
+		return
+	}
+
+	// Another repository's name is refused before a byte is stored (qits-5196).
+	// A release names a module without the platform's prefix.
+	switch refusal, err := releaseorigin.MayPublish(ctx, h.d.DB, h.d.Log, "go", strings.TrimPrefix(module, h.modulePrefix()+"/")); {
+	case err != nil:
+		h.d.Fail(w, r, "go publish", err)
+		return
+	case refusal != "":
+		httpkit.Close(w)
+		fail(w, http.StatusForbidden, refusal)
 		return
 	}
 

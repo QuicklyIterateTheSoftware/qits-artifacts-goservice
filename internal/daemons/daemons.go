@@ -193,43 +193,17 @@ func storeBinary(ctx context.Context, d *app.Deps, temp *blobfs.Temp, name, vers
 	})
 }
 
-// mayPublish refuses a release of another repository than the name's owner. It
-// guards against a mistake in a release.yml. A token that names no repository
-// passes with a warning: the bootstrap's, and one of a qits-idp that does not
-// take the claim (qits-release then asks for a token without it).
-func (h *handler) mayPublish(w http.ResponseWriter, r *http.Request, name string) bool {
-	owner, owned, err := releaseorigin.OwnerOf(r.Context(), h.d.DB, packageType, name)
-	if err != nil {
-		h.fail(w, r, "reading who releases a daemon", err)
-		return false
-	}
-	if !owned {
-		return true
-	}
-	repository := ingress.PublisherRepository(r.Context())
-	if repository == "" {
-		h.d.Log.Warn("a daemon is published by a token that names no repository", "daemon", name, "owner", owner.Repository)
-		return true
-	}
-	if strings.EqualFold(repository, owner.ID) {
-		return true
-	}
-	by := owner.Repository
-	if owner.Project != "" {
-		by = owner.Project + "/" + by
-	}
-	h.d.Log.Warn("refused a daemon of another repository", "daemon", name, "owner", by, "ownerId", owner.ID, "repositoryId", repository)
-	httpkit.Text(w, http.StatusForbidden, "the daemon name '"+name+"' belongs to the repository "+by+
-		", which released its newest version; publish under another name, or archive that repository to hand the name over")
-	return false
-}
-
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, name, version string) {
 	d, ctx := h.d, r.Context()
 	if !h.repository(w, r) {
 		return
 	}
-	if !h.mayPublish(w, r, name) {
+	switch refusal, err := releaseorigin.MayPublish(ctx, d.DB, d.Log, packageType, name); {
+	case err != nil:
+		h.fail(w, r, "reading who releases a daemon", err)
+		return
+	case refusal != "":
+		httpkit.Text(w, http.StatusForbidden, refusal)
 		return
 	}
 	limit := d.Config.Limits.Daemon

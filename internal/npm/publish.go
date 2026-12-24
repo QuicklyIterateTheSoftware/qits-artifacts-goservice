@@ -13,6 +13,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
@@ -141,6 +142,13 @@ func (h *registry) publish(w http.ResponseWriter, r *http.Request, repository, r
 	pkg, err := parsePackage(rawPkg)
 	if err != nil {
 		return err
+	}
+	// Another repository's name is refused before the body is read (qits-5196).
+	switch refusal, err := releaseorigin.MayPublish(r.Context(), h.d.DB, h.d.Log, "npm", pkg.full); {
+	case err != nil:
+		return err
+	case refusal != "":
+		return refuse(http.StatusForbidden, refusal)
 	}
 	// The content hash is checked for its shape before anything is stored.
 	contentHash := ""

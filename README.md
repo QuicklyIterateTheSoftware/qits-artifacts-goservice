@@ -15,13 +15,19 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   `HF_ENDPOINT=https://registry.qits.<domain>/artifacts/huggingface/hf`, and a platform JWT as
   `HF_TOKEN`. The eviction keeps the models in `QITS_MIRROR_EVICTION_HUGGINGFACE_PINS`
   (`<namespace>/<name>@<commit>`, separated by commas); the default is what qits-stt uses.
-- A daemon name belongs to the repository that released its newest version (qits-5191): a release of
-  another repository gets `403` with the owner's name. It guards against a mistake in a `release.yml`.
+- A package name belongs to the repository that released its newest version (qits-5191, qits-5196): the
+  names of daemons, container images, npm packages, Go modules, Maven packages and apks. A release of
+  another repository gets `403` with the owner's name, before its package is stored
+  (`releaseorigin.MayPublish`). It guards against a mistake in a `release.yml`.
   The owner is read from the recorded releases (`release_origin`) by the repository's id, so a rename
   changes nothing. **To hand a name over, archive the owner:** the next repository that releases the name
   takes it. A name without a recorded release is free, and so is one whose record has no repository id.
   A name goes from one repository in use to another only with a migration that clears the
-  `repository_id` of its newest `release_origin` row.
+  `repository_id` of its newest `release_origin` row. The same is needed for a name whose owner was
+  deleted without being archived first.
+  An image is refused at its version tag (`2026.1224.171148`): the blobs come before it and name no tag,
+  so they are stored, belong to no image, and go with the next sweep. Any other tag, and a push by digest,
+  is no release and is not checked. Docs, SBOMs and CI blobs are not checked.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).

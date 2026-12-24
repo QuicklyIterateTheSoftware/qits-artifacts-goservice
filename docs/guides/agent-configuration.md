@@ -13,8 +13,8 @@ The pieces live in three repositories and none of them is a service you deploy f
   `eu.wohlben.qits:qits-coding-agents`, a released CalVer.
 - **`qits-projects-service`** — the store, the editor's API, the resolved document, the external MCP
   catalog and the harness-capability cache.
-- **`qits-projects-service`'s own agent-container factory** — the one host that hands a container
-  the document today. qits-workspaces creates containers too, but sets no document on them (§3).
+- **`qits-workspaces-goservice`** — the one service that starts agent containers. It fetches the
+  document from qits-projects at every start and hands it to the container (§3).
 
 Before this, every one of those knobs was a constant, a `switch` arm or a Java text block, in two
 diverged copies of the harness. Changing how the tickets desk was steered meant editing a text
@@ -168,64 +168,62 @@ one JSON document, and reads it once at boot — every surface, not a guess at i
 surfaces a container will serve changes as the product grows. The document is a handful of
 kilobytes, and it is the one place a credential value travels.
 
-- **The in-process container document is the only path a credential value takes.** qits-projects
-  builds it where the store lives — `AgentSurfaceConfigurationService.documentForContainerSpec` in
-  qits-projects-service, `agentconfig.Service.DocumentForSpec` in qits-projects-goservice — and puts
-  it straight into its own agent container's spec. There is no fetch, and no HTTP answer carries it.
+- **`GET /projects/api/agent-configuration/document` is the document**, and the only answer that
+  carries a credential value. It admits `qits:system` alone. qits-projects builds it where the store
+  lives (`agentconfig.Service.DocumentForSpec` in qits-projects-goservice).
+- **qits-workspaces fetches it at every start of a workspace**, with its own service bearer
+  (`AgentConfigurationClient.Fetch`), and `composeSpec` puts it into the environment of the lease's
+  spec. This covers the workspace the project's own agents run in, the desk's among them: no other
+  service starts an agent container.
+- **An ad-hoc workspace on a person's machine gets the document without its credentials.**
+  `forPerson` takes out every external MCP server that needs one: they are the platform's, not the
+  person's.
 - **`GET /projects/api/agent-configuration` is a readout, not the document** (qits-3435). It answers
   every surface and every attached external server with its url, header name and `credentialSet` —
   whether the referenced credential is in the store — and **never a credential value**, for any
   role. It admits `qits:agent`, which is exactly why it carries no secret; a missing credential reads
-  `credentialSet: false` there rather than failing, which is how an operator finds out why a
-  container's document would not build.
-- **qits-workspaces fetches nothing.** No code calls that door or sets
-  `QITS_WORKSPACE_DAEMON_AGENT_CONFIGURATION`, so a workspace container boots with no document and
-  renders the library's shipped constants (the *absent* case below).
+  `credentialSet: false` there rather than failing, which is how an operator finds out why the
+  document would not build.
 
 ### It is not a mounted file, and cannot be
 
-The epic settled on a mounted file. **That is not expressible on this estate's container wire.**
-qits-containers' `ContainerSpec` admits named volumes, shared volumes and a `hostDockerSocket`
-boolean — and no host path at all, deliberately: *the shape is the security boundary*. There is no
-free-form argv field and no bind mount, and the one bind the service will ever make is a boolean
-rather than a path precisely so no caller can choose what gets mounted. Neither host that creates a
-container holds a docker socket either, so neither can materialize host content.
+The epic settled on a mounted file. **A lease cannot express that.** The spec qits-system takes for
+a lease names an image, an environment, a user, limits and the project, and no mount: every volume
+of the container is chosen by the system runner's slot policy, deliberately, so that no caller can
+choose what gets mounted. qits-workspaces holds no docker socket either, so it cannot place a file on
+the node.
 
 So the resolved document rides as **two environment variables** — the bytes and the path — and the
 **daemon** writes the file at boot before it starts anything, then hands the path to the library:
 
-    QITS_PROJECTS_DAEMON_AGENT_CONFIGURATION        the JSON document
-    QITS_PROJECTS_DAEMON_AGENT_CONFIGURATION_PATH   where the daemon is to write it
+    QITS_WORKSPACE_DAEMON_AGENT_CONFIGURATION       the JSON document, byte for byte as fetched
+    QITS_WORKSPACE_DAEMON_AGENT_CONFIGURATION_PATH  where the daemon is to write it
 
-    QITS_WORKSPACE_DAEMON_AGENT_CONFIGURATION       the same pair, workspace side (read, not set today)
-    QITS_WORKSPACE_DAEMON_AGENT_CONFIGURATION_PATH
-
-Each daemon reads its own environment and calls `AgentConfigurationDocument.readFrom(path)`, so the
-library stays one contract with one spelling. The names carry each daemon's own prefix; what must
-not diverge is the **shape**, and it does not.
+`qits-workspace-daemon` is the only daemon that reads them (`MaterializeAgentConfigFile`, then
+`ReadAgentSurfaceConfigurations`).
 
 **Both variables or neither.** A path naming a file nothing wrote must fail the daemon at boot
 rather than read as "this container was given no configuration" — which is a real and different
 state that has to stay distinguishable.
 
-The path is `/tmp/qits/agent-configuration.json`
-(`qits.projects.agent-configuration-path` / `qits.workspace.agent-configuration-path`). The three
-places it is not are each a defect avoided: `/etc/qits` is root-owned in the image while the
-container runs as the host uid, `/workspace` is the git checkout and a file there shows up in
-`git status`, and `/claude-home` is shared by **every** container on the platform, so a
-per-container document written there would be overwritten by the next container to boot. `/tmp` is
-world-writable and dies with the container, which is exactly the document's lifetime.
+The path is `/tmp/qits/agent-configuration.json` (`lifecycle.AgentConfigurationPath` in
+qits-workspaces-goservice, a constant). The three places it is not are each a defect avoided:
+`/etc/qits` is root-owned in the image while the container runs as uid 1000, `/workspace` is the git
+checkout and a file there shows up in `git status`, and `/claude-home` is shared by **every**
+container on the platform, so a per-container document written there would be overwritten by the next
+container to boot. `/tmp` is world-writable and dies with the container, which is exactly the
+document's lifetime.
 
 ### Absent is quiet; malformed is loud
 
 The estate's usual absent-vs-broken rule, and it is the reason the document is read at boot rather
 than at the first launch:
 
-- **No path, or no file at that path** → `Optional.empty()`, and the launch falls back to the
-  constants the library still ships (`AgentSurfaceConfigurations.shipped()`). That is the state every
-  container created before this shipped is in, and it is permanent, not transitional.
+- **No path, or no file at that path** → no document, and every launch uses the constants the daemon
+  ships (`ShippedSurfaceConfigurations`). A container started while the document could not be fetched
+  is in that state for its whole life; the daemon logs "no agent configuration document injected".
 - **A file that does not parse, or carries a harness, a permission mode or a reserved-key collision
-  nobody understands** → `InvalidAgentConfigurationException` at boot, **naming the offending key**.
+  nobody understands** → `InvalidAgentConfigurationError` at boot, **naming the offending key**.
   A bad edit discovered as a weird agent three hours later is the failure this shape removes.
 
 The document carries a `version` and a `generatedAt`. Version is **2** — a surface entry is
@@ -247,18 +245,20 @@ is already scoped to a piece of work. What makes it safe rather than opaque is t
 (§2): each session is readable after the fact as *what it actually ran with*, even though the store
 has moved on.
 
-The mechanism, from the other side: the document's bytes are part of the container **spec**, and a
-spec that differs from the running container's is a `Recreate.ifChanged` **replacement**. So an edit
-changes the bytes and the next wake replaces the container. For the same reason qits-projects stamps
-the document with the store's last change rather than with now: a `generatedAt` of now would differ
-on *every* ensure and replace the container each time.
+The mechanism, from the other side: a lease's spec is fixed when the lease is asked for, and every
+start of a workspace asks for a new one with a freshly fetched document. So an edit reaches a
+workspace when it is stopped and started again, and nothing replaces a running container because of
+one. The document's `generatedAt` is the store's last change rather than now, so the same
+configuration is always the same bytes.
 
-### A build that fails, fails the container
+### A document that cannot be had does not stop the start
 
-The build reaches a database qits-projects already cannot run without, and the one way it fails is a
-catalog entry somebody attached with a credential that is not there — a configuration error a person
-made and a person can undo. So the failure reaches `AgentContainers.ensure` and the container is
-reported `FAILED` with the reason.
+qits-workspaces logs a warning, "could not fetch agent configuration document; starting container
+without it", and starts the workspace on the shipped constants. That is so when qits-projects does
+not answer, and also when the document would not build: with a catalog entry attached whose
+credential is not in the store, the door answers 500, and **every** surface of every workspace
+started meanwhile runs on the shipped constants, not only the surface with that entry. The readout's
+`credentialSet: false` names the entry; once the credential is set, stop and start the workspace.
 
 ---
 

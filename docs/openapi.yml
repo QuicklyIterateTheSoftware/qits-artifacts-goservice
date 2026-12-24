@@ -1148,7 +1148,23 @@ paths:
           application/json:
             schema:
               type: object
-        required: false
+              x-qits-raw: true
+              required:
+              - project
+              properties:
+                project:
+                  description: "The slug of the application's project. Only versions\
+                    \ that a repository of this project published are removed."
+                  type: string
+                  pattern: "[a-z0-9][a-z0-9-]*"
+                repositories:
+                  description: "The application's repositories, by name. None: nothing\
+                    \ is removed."
+                  type: array
+                  items:
+                    type: string
+                    pattern: "[a-z0-9][a-z0-9-]*"
+        required: true
       responses:
         "200":
           description: OK

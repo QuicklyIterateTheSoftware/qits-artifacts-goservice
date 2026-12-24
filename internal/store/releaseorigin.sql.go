@@ -12,7 +12,7 @@ import (
 )
 
 const releaseOriginGet = `-- name: ReleaseOriginGet :one
-SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at FROM release_origin
+SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at, project_slug FROM release_origin
 WHERE package_type = $1 AND package_name = $2 AND version = $3
 `
 
@@ -32,12 +32,13 @@ func (q *Queries) ReleaseOriginGet(ctx context.Context, arg ReleaseOriginGetPara
 		&i.ReleaseRequestQualifiedID,
 		&i.RepositoryName,
 		&i.RecordedAt,
+		&i.ProjectSlug,
 	)
 	return i, err
 }
 
 const releaseOriginList = `-- name: ReleaseOriginList :many
-SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at FROM release_origin
+SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at, project_slug FROM release_origin
 WHERE package_type = $1 AND package_name = $2
 ORDER BY recorded_at DESC, version DESC
 `
@@ -64,6 +65,7 @@ func (q *Queries) ReleaseOriginList(ctx context.Context, arg ReleaseOriginListPa
 			&i.ReleaseRequestQualifiedID,
 			&i.RepositoryName,
 			&i.RecordedAt,
+			&i.ProjectSlug,
 		); err != nil {
 			return nil, err
 		}
@@ -78,12 +80,18 @@ func (q *Queries) ReleaseOriginList(ctx context.Context, arg ReleaseOriginListPa
 const releaseOriginRecord = `-- name: ReleaseOriginRecord :exec
 
 INSERT INTO release_origin (package_type, package_name, version,
-    release_request_qualified_id, repository_name, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+    release_request_qualified_id, repository_name, project_slug, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (package_type, package_name, version) DO UPDATE SET
     release_request_qualified_id = coalesce(release_origin.release_request_qualified_id,
                                             excluded.release_request_qualified_id),
-    repository_name = coalesce(release_origin.repository_name, excluded.repository_name)
+    repository_name = coalesce(release_origin.repository_name, excluded.repository_name),
+    project_slug = CASE
+        WHEN release_origin.repository_name IS NULL
+          OR release_origin.repository_name = excluded.repository_name
+        THEN coalesce(release_origin.project_slug, excluded.project_slug)
+        ELSE release_origin.project_slug
+    END
 `
 
 type ReleaseOriginRecordParams struct {
@@ -92,6 +100,7 @@ type ReleaseOriginRecordParams struct {
 	Version                   string
 	ReleaseRequestQualifiedID *string
 	RepositoryName            *string
+	ProjectSlug               *string
 	RecordedAt                pgtype.Timestamptz
 }
 
@@ -99,7 +108,10 @@ type ReleaseOriginRecordParams struct {
 // Start every query name with the family, so names never collide across files.
 // Records one release from an event. On a second event for the same
 // coordinates it fills a column that is still null; it never changes a
-// recorded value, and recorded_at stays the first one.
+// recorded value, and recorded_at stays the first one. The project belongs to
+// the repository: it is filled only by an event that names the recorded
+// repository, or that fills the repository too. Otherwise a row could name one
+// project's repository and another project.
 func (q *Queries) ReleaseOriginRecord(ctx context.Context, arg ReleaseOriginRecordParams) error {
 	_, err := q.db.Exec(ctx, releaseOriginRecord,
 		arg.PackageType,
@@ -107,6 +119,7 @@ func (q *Queries) ReleaseOriginRecord(ctx context.Context, arg ReleaseOriginReco
 		arg.Version,
 		arg.ReleaseRequestQualifiedID,
 		arg.RepositoryName,
+		arg.ProjectSlug,
 		arg.RecordedAt,
 	)
 	return err

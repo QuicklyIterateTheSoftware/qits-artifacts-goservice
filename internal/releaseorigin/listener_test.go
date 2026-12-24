@@ -192,7 +192,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) sweep() eventstream.Result {
 	w.t.Helper()
 	results := w.bus.CatchUp(context.Background())
-	if len(results) != 1 || results[0].ConsumerID != "artifacts-release-origins" {
+	if len(results) != 1 || results[0].ConsumerID != "artifacts-release-origins-2" {
 		w.t.Fatalf("catch-up results: %+v", results)
 	}
 	return results[0]
@@ -206,11 +206,12 @@ func (w *world) caughtUp(n int) {
 	}
 }
 
-// rows lists the table as "type|name|version|request|repository|recorded_at".
+// rows lists the table as "type|name|version|request|repository|project|recorded_at".
 func (w *world) rows() []string {
 	w.t.Helper()
 	rows, err := w.artifacts.Query(context.Background(), `select package_type, package_name, version,
-		coalesce(release_request_qualified_id, '<null>'), coalesce(repository_name, '<null>'), recorded_at
+		coalesce(release_request_qualified_id, '<null>'), coalesce(repository_name, '<null>'),
+		coalesce(project_slug, '<null>'), recorded_at
 		from release_origin order by package_type, package_name, version`)
 	if err != nil {
 		w.t.Fatal(err)
@@ -218,12 +219,12 @@ func (w *world) rows() []string {
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {
-		var typ, name, version, request, repository string
+		var typ, name, version, request, repository, project string
 		var recorded time.Time
-		if err := rows.Scan(&typ, &name, &version, &request, &repository, &recorded); err != nil {
+		if err := rows.Scan(&typ, &name, &version, &request, &repository, &project, &recorded); err != nil {
 			w.t.Fatal(err)
 		}
-		out = append(out, strings.Join([]string{typ, name, version, request, repository, httpkit.Instant(recorded)}, "|"))
+		out = append(out, strings.Join([]string{typ, name, version, request, repository, project, httpkit.Instant(recorded)}, "|"))
 	}
 	return out
 }
@@ -241,7 +242,7 @@ func (w *world) claims() int {
 	w.t.Helper()
 	var n int
 	if err := w.es.QueryRow(context.Background(),
-		`select count(*) from consumed_event where listener_id = 'artifacts-release-origins'`).Scan(&n); err != nil {
+		`select count(*) from consumed_event where listener_id = 'artifacts-release-origins-2'`).Scan(&n); err != nil {
 		w.t.Fatal(err)
 	}
 	return n
@@ -252,7 +253,7 @@ func (w *world) watermark() string {
 	w.t.Helper()
 	var id *string
 	if err := w.es.QueryRow(context.Background(),
-		`select event_id from consumer_watermark where listener_id = 'artifacts-release-origins'`).Scan(&id); err != nil {
+		`select event_id from consumer_watermark where listener_id = 'artifacts-release-origins-2'`).Scan(&id); err != nil {
 		w.t.Fatal(err)
 	}
 	if id == nil {
@@ -271,7 +272,7 @@ func TestListenerShape(t *testing.T) {
 		t.Fatalf("%d listeners", len(ls))
 	}
 	l := ls[0]
-	if l.ConsumerID != "artifacts-release-origins" || len(l.Names) != 1 || l.Names[0] != "SoftwareRelease" ||
+	if l.ConsumerID != "artifacts-release-origins-2" || len(l.Names) != 1 || l.Names[0] != "SoftwareRelease" ||
 		!l.ReplayFromEpoch || l.Selects == nil || l.Handle == nil {
 		t.Errorf("listener = %+v", l)
 	}
@@ -283,7 +284,7 @@ func TestOneEventMakesOneRow(t *testing.T) {
 	w.events.add("e1", "SoftwareRelease", "2026-01-01T00:00:00Z", full)
 	w.events.add("e0", "BuildSuccessful", "2026-01-01T00:00:01Z", full)
 	w.caughtUp(1)
-	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z")
+	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z")
 	if w.claims() != 1 || w.watermark() != "e1" {
 		t.Errorf("%d claims, watermark %q", w.claims(), w.watermark())
 	}
@@ -295,7 +296,7 @@ func TestOneEventMakesOneRow(t *testing.T) {
 	// The same event again: the claim is there, nothing changes.
 	w.now = w.now.Add(time.Hour)
 	w.caughtUp(0)
-	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z")
+	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z")
 }
 
 // Delivery is at least once: the row can commit and the claim not. Then the
@@ -313,7 +314,7 @@ func TestRedeliveryAfterALostClaimChangesNothing(t *testing.T) {
 	}
 	w.now = w.now.Add(time.Hour)
 	w.caughtUp(1)
-	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z")
+	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z")
 }
 
 func TestTwoEventsFillANullColumnAndNeverOverwrite(t *testing.T) {
@@ -321,31 +322,31 @@ func TestTwoEventsFillANullColumnAndNeverOverwrite(t *testing.T) {
 	w.events.add("e1", "SoftwareRelease", "2026-01-01T00:00:00Z",
 		`{"repoName":"app","version":"1","packageType":"npm","packageName":"@qits/app"}`)
 	w.caughtUp(1)
-	w.wantRows("npm|@qits/app|1|<null>|app|2026-12-08T09:00:00Z")
+	w.wantRows("npm|@qits/app|1|<null>|app|<null>|2026-12-08T09:00:00Z")
 
 	w.now = w.now.Add(time.Hour)
 	w.events.add("e2", "SoftwareRelease", "2026-01-02T00:00:00Z",
 		`{"repoName":"renamed","version":"1","packageType":"npm","packageName":"@qits/app","releaseRequestQualifiedId":"app-rr-4"}`)
 	w.caughtUp(1)
 	// The request id is filled; the repository name and recorded_at stay.
-	w.wantRows("npm|@qits/app|1|app-rr-4|app|2026-12-08T09:00:00Z")
+	w.wantRows("npm|@qits/app|1|app-rr-4|app|<null>|2026-12-08T09:00:00Z")
 
 	w.events.add("e3", "SoftwareRelease", "2026-01-03T00:00:00Z",
 		`{"repoName":"third","version":"1","packageType":"npm","packageName":"@qits/app","releaseRequestQualifiedId":"app-rr-9"}`)
 	w.caughtUp(1)
-	w.wantRows("npm|@qits/app|1|app-rr-4|app|2026-12-08T09:00:00Z")
+	w.wantRows("npm|@qits/app|1|app-rr-4|app|<null>|2026-12-08T09:00:00Z")
 }
 
 func TestOrderOfEventsDoesNotMatter(t *testing.T) {
 	request := `{"version":"1","packageType":"maven","packageName":"eu.wohlben.qits:lib","releaseRequestQualifiedId":"lib-rr-1"}`
 	repository := `{"version":"1","packageType":"maven","packageName":"eu.wohlben.qits:lib","repoName":"lib"}`
-	const want = "maven|eu.wohlben.qits:lib|1|lib-rr-1|lib|2026-12-08T09:00:00Z"
+	const want = "maven|eu.wohlben.qits:lib|1|lib-rr-1|lib|<null>|2026-12-08T09:00:00Z"
 
 	// The event with the release request first, then the one with only repoName.
 	a := newWorld(t)
 	a.events.add("e1", "SoftwareRelease", "2026-01-01T00:00:00Z", request)
 	a.caughtUp(1)
-	a.wantRows("maven|eu.wohlben.qits:lib|1|lib-rr-1|<null>|2026-12-08T09:00:00Z")
+	a.wantRows("maven|eu.wohlben.qits:lib|1|lib-rr-1|<null>|<null>|2026-12-08T09:00:00Z")
 	a.events.add("e2", "SoftwareRelease", "2026-01-02T00:00:00Z", repository)
 	a.caughtUp(1)
 	a.wantRows(want)
@@ -356,6 +357,77 @@ func TestOrderOfEventsDoesNotMatter(t *testing.T) {
 	b.events.add("e2", "SoftwareRelease", "2026-01-02T00:00:00Z", request)
 	b.caughtUp(2)
 	b.wantRows(want)
+}
+
+// A later event fills a project that is still null, and never overwrites one.
+// It fills it only for the recorded repository: a row never pairs one
+// project's repository with another project (qits-5116).
+func TestTheProjectOfARowIsTheProjectOfItsRepository(t *testing.T) {
+	event := func(more string) string {
+		return `{"version":"1","packageType":"npm","packageName":"@qits/app",` + more + `}`
+	}
+	for _, c := range []struct {
+		name   string
+		events []string
+		// want is "request|repository|project".
+		want string
+	}{
+		{"a second event of the same repository fills the project",
+			[]string{`"repoName":"app"`, `"repoName":"app","projectId":"alpha"`}, "<null>|app|alpha"},
+		{"another project's repository of the same name changes nothing",
+			[]string{`"repoName":"app","projectId":"alpha"`, `"repoName":"app","projectId":"beta"`}, "<null>|app|alpha"},
+		{"another project's other repository changes nothing",
+			[]string{`"repoName":"app","projectId":"alpha"`, `"repoName":"other","projectId":"beta"`}, "<null>|app|alpha"},
+		{"another repository's project is not filled in",
+			[]string{`"repoName":"app"`, `"repoName":"other","projectId":"beta","releaseRequestQualifiedId":"other-rr-1"`}, "other-rr-1|app|<null>"},
+		{"a project without a repository is not filled in",
+			[]string{`"repoName":"app"`, `"projectId":"beta","releaseRequestQualifiedId":"x-rr-1"`}, "x-rr-1|app|<null>"},
+		{"a row without a repository takes the repository and its project together",
+			[]string{`"releaseRequestQualifiedId":"app-rr-1"`, `"repoName":"app","projectId":"alpha"`}, "app-rr-1|app|alpha"},
+		{"a project without a repository is not recorded, so a later repository keeps its own",
+			[]string{`"projectId":"beta","releaseRequestQualifiedId":"x-rr-1"`, `"repoName":"app","projectId":"alpha"`}, "x-rr-1|app|alpha"},
+		{"nor does it lend its project to a later repository without one",
+			[]string{`"projectId":"beta","releaseRequestQualifiedId":"x-rr-1"`, `"repoName":"app"`}, "x-rr-1|app|<null>"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			for i, more := range c.events {
+				w.events.add("e"+strconv.Itoa(i), "SoftwareRelease", "2026-01-01T00:00:00Z", event(more))
+			}
+			w.caughtUp(len(c.events))
+			w.wantRows("npm|@qits/app|1|" + c.want + "|2026-12-08T09:00:00Z")
+		})
+	}
+}
+
+// The database of a service that ran before the project was recorded: the
+// former consumer has read the whole log and its rows have no project. The new
+// consumer id reads the log again from the start and fills them; the former
+// one's watermark and claims stay and change nothing.
+func TestTheNewConsumerReadsTheLogAgainAndFillsTheProject(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.events.add("e1", "SoftwareRelease", "2026-01-01T00:00:00Z", full)
+	exec := func(pool *db.Pool, sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const former = "artifacts-release-origins"
+	exec(w.es, `insert into consumed_event values ('`+former+`', 'e1', '2026-12-01T00:00:00Z')`)
+	exec(w.es, `insert into consumer_watermark values ('`+former+`', '2026-01-01T00:00:00Z', 'e1')`)
+	exec(w.artifacts, `insert into release_origin (package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at)
+		values ('docker', 'qits/qits-ci', '2026.1208.90000', 'qits-ci-service-rr-12', 'qits-ci-service', '2026-12-01T00:00:00Z')`)
+
+	w.caughtUp(1)
+	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-01T00:00:00Z")
+	w.caughtUp(0)
+	var left int
+	if err := w.es.QueryRow(ctx, `select (select count(*) from consumed_event where listener_id = '`+former+`')
+		+ (select count(*) from consumer_watermark where listener_id = '`+former+`')`).Scan(&left); err != nil || left != 2 {
+		t.Errorf("%d rows of the former consumer, %v; want both", left, err)
+	}
 }
 
 func TestIncompleteAndUnreadablePayloadsStoreNothing(t *testing.T) {
@@ -370,18 +442,19 @@ func TestIncompleteAndUnreadablePayloadsStoreNothing(t *testing.T) {
 		`{"version":"1","packageType":"npm","packageName":"x"}`,                                               // no origin
 		`{"version":"1","packageType":"npm","packageName":"x","repoName":" ","releaseRequestQualifiedId":""}`, // blank origins
 		`{"version":"1","packageType":"npm","packageName":"x","repoName":null,"releaseRequestQualifiedId":null}`,
-		`{"packageType":"npm","packageName":"x","repoName":"r"}`,               // no version
-		`{"version":"1","packageName":"x","repoName":"r"}`,                     // no type
-		`{"version":"1","packageType":"\t ","packageName":"x","repoName":"r"}`, // blank type
-		`{"version":"1","packageType":"npm","packageName":"","repoName":"r"}`,  // blank name
-		`{"version":"1","packageType":"npm","repoId":"x","projectId":"qits"}`,  // only ids
+		`{"packageType":"npm","packageName":"x","repoName":"r"}`,                   // no version
+		`{"version":"1","packageName":"x","repoName":"r"}`,                         // no type
+		`{"version":"1","packageType":"\t ","packageName":"x","repoName":"r"}`,     // blank type
+		`{"version":"1","packageType":"npm","packageName":"","repoName":"r"}`,      // blank name
+		`{"version":"1","packageType":"npm","repoId":"x","projectId":"qits"}`,      // only ids
+		`{"version":"1","packageType":"npm","packageName":"x","projectId":"qits"}`, // only a project
 	} {
 		w.events.add("bad-"+strconv.Itoa(100+i), "SoftwareRelease", "2026-01-01T00:00:00Z", payload)
 	}
 	// A good event behind them: they do not block it.
 	w.events.add("good", "SoftwareRelease", "2026-01-02T00:00:00Z", full)
 	w.caughtUp(1)
-	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z")
+	w.wantRows("docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z")
 	// Only the good event has a claim, and the watermark passed them all.
 	if w.claims() != 1 || w.watermark() != "good" {
 		t.Errorf("%d claims, watermark %q; want 1 and \"good\"", w.claims(), w.watermark())
@@ -431,9 +504,9 @@ func TestHandlerFailureLeavesTheEventOwed(t *testing.T) {
 	w.now = w.now.Add(time.Hour)
 	w.caughtUp(2)
 	w.wantRows(
-		"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z",
-		"npm|@qits/app|2|<null>|app|2026-12-08T10:00:00Z",
-		"npm|@qits/app|3|<null>|app|2026-12-08T10:00:00Z")
+		"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z",
+		"npm|@qits/app|2|<null>|app|<null>|2026-12-08T10:00:00Z",
+		"npm|@qits/app|3|<null>|app|<null>|2026-12-08T10:00:00Z")
 	if w.claims() != 3 || w.watermark() != "e3" {
 		t.Errorf("%d claims, watermark %q; want 3 and \"e3\"", w.claims(), w.watermark())
 	}
@@ -443,13 +516,19 @@ func TestValuesAreTrimmedAndTheTypeLowerCased(t *testing.T) {
 	w := newWorld(t)
 	w.events.add("e1", "SoftwareRelease", "2026-01-01T00:00:00Z",
 		`{"repoName":" Qits-App\n","version":"\t1.0-RC1 ","packageType":" DoCKer ","packageName":"  Qits/App ","releaseRequestQualifiedId":" Qits-App-rr-1 "}`)
+	w.events.add("e3", "SoftwareRelease", "2026-01-03T00:00:00Z",
+		`{"repoName":"app","projectId":"\t alpha ","version":"1","packageType":"npm","packageName":"@qits/app"}`)
+	w.events.add("e4", "SoftwareRelease", "2026-01-04T00:00:00Z",
+		`{"repoName":"app","projectId":" ","version":"2","packageType":"npm","packageName":"@qits/app"}`)
 	// A blank value is no value; a number is read as its text.
 	w.events.add("e2", "SoftwareRelease", "2026-01-02T00:00:00Z",
 		`{"repoName":"  ","version":2,"packageType":"GO","packageName":"qits.example/Mod","releaseRequestQualifiedId":"mod-rr-2"}`)
-	w.caughtUp(2)
+	w.caughtUp(4)
 	w.wantRows(
-		"docker|Qits/App|1.0-RC1|Qits-App-rr-1|Qits-App|2026-12-08T09:00:00Z",
-		"go|qits.example/Mod|2|mod-rr-2|<null>|2026-12-08T09:00:00Z")
+		"docker|Qits/App|1.0-RC1|Qits-App-rr-1|Qits-App|<null>|2026-12-08T09:00:00Z",
+		"go|qits.example/Mod|2|mod-rr-2|<null>|<null>|2026-12-08T09:00:00Z",
+		"npm|@qits/app|1|<null>|app|alpha|2026-12-08T09:00:00Z",
+		"npm|@qits/app|2|<null>|app|<null>|2026-12-08T09:00:00Z")
 }
 
 // More events than one page: every page is read and the watermark ends at
@@ -494,19 +573,21 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 	w := newWorld(t)
 	logged := &logLines{}
 	w.deps.Log = slog.New(slog.NewTextHandler(logged, nil))
-	event := func(typ, name, version, request, repository string) string {
+	event := func(typ, name, version, request, repository, project string) string {
 		raw, _ := json.Marshal(map[string]string{"packageType": typ, "packageName": name, "version": version,
-			"releaseRequestQualifiedId": request, "repoName": repository})
+			"releaseRequestQualifiedId": request, "repoName": repository, "projectId": project})
 		return string(raw)
 	}
 	long := func(n int) string { return strings.Repeat("x", n) }
 	tooLong := map[string]string{
-		"long-1-type":       event(long(33), "n", "1", "rr-1", "repo"),
-		"long-2-name":       event("npm", long(1025), "1", "rr-1", "repo"),
-		"long-3-version":    event("npm", "n", long(129), "rr-1", "repo"),
-		"long-4-request":    event("npm", "n", "1", long(256), "repo"),
-		"long-5-repository": event("npm", "n", "1", "", long(256)),
-		"long-6-nul":        event("npm", "n\x00", "1", "rr-1", "repo"),
+		"long-1-type":       event(long(33), "n", "1", "rr-1", "repo", "p"),
+		"long-2-name":       event("npm", long(1025), "1", "rr-1", "repo", "p"),
+		"long-3-version":    event("npm", "n", long(129), "rr-1", "repo", "p"),
+		"long-4-request":    event("npm", "n", "1", long(256), "repo", "p"),
+		"long-5-repository": event("npm", "n", "1", "", long(256), "p"),
+		"long-7-project":    event("npm", "n", "1", "rr-1", "repo", long(256)),
+		"long-8-nul":        event("npm", "n", "1", "rr-1", "repo", "p\x00"),
+		"long-6-nul":        event("npm", "n\x00", "1", "rr-1", "repo", "p"),
 	}
 	for id, payload := range tooLong {
 		w.events.add(id, "SoftwareRelease", "2026-01-01T00:00:00Z", payload)
@@ -514,7 +595,7 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 	// The widths are in characters: 128 two-byte characters fit, and so
 	// does every value at its limit. White space around a value does not count.
 	umlauts := strings.Repeat("ä", 128)
-	w.events.add("fits-1", "SoftwareRelease", "2026-01-02T00:00:00Z", event("  "+long(32)+" ", long(1024), umlauts, long(255), long(255)))
+	w.events.add("fits-1", "SoftwareRelease", "2026-01-02T00:00:00Z", event("  "+long(32)+" ", long(1024), umlauts, long(255), long(255), " "+long(255)+" "))
 	w.events.add("good", "SoftwareRelease", "2026-01-03T00:00:00Z", full)
 	// A database without UTF-8 (SQL_ASCII, as initdb picks without a
 	// locale) counts bytes: there the umlauts do not fit, and the event is
@@ -525,9 +606,9 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 	}
 	countsCharacters := encoding == "UTF8"
 	w.caughtUp(2)
-	wantRows := []string{"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|2026-12-08T09:00:00Z"}
+	wantRows := []string{"docker|qits/qits-ci|2026.1208.90000|qits-ci-service-rr-12|qits-ci-service|qits|2026-12-08T09:00:00Z"}
 	if countsCharacters {
-		wantRows = append(wantRows, long(32)+"|"+long(1024)+"|"+umlauts+"|"+long(255)+"|"+long(255)+"|2026-12-08T09:00:00Z")
+		wantRows = append(wantRows, long(32)+"|"+long(1024)+"|"+umlauts+"|"+long(255)+"|"+long(255)+"|"+long(255)+"|2026-12-08T09:00:00Z")
 	}
 	w.wantRows(wantRows...)
 	if w.claims() != 2 || w.watermark() != "good" {
@@ -544,6 +625,8 @@ func TestValuesTooLongForTheirColumnAreSkipped(t *testing.T) {
 		"long-3-version cannot be stored and is skipped: version has 129 characters, the column takes 128",
 		"long-4-request cannot be stored and is skipped: releaseRequestQualifiedId has 256 characters, the column takes 255",
 		"long-5-repository cannot be stored and is skipped: repoName has 256 characters, the column takes 255",
+		"long-7-project cannot be stored and is skipped: projectId has 256 characters, the column takes 255",
+		"long-8-nul cannot be stored and is skipped: projectId has a NUL character",
 		"long-6-nul cannot be stored and is skipped: packageName has a NUL character",
 	}
 	if !countsCharacters {

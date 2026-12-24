@@ -90,16 +90,27 @@ func (p *run) add(family, repository, name string, versions []string) {
 }
 
 // goes says whether a candidate version goes: its recorded publisher is a
-// repository the request names. recorded is false when no publisher is
-// known; the version then stays, and the log says so. It is the one case a
-// person may want to finish by hand.
-func (p *run) goes(packageType, name, version, publisher string, recorded bool) bool {
+// repository the request names, in the project the request names. recorded is
+// false when no publisher is known; the version then stays, and the log says
+// so. The same for a publisher whose project is not known: another project may
+// have a repository of that name. These are the cases a person may want to
+// finish by hand. Another repository's or another project's version stays
+// without a word.
+func (p *run) goes(packageType, name, version string, publisher releaseorigin.Publisher, recorded bool) bool {
 	if !recorded {
 		p.d.Log.Warn(fmt.Sprintf("application purge of %s keeps %s %s %s: no publisher is recorded for it",
 			p.targets.application, packageType, name, version))
 		return false
 	}
-	if !p.targets.repositories[publisher] {
+	if !p.targets.repositories[publisher.Repository] {
+		return false
+	}
+	if publisher.Project == "" {
+		p.d.Log.Warn(fmt.Sprintf("application purge of %s keeps %s %s %s: no project is recorded for its publisher %s",
+			p.targets.application, packageType, name, version, publisher.Repository))
+		return false
+	}
+	if publisher.Project != p.targets.project {
 		return false
 	}
 	if why := p.pinned(packageType, name, version); why != "" {
@@ -149,7 +160,7 @@ func sortedKeys[V any](set map[string]V) []string {
 // docs removes the versions a named repository published, of every site
 // @<scope>/<A> or @<scope>/<R>, and of every site that has a version
 // published from a named repository (its git.repository.name metadata).
-// That metadata travelled with the bundle, so it wins over release_origin.
+// Who published a version is docsPublisher's answer.
 func (p *run) docs(ctx context.Context, repository string) error {
 	all, err := docs.Versions(ctx, p.d.DB, repository)
 	if err != nil {
@@ -173,10 +184,7 @@ func (p *run) docs(ctx context.Context, repository string) error {
 		}
 		var going []string
 		for _, v := range bySite[site] {
-			publisher, recorded := v.Meta[docs.MetaRepository]
-			if !recorded {
-				publisher, recorded = origins[v.Version]
-			}
+			publisher, recorded := docsPublisher(v.Meta, origins, v.Version)
 			if p.goes(docsOrigin, site, v.Version, publisher, recorded) {
 				going = append(going, v.Version)
 			}
@@ -196,6 +204,23 @@ func (p *run) docs(ctx context.Context, repository string) error {
 		p.add("docs", repository, site, gone)
 	}
 	return nil
+}
+
+// docsPublisher is the publisher of one docs version. The repository in the
+// metadata travelled with the bundle, so it wins over release_origin. Its
+// project is in the metadata too; an older bundle has none, and then
+// release_origin says it, but only a row that names the same repository.
+func docsPublisher(meta map[string]string, origins map[string]releaseorigin.Publisher, version string) (_ releaseorigin.Publisher, recorded bool) {
+	origin, has := origins[version]
+	repository, named := meta[docs.MetaRepository]
+	if !named {
+		return origin, has
+	}
+	publisher := releaseorigin.Publisher{Repository: repository, Project: meta[docs.MetaProject]}
+	if publisher.Project == "" && has && origin.Repository == repository {
+		publisher.Project = origin.Project
+	}
+	return publisher, true
 }
 
 // --- maven ---
@@ -488,7 +513,7 @@ func (p *run) sboms(ctx context.Context, repository string, imageRepositories []
 	type described struct{ packageType, packageName string }
 	going := map[string]map[string]bool{} // "<type>/<name>" -> versions
 	of := map[string]described{}
-	origins := map[string]map[string]string{}
+	origins := map[string]map[string]releaseorigin.Publisher{}
 	for _, e := range entries {
 		if !p.targets.namesSbom(e.PackageType, e.PackageName, imageRepositories) {
 			continue

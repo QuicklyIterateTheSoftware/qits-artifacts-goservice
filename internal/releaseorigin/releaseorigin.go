@@ -10,11 +10,13 @@
 //
 // # The consumer id and the replay
 //
-// The consumer id stays "artifacts-release-origins", the Java listener's id.
-// The Go service has a fresh eventstream database, so it has no watermark:
-// it reads the whole qits-events log once from the start, like a new Java
-// consumer. It ends with the same rows as the Java service for every
-// SoftwareRelease that is still in the log, and for all later ones.
+// The listener reads the whole qits-events log once from the start: a consumer
+// id with no watermark in the eventstream database is a new consumer. It was
+// "artifacts-release-origins", the Java listener's id, until the project of a
+// release was recorded too (qits-5116). The id then changed to
+// "artifacts-release-origins-2" for one reason: to read the log again and fill
+// the project of the rows that had none. The old id's watermark and claims stay
+// in the eventstream database; nothing reads them.
 //
 // A replayed row has the time of the replay as recorded_at. A release whose
 // event is no longer in the log has no row.
@@ -38,9 +40,11 @@ import (
 )
 
 // ConsumerID keys the listener's claims and watermark in the eventstream
-// database. It is storage: never rename it. A new value is a new consumer,
-// which reads the whole log again.
-const ConsumerID = "artifacts-release-origins"
+// database. It is storage: a new value is a new consumer, which reads the whole
+// log again. So change it only for that, when a new column has to be filled
+// from the events already read, as the "-2" did for project_slug. Never take a
+// former value again: its watermark is still there.
+const ConsumerID = "artifacts-release-origins-2"
 
 // EventName is the event qits-ci publishes for each released artifact.
 const EventName = "SoftwareRelease"
@@ -90,12 +94,16 @@ type Origin struct {
 	// ReleaseRequestQualifiedID and RepositoryName: nil when the release
 	// had none. Never both nil.
 	ReleaseRequestQualifiedID, RepositoryName *string
+	// ProjectSlug is the project of the repository; nil when the event names
+	// none. It says nothing without a repository: Record leaves it out then.
+	ProjectSlug *string
 }
 
 // payload holds the fields read from a SoftwareRelease. Every field may be
-// absent; other fields (repoId, projectId) are not read.
+// absent; other fields (repoId) are not read.
 type payload struct {
 	RepoName                  text `json:"repoName"`
+	ProjectID                 text `json:"projectId"` // the project's slug
 	Version                   text `json:"version"`
 	PackageType               text `json:"packageType"`
 	PackageName               text `json:"packageName"`
@@ -136,7 +144,7 @@ func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 		return Origin{}, false
 	}
 	o, ok := normalise(string(p.PackageType), string(p.PackageName), string(p.Version),
-		string(p.ReleaseRequestQualifiedID), string(p.RepoName))
+		string(p.ReleaseRequestQualifiedID), string(p.RepoName), string(p.ProjectID))
 	if !ok {
 		return Origin{}, false
 	}
@@ -149,12 +157,12 @@ func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 	return o, true
 }
 
-// The column widths of release_origin (migrations/V1100), in characters.
+// The column widths of release_origin (migrations/V1100, V1900), in characters.
 const (
 	maxPackageType = 32
 	maxPackageName = 1024
 	maxVersion     = 128
-	maxOrigin      = 255 // release_request_qualified_id and repository_name
+	maxOrigin      = 255 // release_request_qualified_id, repository_name and project_slug
 )
 
 // unstorable says why Postgres would refuse the origin on every attempt:
@@ -171,6 +179,7 @@ func unstorable(o Origin) string {
 		{"version", &o.Version, maxVersion},
 		{"releaseRequestQualifiedId", o.ReleaseRequestQualifiedID, maxOrigin},
 		{"repoName", o.RepositoryName, maxOrigin},
+		{"projectId", o.ProjectSlug, maxOrigin},
 	} {
 		if c.value == nil {
 			continue
@@ -186,16 +195,17 @@ func unstorable(o Origin) string {
 	return ""
 }
 
-// normalise trims all five values and lower-cases the type. ok is false
+// normalise trims all six values and lower-cases the type. ok is false
 // when the type, the name or the version is blank, or when both the release
-// request and the repository are blank.
-func normalise(packageType, packageName, version, request, repository string) (Origin, bool) {
+// request and the repository are blank: a project alone names no origin.
+func normalise(packageType, packageName, version, request, repository, project string) (Origin, bool) {
 	o := Origin{
 		PackageType:               strings.ToLower(strip(packageType)),
 		PackageName:               strip(packageName),
 		Version:                   strip(version),
 		ReleaseRequestQualifiedID: optional(request),
 		RepositoryName:            optional(repository),
+		ProjectSlug:               optional(project),
 	}
 	if o.PackageType == "" || o.PackageName == "" || o.Version == "" ||
 		(o.ReleaseRequestQualifiedID == nil && o.RepositoryName == nil) {
@@ -205,14 +215,20 @@ func normalise(packageType, packageName, version, request, repository string) (O
 }
 
 // Record stores one release. A second call for the same coordinates fills a
-// column that is still null and changes nothing else.
+// column that is still null and changes nothing else. The project is recorded
+// only with its repository, so a row never pairs a repository with the project
+// of another event.
 func Record(ctx context.Context, d *app.Deps, o Origin) error {
+	if o.RepositoryName == nil {
+		o.ProjectSlug = nil
+	}
 	return d.Queries().ReleaseOriginRecord(ctx, store.ReleaseOriginRecordParams{
 		PackageType:               o.PackageType,
 		PackageName:               o.PackageName,
 		Version:                   o.Version,
 		ReleaseRequestQualifiedID: o.ReleaseRequestQualifiedID,
 		RepositoryName:            o.RepositoryName,
+		ProjectSlug:               o.ProjectSlug,
 		RecordedAt:                pgtype.Timestamptz{Time: d.Clock(), Valid: true},
 	})
 }

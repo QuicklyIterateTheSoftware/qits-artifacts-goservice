@@ -33,8 +33,8 @@ import (
 // consumer publishes it, so naming x-service leaves it.
 
 const (
-	both         = `{"repositories":["x-service","x-frontend"]}`
-	onlyXService = `{"repositories":["x-service"]}`
+	both         = `{"project":"qits","repositories":["x-service","x-frontend"]}`
+	onlyXService = `{"project":"qits","repositories":["x-service"]}`
 	v1, v2, v3   = "2100.1.0", "2100.2.0", "2100.3.0"
 	xgm          = "x-golden-masters"
 	npmXgm       = "@qits/x-golden-masters"
@@ -201,7 +201,7 @@ func TestAPurgeNamingNoRepositoryRemovesNothing(t *testing.T) {
 	seed(w, seedOptions{})
 	before := w.state()
 	// No Content-Type is needed: the body is read as raw text.
-	for _, body := range []string{"", "  \n", "{}", `{"repositories":[]}`, `{"repositories":null}`, `{"other":1}`} {
+	for _, body := range []string{`{"project":"qits"}`, `{"project":"qits","repositories":[]}`, `{"project":"qits","repositories":null}`, `{"project":"qits","other":1}`} {
 		res, out := w.send("POST", "/artifacts/api/applications/x/purge", w.env.Idp.System(t), []byte(body), nil)
 		if res.StatusCode != 200 || out != `{"application":"x","removed":[]}` {
 			t.Errorf("body %q: %d %s", body, res.StatusCode, out)
@@ -329,29 +329,173 @@ func TestANameTwoRepositoriesPublishLosesOnlyTheNamedRepositorysVersions(t *test
 	equal(t, "the second purge removes nothing", minus(after, w.state()), []string{})
 }
 
+// The seed of the two tests below: the same names published by x-service of
+// the project alpha, by x-service of beta, and by an x-service whose project
+// is not recorded, in all five families.
+const (
+	alphas, betas, unknowns = "2100.1.0", "2100.2.0", "2100.3.0"
+	purgeAlpha              = `{"project":"alpha","repositories":["x-service"]}`
+)
+
+func seedThreePublishers(w *world) {
+	w.t.Helper()
+	for version, project := range map[string]string{alphas: "alpha", betas: "beta", unknowns: ""} {
+		// docs: a site attributed by its metadata, one by its release origin.
+		w.siteOf("@changelog/x-service", version, "x-service", project)
+		w.siteOf("@contracts/x", version, "", "")
+		w.originOf("docs", "@contracts/x", version, "x-service", project)
+		w.mavenFile(group, xgm, version, ".pom", true)
+		w.originOf("maven", group+":"+xgm, version, "x-service", project)
+		w.npmVersion(npmXgm, version, "of-"+version)
+		w.originOf("npm", npmXgm, version, "x-service", project)
+		w.image("x", version, version)
+		w.originOf("docker", "qits/x", version, "x-service", project)
+		w.sbom("docker", "qits/x", version)
+	}
+}
+
+// qits-5116: a repository name is unique within its project only. The purge
+// of alpha's x takes alpha's versions; beta's repository of the same name
+// keeps its own, without a word.
+func TestTwoProjectsWithARepositoryOfOneNameLoseOnlyTheNamedProjectsVersions(t *testing.T) {
+	w := start(t, FamilyWith(noGrace()))
+	seedThreePublishers(w)
+	var log bytes.Buffer
+	w.env.Deps.Log = slog.New(slog.NewTextHandler(&log, nil))
+	before := w.state()
+	want := lines(
+		docsLines(t, "@changelog/x-service", alphas), docsLines(t, "@contracts/x", alphas),
+		mavenLines(t, mavenPath(group, xgm, alphas, ".pom")), []string{"row maven-hash " + group + ":" + xgm + "@" + alphas},
+		w.npmLines(npmXgm, alphas), []string{"row npm-tag " + npmXgm + " of-" + alphas + "=" + alphas, "row npm-hash " + npmXgm + "@" + alphas},
+		ociTag("x", alphas, alphas), ociBuild("x", alphas),
+		sbomLines(t, "docker", "qits/x", alphas),
+	)
+	equal(t, "the report", w.removed("x", purgeAlpha), []string{
+		"docs docs @changelog/x-service [2100.1.0]",
+		"docs docs @contracts/x [2100.1.0]",
+		"maven maven eu.wohlben.qits:x-golden-masters [2100.1.0]",
+		"npm npm @qits/x-golden-masters [2100.1.0]",
+		"oci qits x [2100.1.0, manifest 2100.1.0]",
+		"sbom sboms docker/qits/x [2100.1.0]",
+	})
+	after := w.state()
+	equal(t, "what went", minus(before, after), want)
+	if strings.Contains(log.String(), betas) {
+		t.Errorf("the log speaks of another project's version:\n%s", log.String())
+	}
+	// A project with no such repository loses nothing and takes nothing.
+	equal(t, "the purge of gamma", w.removed("x", `{"project":"gamma","repositories":["x-service"]}`), []string{})
+	equal(t, "gamma's purge removes nothing", minus(after, w.state()), []string{})
+}
+
+// A named repository whose project is not recorded: the version stays, in
+// every family, and the log says so.
+func TestAVersionWhosePublisherHasNoProjectStays(t *testing.T) {
+	w := start(t, FamilyWith(noGrace()))
+	seedThreePublishers(w)
+	var log bytes.Buffer
+	w.env.Deps.Log = slog.New(slog.NewTextHandler(&log, nil))
+	w.removed("x", purgeAlpha)
+	after := w.state()
+	for _, stays := range lines(
+		docsLines(t, "@changelog/x-service", unknowns), docsLines(t, "@contracts/x", unknowns),
+		mavenLines(t, mavenPath(group, xgm, unknowns, ".pom")), w.npmLines(npmXgm, unknowns),
+		ociTag("x", unknowns, unknowns), ociBuild("x", unknowns), sbomLines(t, "docker", "qits/x", unknowns),
+	) {
+		if !after[stays] {
+			t.Errorf("must stand: %s", stays)
+		}
+	}
+	for coordinate, times := range map[string]int{
+		"docs @changelog/x-service": 1, "docs @contracts/x": 1, "maven " + group + ":" + xgm: 1, "npm " + npmXgm: 1,
+		"docker qits/x": 2, // the image tag and its SBOM
+	} {
+		line := `level=WARN msg="application purge of x keeps ` + coordinate + " " + unknowns + `: no project is recorded for its publisher x-service"`
+		if got := strings.Count(log.String(), line); got != times {
+			t.Errorf("%d WARN lines %q, want %d, in:\n%s", got, line, times, log.String())
+		}
+	}
+}
+
+// Whose a docs version is: the metadata's repository wins over the release
+// origin, and the origin lends its project only to the repository it names.
+func TestTheProjectOfADocsVersion(t *testing.T) {
+	const site = "@contracts/x"
+	for _, c := range []struct {
+		name                         string
+		metaRepository, metaProject  string
+		originRepository, originProj string
+		goes, warned                 bool
+	}{
+		{"both in the metadata, no origin", "x-service", "alpha", "", "", true, false},
+		{"both in the metadata win over the origin", "x-service", "alpha", "x-service", "beta", true, false},
+		{"another project in the metadata wins over the origin", "x-service", "beta", "x-service", "alpha", false, false},
+		{"no project in the metadata: the origin of the same repository says it", "x-service", "", "x-service", "alpha", true, false},
+		{"no project in the metadata: the origin says another", "x-service", "", "x-service", "beta", false, false},
+		{"no project in the metadata: the origin names another repository", "x-service", "", "other", "alpha", false, true},
+		{"no project anywhere", "x-service", "", "x-service", "", false, true},
+		{"no project in the metadata and no origin", "x-service", "", "", "", false, true},
+		{"another repository in the metadata", "other", "alpha", "x-service", "alpha", false, false},
+		{"only the origin", "", "", "x-service", "alpha", true, false},
+		{"only the origin, of another project", "", "", "x-service", "beta", false, false},
+		{"a project in the metadata without a repository: both come from the origin", "", "alpha", "x-service", "beta", false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := start(t, FamilyWith(noGrace()))
+			var log bytes.Buffer
+			w.env.Deps.Log = slog.New(slog.NewTextHandler(&log, nil))
+			w.siteOf(site, v1, c.metaRepository, c.metaProject)
+			if c.originRepository != "" {
+				w.originOf("docs", site, v1, c.originRepository, c.originProj)
+			}
+			want := []string{}
+			if c.goes {
+				want = []string{"docs docs @contracts/x [2100.1.0]"}
+			}
+			equal(t, "the report", w.removed("x", purgeAlpha), want)
+			if warned := strings.Contains(log.String(), "no project is recorded for its publisher x-service"); warned != c.warned {
+				t.Errorf("warned = %v, want %v:\n%s", warned, c.warned, log.String())
+			}
+		})
+	}
+}
+
 // Java: anOddNameOrBodyIsRefusedBeforeAnythingIsRemoved. The messages are
-// the Java service's, letter for letter; for a body that is not JSON the
+// the Java service's, letter for letter, but for the project; for a body that is not JSON the
 // tail is Go's parser message.
 func TestAnOddNameOrBodyIsRefusedBeforeAnythingIsRemoved(t *testing.T) {
 	w := start(t, FamilyWith(noGrace()))
 	seed(w, seedOptions{})
 	before := w.state()
-	const bodyMust = `the purge request body must be {"repositories":["<repository>",…]} or absent: `
+	const bodyMust = `the purge request body must be {"project":"<slug>","repositories":["<repository>",…]}: `
 	for _, c := range []struct{ application, body, message string }{
-		{"x", `{"repositories":[""]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got ''"},
-		{"x", `{"repositories":["X-Service"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got 'X-Service'"},
-		{"x", `{"repositories":["-x"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got '-x'"},
-		{"x", `{"repositories":["x-service","x_frontend"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got 'x_frontend'"},
-		{"x", `{"repositories":"x-service"}`, bodyMust + "repositories is not an array"},
-		{"x", `{"repositories":["x-service",7]}`, bodyMust + "every repository must be a string"},
+		{"x", `{"project":"qits","repositories":[""]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got ''"},
+		{"x", `{"project":"qits","repositories":["X-Service"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got 'X-Service'"},
+		{"x", `{"project":"qits","repositories":["-x"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got '-x'"},
+		{"x", `{"project":"qits","repositories":["x-service","x_frontend"]}`, "the repository to purge must match [a-z0-9][a-z0-9-]*, got 'x_frontend'"},
+		{"x", `{"project":"qits","repositories":"x-service"}`, bodyMust + "repositories is not an array"},
+		{"x", `{"project":"qits","repositories":["x-service",7]}`, bodyMust + "every repository must be a string"},
 		{"x", `["x-service"]`, bodyMust + "not an object"},
 		{"x", `"x-service"`, bodyMust + "not an object"},
 		{"x", `null`, bodyMust + "not an object"},
 		{"x", "not json", bodyMust + "invalid character 'o' in literal null (expecting 'u')"},
-		{"x", `{"repositories":["x-service"]`, bodyMust + "unexpected end of JSON input"},
-		// The application is checked before the repositories, and also with no body.
-		{"X", "", "the application to purge must match [a-z0-9][a-z0-9-]*, got 'X'"},
-		{"X", `{"repositories":["-x"]}`, "the application to purge must match [a-z0-9][a-z0-9-]*, got 'X'"},
+		{"x", `{"project":"qits","repositories":["x-service"]`, bodyMust + "unexpected end of JSON input"},
+		// The project is required, whatever else the body names (qits-5116).
+		{"x", "", bodyMust + "it is empty"},
+		{"x", "  \n", bodyMust + "it is empty"},
+		{"x", "{}", bodyMust + "project is missing"},
+		{"x", `{"repositories":["x-service"]}`, bodyMust + "project is missing"},
+		{"x", `{"repositories":[]}`, bodyMust + "project is missing"},
+		{"x", `{"project":null,"repositories":["x-service"]}`, bodyMust + "project is missing"},
+		{"x", `{"project":7,"repositories":["x-service"]}`, bodyMust + "project is not a string"},
+		{"x", `{"project":["qits"],"repositories":["x-service"]}`, bodyMust + "project is not a string"},
+		{"x", `{"project":"","repositories":["x-service"]}`, "the project to purge must match [a-z0-9][a-z0-9-]*, got ''"},
+		{"x", `{"project":" ","repositories":["x-service"]}`, "the project to purge must match [a-z0-9][a-z0-9-]*, got ' '"},
+		{"x", `{"project":"Qits","repositories":["x-service"]}`, "the project to purge must match [a-z0-9][a-z0-9-]*, got 'Qits'"},
+		{"x", `{"project":"-x","repositories":[]}`, "the project to purge must match [a-z0-9][a-z0-9-]*, got '-x'"},
+		// The application is checked before the project and the repositories.
+		{"X", `{"project":"-x"}`, "the application to purge must match [a-z0-9][a-z0-9-]*, got 'X'"},
+		{"X", `{"project":"qits","repositories":["-x"]}`, "the application to purge must match [a-z0-9][a-z0-9-]*, got 'X'"},
 		{"x.y", both, "the application to purge must match [a-z0-9][a-z0-9-]*, got 'x.y'"},
 		{"-x", both, "the application to purge must match [a-z0-9][a-z0-9-]*, got '-x'"},
 		// The body is checked before the application.
@@ -402,7 +546,7 @@ func TestOnePurgeOrSweepAtATime(t *testing.T) {
 
 	// A request that names no repository removes nothing and needs no lock.
 	release = hold()
-	if res, body := w.purge("x", ""); res.StatusCode != 200 {
+	if res, body := w.purge("x", `{"project":"qits"}`); res.StatusCode != 200 {
 		t.Errorf("naming no repository with the lock held: %d %s", res.StatusCode, body)
 	}
 
@@ -461,7 +605,7 @@ func TestSbomsOfDaemonsNpmAndGo(t *testing.T) {
 		w.origin(c[0], c[1], version, c[2])
 	}
 	before := w.state()
-	equal(t, "the report", w.removed("qits-x", `{"repositories":["x-daemon"]}`), []string{
+	equal(t, "the report", w.removed("qits-x", `{"project":"qits","repositories":["x-daemon"]}`), []string{
 		"sbom sboms daemon/qits-x [2100.1.0]",
 		"sbom sboms daemon/x-daemon [2100.1.0]",
 		"sbom sboms docker/qits/qits-x [2100.1.0]",

@@ -16,10 +16,10 @@ func init() {
 	// repository, the newer came from a release request. Recorded in that
 	// order, so the newer is listed first.
 	states.After("releaseorigin", "a release origin recorded for a version", func(c *states.Context, _ map[string]string) error {
-		const pkg, repository = "qits/qits-contract-origin", "qits-contract-origin-service"
+		const pkg, repository, project = "qits/qits-contract-origin", "qits-contract-origin-service", "qits"
 		request := "qits-contract-origin-service-rr-12"
-		older, _ := normalise("docker", pkg, "2026.1205.120000", "", repository)
-		newer, _ := normalise("docker", pkg, "2026.1206.120000", request, repository)
+		older, _ := normalise("docker", pkg, "2026.1205.120000", "", repository, project)
+		newer, _ := normalise("docker", pkg, "2026.1206.120000", request, repository, project)
 		if err := Record(c.Ctx, c.Deps, older); err != nil {
 			return err
 		}
@@ -27,11 +27,11 @@ func init() {
 		return Record(c.Ctx, c.Deps, newer)
 	})
 	// A retired application's packages, each with the release record that
-	// names its repository as the publisher: what the purge goes by.
+	// names its repository and project as the publisher: what the purge goes by.
 	states.After("releaseorigin", "an application with published artifacts", func(c *states.Context, _ map[string]string) error {
-		const repository = "contract-application-service"
-		docs, _ := normalise("docs", "@contracts/contract-application", "2100.1.0", "", repository)
-		maven, _ := normalise("maven", "eu.wohlben.qits:contract-application-golden-masters", "2100.1.0", "", repository)
+		const repository, project = "contract-application-service", "qits"
+		docs, _ := normalise("docs", "@contracts/contract-application", "2100.1.0", "", repository, project)
+		maven, _ := normalise("maven", "eu.wohlben.qits:contract-application-golden-masters", "2100.1.0", "", repository, project)
 		if err := Record(c.Ctx, c.Deps, docs); err != nil {
 			return err
 		}

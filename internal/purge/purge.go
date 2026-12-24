@@ -19,8 +19,14 @@
 //  2. The recorded publisher decides each version. A version goes only when
 //     the repository that released it (release_origin; for docs the
 //     version's own git.repository.name metadata first) is one the request
-//     names. A version with no recorded publisher stays, with a WARN line.
-//     A request that names no repository removes nothing.
+//     names, and of the project the request names. A repository name is
+//     unique within its project only, so the name alone would take another
+//     project's versions (qits-5116). For docs the project is the metadata's
+//     qits.project.slug, or else that of the release_origin row, when the row
+//     names the same repository. A version with no recorded publisher, or
+//     with a named one whose project is not recorded, stays, with a WARN
+//     line. A request that names no repository removes nothing; one that
+//     names no project is refused.
 //
 // Do not widen these rules. A package name is not owned by one repository,
 // and a purge cannot be undone.
@@ -30,6 +36,8 @@
 //
 // # Differences from the Java service
 //
+//   - The body names the project, and it is required (qits-5116). The Java
+//     purge took no project and an absent body.
 //   - The files go with the rows. The Java purge deleted rows only and its
 //     blob sweep never took the bytes, so they stayed for ever (a defect).
 //     Here every delete goes through the family's Go API, which removes a
@@ -49,6 +57,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -76,12 +85,12 @@ const (
 	// purgeTimeout bounds a purge that has begun, whether its caller waits or
 	// not. It is far above a purge that works: only a hung one ends by it.
 	purgeTimeout = 10 * time.Minute
-	// maxBody is the cap of the request body. A real body is a short list
-	// of repository names.
+	// maxBody is the cap of the request body. A real body is a project and a
+	// short list of repository names.
 	maxBody = 1 << 20
 )
 
-// namePattern is the one spelling an application or repository name may
+// namePattern is the one spelling an application, project or repository name may
 // have: lower case, digits and dashes. It is in the 400 message.
 const namePattern = "[a-z0-9][a-z0-9-]*"
 
@@ -184,20 +193,18 @@ func (p purges) PurgeApplication(ctx context.Context, call apigen.PurgeApplicati
 		// Start refuses such a service, so this is not reached in a running one.
 		return none, &app.Failure{What: "reading the gc settings for a purge", Err: err}
 	}
-	body, err := call.Body(maxBody)
-	if err != nil {
+	raw, err := call.Body(maxBody)
+	// io.EOF: no body, or a blank one. requestIn refuses it with the others.
+	if err != nil && !errors.Is(err, io.EOF) {
 		if errors.As(err, new(*http.MaxBytesError)) {
 			return apigen.PurgeApplication413(apigen.Message{Message: httpkit.CapMessage(maxBody)}).With("Connection", "close"), nil
 		}
 		return refused(bodyRefusal + err.Error())
 	}
-	var raw []byte
-	if body != nil {
-		raw = *body
-	}
 	// The order of the checks is the Java service's: the body, then the
-	// application, then each repository. Nothing is removed before all pass.
-	repositories, why := repositoriesIn(raw)
+	// application, then each repository; the project, which that service did
+	// not know, comes before the repositories. Nothing is removed before all pass.
+	asked, why := requestIn(raw)
 	if why != "" {
 		return refused(bodyRefusal + why)
 	}
@@ -205,8 +212,11 @@ func (p purges) PurgeApplication(ctx context.Context, call apigen.PurgeApplicati
 	if !nameRE.MatchString(application) {
 		return refused(nameRefusal("application", application))
 	}
+	if !nameRE.MatchString(asked.project) {
+		return refused(nameRefusal("project", asked.project))
+	}
 	named := map[string]bool{}
-	for _, repository := range repositories {
+	for _, repository := range asked.repositories {
 		if !nameRE.MatchString(repository) {
 			return refused(nameRefusal("repository", repository))
 		}
@@ -243,7 +253,7 @@ func (p purges) PurgeApplication(ctx context.Context, call apigen.PurgeApplicati
 	}
 	defer release()
 
-	job := &run{d: d, targets: newTargets(application, named), grace: set.Grace, pins: pinned}
+	job := &run{d: d, targets: newTargets(application, asked.project, named), grace: set.Grace, pins: pinned}
 	// Once begun, a purge runs on when the caller hangs up (qits-4800). A
 	// second call does not find all that one cut short leaves: the files of a
 	// maven artifact whose versions are gone, the manifests of an image whose
@@ -295,42 +305,57 @@ func (s *service) lock(ctx context.Context, d *app.Deps) (release func(), ok boo
 }
 
 // bodyRefusal starts every 400 about the body. The "…" is U+2026.
-const bodyRefusal = "the purge request body must be {\"repositories\":[\"<repository>\",…]} or absent: "
+const bodyRefusal = "the purge request body must be {\"project\":\"<slug>\",\"repositories\":[\"<repository>\",…]}: "
 
 func nameRefusal(what, value string) string {
 	return "the " + what + " to purge must match " + namePattern + ", got '" + value + "'"
 }
 
-// repositoriesIn reads the optional body {"repositories": [...]}. The body
-// is taken as raw text: no Content-Type is needed. A blank body, an object
-// without the key and a null value all name no repository. why is the tail
-// of the 400 message, or "".
-func repositoriesIn(raw []byte) (names []string, why string) {
+// request is what the body names.
+type request struct {
+	project      string
+	repositories []string
+}
+
+// requestIn reads the body {"project": "<slug>", "repositories": [...]}. The
+// body is taken as raw text: no Content-Type is needed. The project is
+// required, also when no repository is named: a caller who leaves it out does
+// not know whose versions it asks for. An object without repositories, or with
+// null, names no repository. why is the tail of the 400 message, or "".
+func requestIn(raw []byte) (req request, why string) {
 	if strings.TrimSpace(string(raw)) == "" {
-		return nil, ""
+		return req, "it is empty"
 	}
 	var document any
 	if err := json.Unmarshal(raw, &document); err != nil {
-		return nil, err.Error()
+		return req, err.Error()
 	}
 	object, isObject := document.(map[string]any)
 	if !isObject {
-		return nil, "not an object"
+		return req, "not an object"
 	}
-	value, present := object["repositories"]
-	if !present || value == nil {
-		return nil, ""
+	switch project := object["project"].(type) {
+	case nil:
+		return req, "project is missing"
+	case string:
+		req.project = project
+	default:
+		return req, "project is not a string"
+	}
+	value := object["repositories"]
+	if value == nil {
+		return req, ""
 	}
 	list, isList := value.([]any)
 	if !isList {
-		return nil, "repositories is not an array"
+		return req, "repositories is not an array"
 	}
 	for _, element := range list {
 		name, isString := element.(string)
 		if !isString {
-			return nil, "every repository must be a string"
+			return req, "every repository must be a string"
 		}
-		names = append(names, name)
+		req.repositories = append(req.repositories, name)
 	}
-	return names, ""
+	return req, ""
 }

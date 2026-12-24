@@ -1,11 +1,17 @@
 // Package migrations holds the schema: V<4 digits>__<name>.sql files in this
-// directory, split into one block of version numbers per family.
+// directory, split into one block of version numbers per family, and one
+// block, later, for everything new since V1900.
 //
 // Each block has its own history table, so the families' files are applied
 // independently: a family may release a migration after another family with
 // a higher block already did. (With one shared history the migrator refuses a
 // file whose version is below the newest applied one.) Inside a block,
 // versions only go up. Never edit an applied file; add a new one.
+//
+// The families' blocks are closed (qits-5116): add every new file to later. The
+// release refuses a file whose version is not above all of main's in this
+// directory ("check migration versions"), so no family can add to its own
+// block once a higher one has a file.
 package migrations
 
 import (
@@ -56,6 +62,9 @@ var Blocks = []Block{
 	{"mirror", 1600, 1699, "schema_migrations_mirror"},
 	{"pypi", 1700, 1799, "schema_migrations_pypi"},
 	{"huggingface", 1800, 1899, "schema_migrations_huggingface"},
+	// Every new file of any family. It is applied last, so a file here may
+	// change the tables of its family's block.
+	{"later", 1900, 8999, "schema_migrations_later"},
 }
 
 var versioned = regexp.MustCompile(`^V([0-9]{4})__`)

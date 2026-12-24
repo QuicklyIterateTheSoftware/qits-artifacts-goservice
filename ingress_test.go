@@ -181,6 +181,36 @@ func TestDockerLogin(t *testing.T) {
 	}
 }
 
+// /v1 and below answer 404 to everybody, with no challenge: a 401 there makes
+// skopeo take the service for a V1 registry (qits-5117). What only starts
+// with the same letters still needs a credential.
+func TestThereIsNoV1Registry(t *testing.T) {
+	env := gated(t)
+	for name, headers := range map[string][]string{
+		"no credential":       nil,
+		"a CI run":            {"Authorization", "Bearer " + env.Idp.CIRun(t)},
+		"an unknown token":    {"Authorization", "Bearer qits_tok_dead"},
+		"a browser":           {"Accept", "text/html"},
+		"a browser session":   {"Cookie", "qits-session=" + testkit.LiveSession},
+		"skopeo's own header": {"Docker-Distribution-Api-Version", "registry/2.0"},
+	} {
+		for _, c := range [][2]string{{"GET", "/v1/_ping"}, {"GET", "/v1"}, {"GET", "/v1/"}, {"GET", "/v1/repositories/qits/app/images"}, {"HEAD", "/v1/_ping"}, {"PUT", "/v1/repositories/qits/app/"}} {
+			res, body := call(t, env, c[0], c[1], headers...)
+			if res.StatusCode != 404 || len(res.Header.Values("Www-Authenticate")) != 0 || c[0] != "HEAD" && body != "There is no V1 registry here. The registry API is at /v2/.\n" {
+				t.Errorf("%s, %s %s: %d %q %s", name, c[0], c[1], res.StatusCode, res.Header.Values("Www-Authenticate"), body)
+			}
+		}
+	}
+	for _, path := range []string{"/v1x", "/v10/_ping", "/x/v1/_ping", "/v2/"} {
+		if res, _ := call(t, env, "GET", path); res.StatusCode != 401 {
+			t.Errorf("%s with no credential: %d", path, res.StatusCode)
+		}
+	}
+	if res, _ := call(t, env, "GET", "/v1/../v2/"); res.StatusCode != 400 {
+		t.Errorf("a dot segment below /v1: %d", res.StatusCode)
+	}
+}
+
 // /artifacts/token: behind the gate it can only answer its Basic challenge.
 func TestRegistryTokenEndpoint(t *testing.T) {
 	env := gated(t)

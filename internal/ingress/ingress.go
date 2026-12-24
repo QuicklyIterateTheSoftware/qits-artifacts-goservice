@@ -7,6 +7,7 @@
 //
 //	CORS            a preflight from an admitted origin is answered here
 //	ambiguous path  a dot segment or a backslash, in any spelling: 400
+//	/v1             404: there is no V1 registry here (NoV1)
 //	/token          docker's token realm (auth.DockerRealm)
 //	credential      Bearer JWT, Bearer or Basic qits_tok_, Basic oauth2:<JWT>,
 //	                Basic client id and secret; all become "Bearer <JWT>"
@@ -34,6 +35,14 @@ import (
 // deployer's probe reads /artifacts/q/health/ready on 8080 with no credential.
 const HealthPrefix = "/artifacts/q/health"
 
+// NoV1 is the root of docker's V1 registry API, which this service does not
+// speak: 404 for everybody, before the credential check. A client asks
+// /v1/_ping once its question to /v2/ failed, and takes a 401 there, the
+// gate's answer to any other path, for a V1 registry. skopeo then reports
+// "can't talk to a V1 container registry" in place of the real error, and
+// does not try again (qits-5117).
+const NoV1 = "/v1"
+
 // SessionPaths are the paths a live browser session opens for a read, with
 // no other credential: the API document, swagger-ui, the docs files (an <img>
 // in the landing app's docs reader) and the docs pages (that reader's frame and
@@ -51,6 +60,7 @@ var SessionPaths = []string{
 // The answers this package writes itself, in the Java service's words.
 const (
 	ambiguousPath   = "The path holds a dot segment or an escaped slash.\n"
+	noV1            = "There is no V1 registry here. The registry API is at /v2/.\n"
 	cookieNeedsPage = "A session cookie opens a WebSocket or a write only for a page under the platform domain.\n"
 )
 
@@ -103,6 +113,12 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(ambiguousPath))
+		return
+	}
+	if r.URL.Path == NoV1 || strings.HasPrefix(r.URL.Path, NoV1+"/") {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(noV1))
 		return
 	}
 	if r.URL.Path == auth.TokenPath && (r.Method == http.MethodGet || r.Method == http.MethodPost) {

@@ -146,6 +146,8 @@ Memory: process memory 40–55 MiB under 8 parallel 1 GiB transfers; the limit i
 ## Who may call
 
 Every request needs a credential, on 443 and on 8080. Only `/artifacts/q/health` and below is open.
+`/v1` and below answer `404` to everybody: a `401` there makes skopeo report "can't talk to a V1
+container registry" in place of the real error (qits-5117).
 
 - Accepted: `Bearer <JWT>`, `Bearer qits_tok_...`, `Basic <any>:qits_tok_...`, `Basic oauth2:<JWT>`,
   `Basic <client id>:<client secret>`. The handler always sees `Bearer <JWT>`.

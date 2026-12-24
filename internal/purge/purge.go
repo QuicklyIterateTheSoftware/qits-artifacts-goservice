@@ -23,7 +23,9 @@
 //     unique within its project only, so the name alone would take another
 //     project's versions (qits-5116). For docs the project is the metadata's
 //     qits.project.slug, or else that of the release_origin row, when the row
-//     names the same repository. A version with no recorded publisher, or
+//     names the same repository. A publisher that was renamed goes by its
+//     present name, also in the metadata (qits-5162): its old name may be
+//     another repository's. A version with no recorded publisher, or
 //     with a named one whose project is not recorded, stays, with a WARN
 //     line. A request that names no repository removes nothing; one that
 //     names no project is refused.

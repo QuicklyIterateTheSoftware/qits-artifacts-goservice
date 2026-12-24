@@ -33,6 +33,8 @@ var entityDocs = entitydocs.Options{
 			"Each family hands its files out through its own tables and routes"),
 		// releaseorigin
 		"release_origin": entitydocs.Domain("listReleaseOrigins"),
+		"releaseorigin_rename": entitydocs.Technical("The name each renamed repository has now, from the rename events. " +
+			"The reads of release origins and docs versions show it in place of the recorded name"),
 		// The families' tables, checked against the migrations and the routes
 		// when the families were joined. The owner of each family keeps its
 		// own lines current.

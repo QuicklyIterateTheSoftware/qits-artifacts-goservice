@@ -57,8 +57,8 @@ func TestApplyMakesTheBaseTablesAndIsIdempotent(t *testing.T) {
 }
 
 // The rows from before the first project other than qits (2026-12-23T18:24:58Z)
-// get the project qits, the later ones none (qits-5116). The two files run a
-// second time here, through the migrator, on rows as a running service had them.
+// get the project qits, the later ones none (qits-5116). The two files, and
+// the later ones, run a second time here, through the migrator, on rows as a running service had them.
 func TestTheProjectOfTheRowsFromBeforeTheSecondProject(t *testing.T) {
 	ctx := context.Background()
 	pool := testkit.Database(t)
@@ -69,7 +69,8 @@ func TestTheProjectOfTheRowsFromBeforeTheSecondProject(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec("alter table release_origin drop column project_slug")
+	exec("alter table release_origin drop column project_slug, drop column repository_id")
+	exec("drop table releaseorigin_rename")
 	exec("delete from schema_migrations_later")
 
 	for _, row := range []struct {

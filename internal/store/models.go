@@ -267,6 +267,13 @@ type ReleaseOrigin struct {
 	RepositoryName            *string
 	RecordedAt                pgtype.Timestamptz
 	ProjectSlug               *string
+	RepositoryID              *string
+}
+
+type ReleaseoriginRename struct {
+	RepositoryID string
+	Name         string
+	RenamedAt    pgtype.Timestamptz
 }
 
 type Repository struct {

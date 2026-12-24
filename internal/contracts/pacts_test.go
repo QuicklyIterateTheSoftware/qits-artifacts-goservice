@@ -56,7 +56,7 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			Publish: eventstream.PactPublish, Body: eventstream.PactEventBody,
 			Newest: eventstream.PactNewest, After: eventstream.PactAfter, PageSize: eventstream.PactPageSize,
 			Listeners: []contracts.CatchUpListener{
-				{ConsumerID: releaseorigin.ConsumerID, Names: []string{releaseorigin.EventName}, ReplayFromEpoch: true},
+				{ConsumerID: releaseorigin.ConsumerID, Names: releaseorigin.Events, ReplayFromEpoch: true},
 				{ConsumerID: certificate.ListenerID, Names: certificate.Events},
 			},
 		}),

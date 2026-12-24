@@ -192,7 +192,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) sweep() eventstream.Result {
 	w.t.Helper()
 	results := w.bus.CatchUp(context.Background())
-	if len(results) != 1 || results[0].ConsumerID != "artifacts-release-origins-2" {
+	if len(results) != 1 || results[0].ConsumerID != "artifacts-release-origins-3" {
 		w.t.Fatalf("catch-up results: %+v", results)
 	}
 	return results[0]
@@ -242,7 +242,7 @@ func (w *world) claims() int {
 	w.t.Helper()
 	var n int
 	if err := w.es.QueryRow(context.Background(),
-		`select count(*) from consumed_event where listener_id = 'artifacts-release-origins-2'`).Scan(&n); err != nil {
+		`select count(*) from consumed_event where listener_id = 'artifacts-release-origins-3'`).Scan(&n); err != nil {
 		w.t.Fatal(err)
 	}
 	return n
@@ -253,7 +253,7 @@ func (w *world) watermark() string {
 	w.t.Helper()
 	var id *string
 	if err := w.es.QueryRow(context.Background(),
-		`select event_id from consumer_watermark where listener_id = 'artifacts-release-origins-2'`).Scan(&id); err != nil {
+		`select event_id from consumer_watermark where listener_id = 'artifacts-release-origins-3'`).Scan(&id); err != nil {
 		w.t.Fatal(err)
 	}
 	if id == nil {
@@ -272,7 +272,7 @@ func TestListenerShape(t *testing.T) {
 		t.Fatalf("%d listeners", len(ls))
 	}
 	l := ls[0]
-	if l.ConsumerID != "artifacts-release-origins-2" || len(l.Names) != 1 || l.Names[0] != "SoftwareRelease" ||
+	if l.ConsumerID != "artifacts-release-origins-3" || strings.Join(l.Names, ",") != "SoftwareRelease,RepositoryRenamed" ||
 		!l.ReplayFromEpoch || l.Selects == nil || l.Handle == nil {
 		t.Errorf("listener = %+v", l)
 	}
@@ -289,7 +289,7 @@ func TestOneEventMakesOneRow(t *testing.T) {
 		t.Errorf("%d claims, watermark %q", w.claims(), w.watermark())
 	}
 	// The catch-up read is the one the Java service makes.
-	if got := w.events.reads[0]; got != "limit=200&name=SoftwareRelease&order=stored" {
+	if got := w.events.reads[0]; got != "limit=200&name=SoftwareRelease%2CRepositoryRenamed&order=stored" {
 		t.Errorf("first read: %s", got)
 	}
 

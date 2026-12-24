@@ -37,17 +37,17 @@ func (o origins) ListReleaseOrigins(ctx context.Context, call apigen.ListRelease
 	// A blank version is no version: the whole list.
 	version := strip(call.Version())
 
-	var rows []store.ReleaseOrigin
+	var rows []store.ReleaseOriginListRow
 	var err error
 	if version != "" {
-		var row store.ReleaseOrigin
+		var row store.ReleaseOriginGetRow
 		row, err = o.d.Queries().ReleaseOriginGet(ctx, store.ReleaseOriginGetParams{
 			PackageType: packageType, PackageName: packageName, Version: version})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			err = nil
 		case err == nil:
-			rows = []store.ReleaseOrigin{row}
+			rows = []store.ReleaseOriginListRow{store.ReleaseOriginListRow(row)}
 		}
 	} else {
 		rows, err = o.d.Queries().ReleaseOriginList(ctx, store.ReleaseOriginListParams{
@@ -57,13 +57,14 @@ func (o origins) ListReleaseOrigins(ctx context.Context, call apigen.ListRelease
 		return none, &app.Failure{What: "list release origins", Err: err}
 	}
 	out := apigen.ListReleaseOriginsResponse{Origins: make([]apigen.ReleaseOriginSummary, 0, len(rows))}
-	for _, row := range rows {
+	for _, r := range rows {
+		row := r.ReleaseOrigin
 		out.Origins = append(out.Origins, apigen.ReleaseOriginSummary{
 			PackageType:               row.PackageType,
 			PackageName:               row.PackageName,
 			Version:                   row.Version,
 			ReleaseRequestQualifiedID: row.ReleaseRequestQualifiedID,
-			RepositoryName:            row.RepositoryName,
+			RepositoryName:            presentName(row, r.Renamed),
 			RecordedAt:                httpkit.APIInstant(row.RecordedAt.Time),
 		})
 	}

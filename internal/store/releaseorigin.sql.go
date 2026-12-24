@@ -12,8 +12,9 @@ import (
 )
 
 const releaseOriginGet = `-- name: ReleaseOriginGet :one
-SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at, project_slug FROM release_origin
-WHERE package_type = $1 AND package_name = $2 AND version = $3
+SELECT o.package_type, o.package_name, o.version, o.release_request_qualified_id, o.repository_name, o.recorded_at, o.project_slug, o.repository_id, r.name AS renamed
+FROM release_origin o LEFT JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
+WHERE o.package_type = $1 AND o.package_name = $2 AND o.version = $3
 `
 
 type ReleaseOriginGetParams struct {
@@ -22,25 +23,34 @@ type ReleaseOriginGetParams struct {
 	Version     string
 }
 
-func (q *Queries) ReleaseOriginGet(ctx context.Context, arg ReleaseOriginGetParams) (ReleaseOrigin, error) {
+type ReleaseOriginGetRow struct {
+	ReleaseOrigin ReleaseOrigin
+	Renamed       *string
+}
+
+// renamed is the repository's name since a rename, null without one.
+func (q *Queries) ReleaseOriginGet(ctx context.Context, arg ReleaseOriginGetParams) (ReleaseOriginGetRow, error) {
 	row := q.db.QueryRow(ctx, releaseOriginGet, arg.PackageType, arg.PackageName, arg.Version)
-	var i ReleaseOrigin
+	var i ReleaseOriginGetRow
 	err := row.Scan(
-		&i.PackageType,
-		&i.PackageName,
-		&i.Version,
-		&i.ReleaseRequestQualifiedID,
-		&i.RepositoryName,
-		&i.RecordedAt,
-		&i.ProjectSlug,
+		&i.ReleaseOrigin.PackageType,
+		&i.ReleaseOrigin.PackageName,
+		&i.ReleaseOrigin.Version,
+		&i.ReleaseOrigin.ReleaseRequestQualifiedID,
+		&i.ReleaseOrigin.RepositoryName,
+		&i.ReleaseOrigin.RecordedAt,
+		&i.ReleaseOrigin.ProjectSlug,
+		&i.ReleaseOrigin.RepositoryID,
+		&i.Renamed,
 	)
 	return i, err
 }
 
 const releaseOriginList = `-- name: ReleaseOriginList :many
-SELECT package_type, package_name, version, release_request_qualified_id, repository_name, recorded_at, project_slug FROM release_origin
-WHERE package_type = $1 AND package_name = $2
-ORDER BY recorded_at DESC, version DESC
+SELECT o.package_type, o.package_name, o.version, o.release_request_qualified_id, o.repository_name, o.recorded_at, o.project_slug, o.repository_id, r.name AS renamed
+FROM release_origin o LEFT JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
+WHERE o.package_type = $1 AND o.package_name = $2
+ORDER BY o.recorded_at DESC, o.version DESC
 `
 
 type ReleaseOriginListParams struct {
@@ -48,24 +58,80 @@ type ReleaseOriginListParams struct {
 	PackageName string
 }
 
+type ReleaseOriginListRow struct {
+	ReleaseOrigin ReleaseOrigin
+	Renamed       *string
+}
+
 // Every recorded version of one package, the newest recording first.
-func (q *Queries) ReleaseOriginList(ctx context.Context, arg ReleaseOriginListParams) ([]ReleaseOrigin, error) {
+func (q *Queries) ReleaseOriginList(ctx context.Context, arg ReleaseOriginListParams) ([]ReleaseOriginListRow, error) {
 	rows, err := q.db.Query(ctx, releaseOriginList, arg.PackageType, arg.PackageName)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ReleaseOrigin
+	var items []ReleaseOriginListRow
 	for rows.Next() {
-		var i ReleaseOrigin
+		var i ReleaseOriginListRow
 		if err := rows.Scan(
-			&i.PackageType,
-			&i.PackageName,
-			&i.Version,
-			&i.ReleaseRequestQualifiedID,
-			&i.RepositoryName,
-			&i.RecordedAt,
-			&i.ProjectSlug,
+			&i.ReleaseOrigin.PackageType,
+			&i.ReleaseOrigin.PackageName,
+			&i.ReleaseOrigin.Version,
+			&i.ReleaseOrigin.ReleaseRequestQualifiedID,
+			&i.ReleaseOrigin.RepositoryName,
+			&i.ReleaseOrigin.RecordedAt,
+			&i.ReleaseOrigin.ProjectSlug,
+			&i.ReleaseOrigin.RepositoryID,
+			&i.Renamed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseOriginListRenamed = `-- name: ReleaseOriginListRenamed :many
+SELECT o.package_type, o.package_name, o.version, o.release_request_qualified_id, o.repository_name, o.recorded_at, o.project_slug, o.repository_id, r.name AS renamed
+FROM release_origin o JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
+WHERE o.package_type = $1 AND r.name <> o.repository_name
+  AND (o.package_name = $2 OR $2 IS NULL)
+`
+
+type ReleaseOriginListRenamedParams struct {
+	PackageType string
+	PackageName *string
+}
+
+type ReleaseOriginListRenamedRow struct {
+	ReleaseOrigin ReleaseOrigin
+	Renamed       string
+}
+
+// The versions of one package type, or of one package of it, whose repository
+// has another name by now.
+func (q *Queries) ReleaseOriginListRenamed(ctx context.Context, arg ReleaseOriginListRenamedParams) ([]ReleaseOriginListRenamedRow, error) {
+	rows, err := q.db.Query(ctx, releaseOriginListRenamed, arg.PackageType, arg.PackageName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReleaseOriginListRenamedRow
+	for rows.Next() {
+		var i ReleaseOriginListRenamedRow
+		if err := rows.Scan(
+			&i.ReleaseOrigin.PackageType,
+			&i.ReleaseOrigin.PackageName,
+			&i.ReleaseOrigin.Version,
+			&i.ReleaseOrigin.ReleaseRequestQualifiedID,
+			&i.ReleaseOrigin.RepositoryName,
+			&i.ReleaseOrigin.RecordedAt,
+			&i.ReleaseOrigin.ProjectSlug,
+			&i.ReleaseOrigin.RepositoryID,
+			&i.Renamed,
 		); err != nil {
 			return nil, err
 		}
@@ -80,8 +146,8 @@ func (q *Queries) ReleaseOriginList(ctx context.Context, arg ReleaseOriginListPa
 const releaseOriginRecord = `-- name: ReleaseOriginRecord :exec
 
 INSERT INTO release_origin (package_type, package_name, version,
-    release_request_qualified_id, repository_name, project_slug, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+    release_request_qualified_id, repository_name, project_slug, repository_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (package_type, package_name, version) DO UPDATE SET
     release_request_qualified_id = coalesce(release_origin.release_request_qualified_id,
                                             excluded.release_request_qualified_id),
@@ -91,6 +157,12 @@ ON CONFLICT (package_type, package_name, version) DO UPDATE SET
           OR release_origin.repository_name = excluded.repository_name
         THEN coalesce(release_origin.project_slug, excluded.project_slug)
         ELSE release_origin.project_slug
+    END,
+    repository_id = CASE
+        WHEN release_origin.repository_name IS NULL
+          OR release_origin.repository_name = excluded.repository_name
+        THEN coalesce(release_origin.repository_id, excluded.repository_id)
+        ELSE release_origin.repository_id
     END
 `
 
@@ -101,6 +173,7 @@ type ReleaseOriginRecordParams struct {
 	ReleaseRequestQualifiedID *string
 	RepositoryName            *string
 	ProjectSlug               *string
+	RepositoryID              *string
 	RecordedAt                pgtype.Timestamptz
 }
 
@@ -108,10 +181,10 @@ type ReleaseOriginRecordParams struct {
 // Start every query name with the family, so names never collide across files.
 // Records one release from an event. On a second event for the same
 // coordinates it fills a column that is still null; it never changes a
-// recorded value, and recorded_at stays the first one. The project belongs to
-// the repository: it is filled only by an event that names the recorded
-// repository, or that fills the repository too. Otherwise a row could name one
-// project's repository and another project.
+// recorded value, and recorded_at stays the first one. The project and the id
+// belong to the repository: they are filled only by an event that names the
+// recorded repository, or that fills the repository too. Otherwise a row could
+// name one project's repository and another project.
 func (q *Queries) ReleaseOriginRecord(ctx context.Context, arg ReleaseOriginRecordParams) error {
 	_, err := q.db.Exec(ctx, releaseOriginRecord,
 		arg.PackageType,
@@ -120,7 +193,27 @@ func (q *Queries) ReleaseOriginRecord(ctx context.Context, arg ReleaseOriginReco
 		arg.ReleaseRequestQualifiedID,
 		arg.RepositoryName,
 		arg.ProjectSlug,
+		arg.RepositoryID,
 		arg.RecordedAt,
 	)
+	return err
+}
+
+const releaseOriginRename = `-- name: ReleaseOriginRename :exec
+INSERT INTO releaseorigin_rename (repository_id, name, renamed_at) VALUES ($1, $2, $3)
+ON CONFLICT (repository_id) DO UPDATE SET name = excluded.name, renamed_at = excluded.renamed_at
+WHERE releaseorigin_rename.renamed_at <= excluded.renamed_at
+`
+
+type ReleaseOriginRenameParams struct {
+	RepositoryID string
+	Name         string
+	RenamedAt    pgtype.Timestamptz
+}
+
+// Keeps the name a repository was given. An event may come twice, late or in
+// another order: the latest rename stays.
+func (q *Queries) ReleaseOriginRename(ctx context.Context, arg ReleaseOriginRenameParams) error {
+	_, err := q.db.Exec(ctx, releaseOriginRename, arg.RepositoryID, arg.Name, arg.RenamedAt)
 	return err
 }

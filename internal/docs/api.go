@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
@@ -17,7 +18,8 @@ import (
 // deletes what is in this store.
 
 // MetaRepository is the metadata key that names the source repository of a
-// version. The catalog shows it as latestRepository.
+// version. The catalog shows it as latestRepository. The reads give the
+// repository's present name (followRenames), the table keeps what was sent.
 const MetaRepository = "git.repository.name"
 
 // MetaProject is the metadata key that names the project of that repository,
@@ -108,7 +110,7 @@ func Versions(ctx context.Context, db store.DBTX, repository string) ([]Version,
 		v.StoredFiles, v.StoredBytes = int(t.StoredFiles), t.DistinctBytes
 		out = append(out, v)
 	}
-	return out, nil
+	return out, followRenames(ctx, db, "", out)
 }
 
 // SiteVersions returns the versions of one site, newest first. StoredFiles
@@ -122,7 +124,31 @@ func SiteVersions(ctx context.Context, db store.DBTX, repository, name string) (
 	for _, row := range rows {
 		out = append(out, versionOf(row))
 	}
-	return out, nil
+	return out, followRenames(ctx, db, name, out)
+}
+
+// followRenames gives the versions of a renamed repository its present name in
+// MetaRepository (qits-5162). The metadata has no id, and another repository may
+// have the name by now, so the release of the same version says whose it is: it
+// must name the same repository, and the same project where both name one. A
+// version without such a release keeps the name it was published with. name is
+// the site of all the versions, or "" when they are of several.
+func followRenames(ctx context.Context, db store.DBTX, name string, versions []Version) error {
+	renamed, err := releaseorigin.RenamedVersions(ctx, db, "docs", name)
+	if err != nil {
+		return err
+	}
+	for _, v := range versions {
+		r, ok := renamed[releaseorigin.Version{Package: v.Name, Version: v.Version}]
+		if !ok || v.Meta[MetaRepository] != r.Recorded {
+			continue
+		}
+		if project := v.Meta[MetaProject]; project != "" && r.Project != "" && project != r.Project {
+			continue
+		}
+		v.Meta[MetaRepository] = r.Present
+	}
+	return nil
 }
 
 // Site is one line of the catalog.

@@ -519,6 +519,16 @@
       ]
     },
     {
+      "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.ReleaseoriginRename",
+      "table": "releaseorigin_rename",
+      "marking": "technical",
+      "reason": "The name each renamed repository has now, from the rename events. The reads of release origins and docs versions show it in place of the recorded name",
+      "projectionOf": null,
+      "knownGap": null,
+      "dtos": [],
+      "operations": []
+    },
+    {
       "entity": "qits.wohlben.eu/qits-artifacts-goservice/internal/store.Repository",
       "table": "repository",
       "marking": "domain",

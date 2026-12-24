@@ -13,7 +13,7 @@
           "qits-trigger": {
             "app": "qits-artifacts-goservice",
             "kind": "schedule",
-            "schedule": "eventstream.Bus.CatchUp(artifacts-release-origins-2)"
+            "schedule": "eventstream.Bus.CatchUp(artifacts-release-origins-3)"
           },
           "qits-via": {
             "artifact": "qits-eventstream-golib",
@@ -22,7 +22,7 @@
           }
         }
       },
-      "description": "eventstream.Bus.CatchUp(artifacts-release-origins-2): listEvents (one name)",
+      "description": "eventstream.Bus.CatchUp(artifacts-release-origins-3): listEvents (2 names)",
       "pending": false,
       "providerStates": [
         {
@@ -37,7 +37,7 @@
             "200"
           ],
           "name": [
-            "SoftwareRelease"
+            "RepositoryRenamed,SoftwareRelease"
           ],
           "order": [
             "stored"

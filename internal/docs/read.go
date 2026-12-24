@@ -131,6 +131,9 @@ func (h *handler) detail(ctx context.Context, repository, name, version string) 
 	if err != nil || !found {
 		return description{}, false, err
 	}
+	if err := followRenames(ctx, h.d.DB, name, []Version{site}); err != nil {
+		return description{}, false, err
+	}
 	list, err := Files(ctx, h.d.DB, repository, name, version)
 	if err != nil {
 		return description{}, false, err
@@ -193,6 +196,10 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request, repository strin
 	versions := make([]Version, 0, len(all))
 	for _, row := range all {
 		versions = append(versions, versionOf(row))
+	}
+	if err := followRenames(ctx, h.d.DB, "", versions); err != nil {
+		h.fail(w, r, "listing sites", err)
+		return
 	}
 	catalog := Catalog(versions)
 	type line struct {

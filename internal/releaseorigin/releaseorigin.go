@@ -2,7 +2,8 @@
 // one durable event listener that fills the table release_origin, and one
 // read route (java-surface.md, 15.6 and 15.7).
 //
-// The listener consumes qits-ci's SoftwareRelease events. The handler writes
+// The listener consumes qits-ci's SoftwareRelease events, and qits-githost's
+// RepositoryRenamed for the names in rename.go. The handler writes
 // to the artifacts database; the claim of the event is in the eventstream
 // database. The two do not commit together: the row commits first. A crash
 // between them delivers the event again, and the upsert makes that harmless.
@@ -15,8 +16,9 @@
 // "artifacts-release-origins", the Java listener's id, until the project of a
 // release was recorded too (qits-5116). The id then changed to
 // "artifacts-release-origins-2" for one reason: to read the log again and fill
-// the project of the rows that had none. The old id's watermark and claims stay
-// in the eventstream database; nothing reads them.
+// the project of the rows that had none. "-3" did the same for the repository's
+// id, and reads the renames of the past (qits-5162). The old ids' watermarks and
+// claims stay in the eventstream database; nothing reads them.
 //
 // A replayed row has the time of the replay as recorded_at. A release whose
 // event is no longer in the log has no row.
@@ -42,12 +44,16 @@ import (
 // ConsumerID keys the listener's claims and watermark in the eventstream
 // database. It is storage: a new value is a new consumer, which reads the whole
 // log again. So change it only for that, when a new column has to be filled
-// from the events already read, as the "-2" did for project_slug. Never take a
-// former value again: its watermark is still there.
-const ConsumerID = "artifacts-release-origins-2"
+// from the events already read, as the "-2" did for project_slug and the "-3"
+// for repository_id. Never take a former value again: its watermark is still
+// there.
+const ConsumerID = "artifacts-release-origins-3"
 
 // EventName is the event qits-ci publishes for each released artifact.
 const EventName = "SoftwareRelease"
+
+// Events are the names the listener reads.
+var Events = []string{EventName, RenameEventName}
 
 // Family is this package's entry in internal/families.
 func Family() app.Family {
@@ -60,24 +66,38 @@ func Family() app.Family {
 func Listeners(d *app.Deps) []eventstream.Listener {
 	return []eventstream.Listener{{
 		ConsumerID:      ConsumerID,
-		Names:           []string{EventName},
+		Names:           Events,
 		ReplayFromEpoch: true,
 		Selects: func(f eventstream.Frame) bool {
+			if f.Name == RenameEventName {
+				_, ok := readRename(d, f)
+				return ok
+			}
 			_, ok := read(d, f)
 			return ok
 		},
 		// tx is the claim in the eventstream database. The row goes to the
 		// artifacts database, so tx is not used.
 		Handle: func(ctx context.Context, _ pgx.Tx, f eventstream.Frame) error {
-			o, ok := read(d, f)
-			if !ok {
-				return nil
+			var record func() error
+			if f.Name == RenameEventName {
+				r, ok := readRename(d, f)
+				if !ok {
+					return nil
+				}
+				record = func() error { return RecordRename(ctx, d, r) }
+			} else {
+				o, ok := read(d, f)
+				if !ok {
+					return nil
+				}
+				record = func() error { return Record(ctx, d, o) }
 			}
 			// An error leaves the event owed: the next sweep tries again.
 			// A value the database can never take is settled with a warning
 			// instead: a database that counts bytes, not characters
 			// (SQL_ASCII), refuses values unstorable() lets through.
-			err := Record(ctx, d, o)
+			err := record()
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && (pgErr.Code == "22001" || pgErr.Code == "22021") {
 				d.Log.Warn(fmt.Sprintf("%s %s cannot be stored and is skipped: %s", f.Name, f.ID, pgErr.Message))
@@ -97,12 +117,17 @@ type Origin struct {
 	// ProjectSlug is the project of the repository; nil when the event names
 	// none. It says nothing without a repository: Record leaves it out then.
 	ProjectSlug *string
+	// RepositoryID is the repository's id on the git host, which a rename
+	// keeps; nil when the event names none. Like the project, it says nothing
+	// without a repository.
+	RepositoryID *string
 }
 
 // payload holds the fields read from a SoftwareRelease. Every field may be
-// absent; other fields (repoId) are not read.
+// absent; other fields are not read.
 type payload struct {
 	RepoName                  text `json:"repoName"`
+	RepoID                    text `json:"repoId"`
 	ProjectID                 text `json:"projectId"` // the project's slug
 	Version                   text `json:"version"`
 	PackageType               text `json:"packageType"`
@@ -148,6 +173,7 @@ func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 	if !ok {
 		return Origin{}, false
 	}
+	o.RepositoryID = optional(string(p.RepoID))
 	if why := unstorable(o); why != "" {
 		// The table can never take this event. An error would deliver it
 		// again for ever and stop the consumer behind it, so it is settled.
@@ -157,12 +183,12 @@ func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 	return o, true
 }
 
-// The column widths of release_origin (migrations/V1100, V1900), in characters.
+// The column widths of release_origin (migrations/V1100, V1900, V1902), in characters.
 const (
 	maxPackageType = 32
 	maxPackageName = 1024
 	maxVersion     = 128
-	maxOrigin      = 255 // release_request_qualified_id, repository_name and project_slug
+	maxOrigin      = 255 // release_request_qualified_id, repository_name, project_slug and repository_id
 )
 
 // unstorable says why Postgres would refuse the origin on every attempt:
@@ -180,6 +206,7 @@ func unstorable(o Origin) string {
 		{"releaseRequestQualifiedId", o.ReleaseRequestQualifiedID, maxOrigin},
 		{"repoName", o.RepositoryName, maxOrigin},
 		{"projectId", o.ProjectSlug, maxOrigin},
+		{"repoId", o.RepositoryID, maxOrigin},
 	} {
 		if c.value == nil {
 			continue
@@ -215,12 +242,12 @@ func normalise(packageType, packageName, version, request, repository, project s
 }
 
 // Record stores one release. A second call for the same coordinates fills a
-// column that is still null and changes nothing else. The project is recorded
-// only with its repository, so a row never pairs a repository with the project
-// of another event.
+// column that is still null and changes nothing else. The project and the id are
+// recorded only with their repository, so a row never pairs a repository with
+// the project of another event.
 func Record(ctx context.Context, d *app.Deps, o Origin) error {
 	if o.RepositoryName == nil {
-		o.ProjectSlug = nil
+		o.ProjectSlug, o.RepositoryID = nil, nil
 	}
 	return d.Queries().ReleaseOriginRecord(ctx, store.ReleaseOriginRecordParams{
 		PackageType:               o.PackageType,
@@ -229,6 +256,7 @@ func Record(ctx context.Context, d *app.Deps, o Origin) error {
 		ReleaseRequestQualifiedID: o.ReleaseRequestQualifiedID,
 		RepositoryName:            o.RepositoryName,
 		ProjectSlug:               o.ProjectSlug,
+		RepositoryID:              o.RepositoryID,
 		RecordedAt:                pgtype.Timestamptz{Time: d.Clock(), Valid: true},
 	})
 }

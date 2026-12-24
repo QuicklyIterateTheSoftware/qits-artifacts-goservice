@@ -143,6 +143,42 @@ func (q *Queries) ReleaseOriginListRenamed(ctx context.Context, arg ReleaseOrigi
 	return items, nil
 }
 
+const releaseOriginNewest = `-- name: ReleaseOriginNewest :one
+SELECT o.package_type, o.package_name, o.version, o.release_request_qualified_id, o.repository_name, o.recorded_at, o.project_slug, o.repository_id, r.name AS renamed
+FROM release_origin o LEFT JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
+WHERE o.package_type = $1 AND o.package_name = $2
+ORDER BY o.recorded_at DESC, o.version DESC
+LIMIT 1
+`
+
+type ReleaseOriginNewestParams struct {
+	PackageType string
+	PackageName string
+}
+
+type ReleaseOriginNewestRow struct {
+	ReleaseOrigin ReleaseOrigin
+	Renamed       *string
+}
+
+// The release of a package that was recorded last.
+func (q *Queries) ReleaseOriginNewest(ctx context.Context, arg ReleaseOriginNewestParams) (ReleaseOriginNewestRow, error) {
+	row := q.db.QueryRow(ctx, releaseOriginNewest, arg.PackageType, arg.PackageName)
+	var i ReleaseOriginNewestRow
+	err := row.Scan(
+		&i.ReleaseOrigin.PackageType,
+		&i.ReleaseOrigin.PackageName,
+		&i.ReleaseOrigin.Version,
+		&i.ReleaseOrigin.ReleaseRequestQualifiedID,
+		&i.ReleaseOrigin.RepositoryName,
+		&i.ReleaseOrigin.RecordedAt,
+		&i.ReleaseOrigin.ProjectSlug,
+		&i.ReleaseOrigin.RepositoryID,
+		&i.Renamed,
+	)
+	return i, err
+}
+
 const releaseOriginRecord = `-- name: ReleaseOriginRecord :exec
 
 INSERT INTO release_origin (package_type, package_name, version,

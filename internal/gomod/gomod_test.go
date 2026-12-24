@@ -598,10 +598,15 @@ func TestRemovedDuringThePublish(t *testing.T) {
 		res, body := f.put(at(m, v)+".zip", moduleZip(m, v))
 		done <- answer{res.StatusCode, body}
 	}()
-	// Wait until the publish stands at the version's lock.
+	// Wait until the publish stands at the version's lock, which this
+	// transaction holds. The server is shared with other test processes
+	// (pgtest), so a lock that anybody waits for says nothing: without the
+	// pid the removal could come before the publish, which then stores a new
+	// version, and rightly (qits-5195).
+	holder := tx.Conn().PgConn().PID()
 	for i := 0; ; i++ {
 		var waiting int
-		if err := f.env.Pool.QueryRow(ctx, "select count(*) from pg_locks where not granted").Scan(&waiting); err != nil {
+		if err := f.env.Pool.QueryRow(ctx, "select count(*) from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))", holder).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting > 0 {

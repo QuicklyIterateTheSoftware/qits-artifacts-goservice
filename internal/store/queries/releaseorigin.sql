@@ -55,3 +55,11 @@ SELECT sqlc.embed(o), r.name AS renamed
 FROM release_origin o JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
 WHERE o.package_type = @package_type AND r.name <> o.repository_name
   AND (o.package_name = sqlc.narg(package_name) OR sqlc.narg(package_name) IS NULL);
+
+-- name: ReleaseOriginNewest :one
+-- The release of a package that was recorded last.
+SELECT sqlc.embed(o), r.name AS renamed
+FROM release_origin o LEFT JOIN releaseorigin_rename r ON r.repository_id = o.repository_id
+WHERE o.package_type = $1 AND o.package_name = $2
+ORDER BY o.recorded_at DESC, o.version DESC
+LIMIT 1;

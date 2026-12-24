@@ -18,14 +18,19 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).
-- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236): the `qits`
-  CLI binary and nothing else (`internal/daemons/public.go`). GET and HEAD only:
+- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236): the
+  daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
   `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
   `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;
   filename="qits"`, `Cache-Control: no-cache`), and `/artifacts/public/cli/qits/latest.json` answers
-  `{name, artifact, version, sha256, sizeBytes, url}`. The name `qits` maps to
-  `qits-platform-access-cli` as a constant in code; any other name, any explicit version and any
-  other method answer 404. qits-public caps a request at 5 minutes. Measured on 2026-12-19 (version 2026.1219.191039): the
+  `{name, artifact, version, sha256, sizeBytes, url}`. The names are a list in code, not a setting:
+  `qits` (the daemon `qits-platform-access-cli`), and for a machine that becomes a node (qits-4986)
+  `nodes-join`, `nodes-agent-linux-amd64` and `nodes-agent-linux-arm64`, which nodes-control-goservice
+  releases. Those three have explicit versions too, `<name>/<version>` and `<name>/<version>.json`
+  (`Cache-Control: public, max-age=31536000, immutable`), and their `latest.json` names the `url` of
+  that version, so the script and the program of one release fit while a newer one comes. The cleanup
+  keeps at least the newest two versions, so an older address can end. Any other name, an explicit
+  version of `qits` and any other method answer 404. qits-public caps a request at 5 minutes. Measured on 2026-12-19 (version 2026.1219.191039): the
   binary is 46,073,000 bytes, and a download through the public host took 10.9 s (about 4.2 MB/s), so
   the cap only bites below about 150 KB/s.
 - A third public prefix, `https://public.qits.<domain>/artifacts/public/companion` (qits-2749): the

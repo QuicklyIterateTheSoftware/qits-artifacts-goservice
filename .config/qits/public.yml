@@ -11,10 +11,14 @@
 # has a tunnel.
 #
 # /artifacts/public/cli: anonymous, public routes only (internal/daemons/public.go, qits-4236): GET
-# and HEAD /artifacts/public/cli/qits/latest (the newest qits-platform-access-cli daemon binary, the
-# qits CLI) and /artifacts/public/cli/qits/latest.json (what that version is); everything else under
-# the prefix 404. No cookies. Only that one artifact is public, no other daemon and no explicit
-# version; the name qits maps to it as a constant in code.
+# and HEAD /artifacts/public/cli/<name>/latest (the newest version of a daemon) and
+# /artifacts/public/cli/<name>/latest.json (what that version is); everything else under the prefix
+# 404. No cookies. The names are a list in code, and no other daemon is public:
+#   qits: the qits CLI (the daemon qits-platform-access-cli). No explicit version.
+#   nodes-join, nodes-agent-linux-amd64, nodes-agent-linux-arm64 (qits-4986): the script that makes a
+#     machine a node, and the agent it installs, of nodes-control-goservice. A new machine has no tunnel
+#     and no session. Explicit versions too, <name>/<version> and <name>/<version>.json: the script
+#     downloads the agent of its own release. They are no secrets.
 #
 # /artifacts/public/companion: anonymous, public routes only (internal/oci/public.go, qits-2749):
 # GET and HEAD /artifacts/public/companion/latest (the newest release of the image

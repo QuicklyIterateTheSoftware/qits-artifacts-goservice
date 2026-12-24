@@ -302,7 +302,7 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 }
 
 // publicHandler routes what the claim receives by prefix: the APK store's
-// public routes, the one public CLI binary and the one public image, the
+// public routes, the listed public daemons and the one public image, the
 // network-access companion (qits-2749). Nothing else is served: the claim's
 // handler is not the service's own mux.
 func publicHandler(d *app.Deps) http.Handler {

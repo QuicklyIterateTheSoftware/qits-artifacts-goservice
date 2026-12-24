@@ -157,7 +157,7 @@ func read(d *app.Deps, f eventstream.Frame) (Origin, bool) {
 	return o, true
 }
 
-// The column widths of release_origin (migrations/V1100, V1101), in characters.
+// The column widths of release_origin (migrations/V1100, V1900), in characters.
 const (
 	maxPackageType = 32
 	maxPackageName = 1024

@@ -70,8 +70,7 @@ func TestTheProjectOfTheRowsFromBeforeTheSecondProject(t *testing.T) {
 		}
 	}
 	exec("alter table release_origin drop column project_slug")
-	exec("delete from schema_migrations_releaseorigin where version = 1101")
-	exec("delete from schema_migrations_docs where version = 501")
+	exec("delete from schema_migrations_later")
 
 	for _, row := range []struct {
 		name                string
@@ -96,8 +95,8 @@ func TestTheProjectOfTheRowsFromBeforeTheSecondProject(t *testing.T) {
 			values ('docs', $1, '1', 1, 1, $2::text::timestamptz, $2::text::timestamptz, $3::text::jsonb)`, row[0], row[2], row[1])
 	}
 
-	if n, err := migrations.Apply(ctx, pool); err != nil || n != 2 {
-		t.Fatalf("applied %d files, %v; want the two", n, err)
+	if n, err := migrations.Apply(ctx, pool); err != nil || n < 2 {
+		t.Fatalf("applied %d files, %v; want at least the two", n, err)
 	}
 	read := func(query string) string {
 		t.Helper()

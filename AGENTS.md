@@ -9,7 +9,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 ## The rules
 
 1. **Edit only inside your own package** (`internal/<family>/`), your sqlc query file, your
-   migration block, and your part of `docs/openapi.yml` if a route changes.
+   migration in the block `later`, and your part of `docs/openapi.yml` if a route changes.
 2. **Never edit a shared package to fit your family.** If a seam lacks something, add a small,
    additive change (a new function or field; never a changed signature or behaviour), keep its
    tests green, and say so in your report. Shared: `internal/{app,blobfs,files,httpkit,ingress,server,testkit,config,repositories,store}`,
@@ -240,8 +240,10 @@ During every deploy two processes serve and write the same volume and database. 
 
 ## Migrations
 
-`migrations/` is one directory, split into blocks of version numbers. Each block has its own
-history table, so the order in which families add files does not matter.
+`migrations/` is one directory, split into blocks of version numbers, each with its own history
+table. **The families' blocks are closed. Every new file, of any family, takes the next number of
+the block `later` (from V1900).** The release's step "check migration versions" refuses a file that
+is not above every version main has in this directory, whatever its block (qits-5116).
 
 | Block | Versions | History table | Query file |
 |---|---|---|---|
@@ -264,14 +266,15 @@ history table, so the order in which families add files does not matter.
 | mirror | V1600-V1699 | `schema_migrations_mirror` | `queries/mirror.sql` |
 | pypi | V1700-V1799 | `schema_migrations_pypi` | `queries/pypi.sql` |
 | huggingface | V1800-V1899 | `schema_migrations_huggingface` | `queries/huggingface.sql` |
+| later (every new file) | V1900-V8999 | `schema_migrations_later` | the family's own |
 
-- Your first file is the first number of your block: `V0100__maven_<what>.sql`. Four digits.
-- Why a table per block: the migrator of qits-integrations-golib accepts gaps, but it refuses a
-  file whose version is below the newest applied one. With one shared history, maven could never
-  add V0101 after npm applied V0200. `migrations/migrations_test.go` proves both facts.
+- Name a file by its family: `V1900__releaseorigin_project.sql`. Four digits. Two branches that take
+  the same number: the second to release renames its file.
+- Why the old blocks have a table each: the migrator of qits-integrations-golib accepts gaps, but
+  it refuses a file whose version is below the newest applied one. With one shared history, maven
+  could never add V0101 after npm applied V0200. `migrations/migrations_test.go` proves both facts.
 - A file may reference the shared tables (`repository`, `stored_file`); the base block is
-  applied first. It must not reference another family's tables: that family may not have
-  released its file yet.
+  applied first, and `later` last. It must not reference another family's tables.
 - Never edit a file that was applied. Add the next number.
 - Prefix your table names with your family (`maven_version`, `npm_dist_tag`).
 - sqlc reads the whole directory. After a change: `sqlc generate` (`~/go/bin/sqlc`), commit

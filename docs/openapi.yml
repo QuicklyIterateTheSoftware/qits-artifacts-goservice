@@ -561,7 +561,7 @@ paths:
         "201":
           description: "The receipt, {name, version, digest, sizeBytes, publishedAt}."
         "403":
-          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
+          description: "Not a CI run: every other caller is refused, qits:system and qits:admin too. Or a release of another repository than the one the name belongs to."
         "409":
           description: The version exists; versions are immutable.
       security:

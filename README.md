@@ -15,6 +15,13 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   `HF_ENDPOINT=https://registry.qits.<domain>/artifacts/huggingface/hf`, and a platform JWT as
   `HF_TOKEN`. The eviction keeps the models in `QITS_MIRROR_EVICTION_HUGGINGFACE_PINS`
   (`<namespace>/<name>@<commit>`, separated by commas); the default is what qits-stt uses.
+- A daemon name belongs to the repository that released its newest version (qits-5191): a release of
+  another repository gets `403` with the owner's name. It guards against a mistake in a `release.yml`.
+  The owner is read from the recorded releases (`release_origin`) by the repository's id, so a rename
+  changes nothing. **To hand a name over, archive the owner:** the next repository that releases the name
+  takes it. A name without a recorded release is free, and so is one whose record has no repository id.
+  A name goes from one repository in use to another only with a migration that clears the
+  `repository_id` of its newest `release_origin` row.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).

@@ -707,8 +707,8 @@ func (c PurgeApplicationCall) Application() string {
 }
 
 // Body is the call's body, of at most limit bytes.
-func (c PurgeApplicationCall) Body(limit int64) (*json.RawMessage, error) {
-	return apicall.OptionalBody[json.RawMessage](c.isPurgeApplicationCall, limit)
+func (c PurgeApplicationCall) Body(limit int64) (json.RawMessage, error) {
+	return apicall.Body[json.RawMessage](c.isPurgeApplicationCall, limit)
 }
 
 // ContentType is the header of that name.

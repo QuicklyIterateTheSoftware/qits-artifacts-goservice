@@ -266,6 +266,7 @@ type ReleaseOrigin struct {
 	ReleaseRequestQualifiedID *string
 	RepositoryName            *string
 	RecordedAt                pgtype.Timestamptz
+	ProjectSlug               *string
 }
 
 type Repository struct {

@@ -433,7 +433,8 @@ func fxNames(files map[string][]byte) []any {
 // class makes. The lengths and digests were recorded on 2026-12-08 by a run
 // of the compiled ProviderStates class of qits-artifacts-service (its
 // static fields and static builders, read by reflection) on JDK 25.0.2 with
-// commons-compress 1.28.0.
+// commons-compress 1.28.0. The purge body is this service's own since it
+// names a project (qits-5116).
 func TestFixturesMatchJava(t *testing.T) {
 	for _, fixture := range []struct {
 		what   string
@@ -476,7 +477,7 @@ func TestFixturesMatchJava(t *testing.T) {
 		{"the held PNG", fxBaselineHeldPng, 33, "330cd821b065be158d5316ca02decbaed6f5534c0d0ab3cbcc75967834a2849f"},
 		{"the GC pins", []byte(fxGcPins), 845, "8baa6c85ec9f51391ed79b83d47317b87fe0143ce9990b03cad56922cf63e110"},
 		{"the GC pins that cannot be filed", []byte(fxGcPinsUnfileable), 845, "74ab10e3fca91ee8a6d263fb66f45e8549badd706a5deb302e73902b0103bccd"},
-		{"the purge body", []byte(fxPurgeBody), 49, "5c72c80e95addbf14f0252f378fe37a4cdaad1bff1f968510ba7e54b37ef6135"},
+		{"the purge body", []byte(fxPurgeBody), 66, "5ab2f51be8a37239244e5206c730261044e1be8d84469c0ca28a8fe6961692d9"},
 		{"the pom of contract-maven 2100.1.0", []byte(fxMavenPom(stMavenArtifact, stMavenVersion)), 206, "38268a2cacaace03177b71483f839cf442df30399b2484306da875d99a30090b"},
 		{"the pom of contract-maven 2100.2.0", []byte(fxMavenPom(stMavenArtifact, stMavenPageNewerVersion)), 206, "4301dab2fb814440f139898d3b82d0fb37816087b73075ef88d5191f81b8c208"},
 		{"the pom of contract-absent", []byte(fxMavenPom(stMavenAbsentArtifact, stMavenVersion)), 207, "3c3c289bf0382f81446303feeb0461849fb1d22bcf11a1c594366cca71b0fe16"},

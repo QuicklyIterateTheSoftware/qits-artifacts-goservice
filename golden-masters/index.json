@@ -2619,6 +2619,7 @@
       "slug": "an-application-with-published-artifacts",
       "params": {
         "application": "contract-application",
+        "project": "qits",
         "repository": "contract-application-service"
       },
       "dependsOn": [],
@@ -2629,6 +2630,7 @@
           "path": "/artifacts/api/applications/{application}/purge",
           "contentType": "application/json",
           "body": {
+            "project": "qits",
             "repositories": [
               "contract-application-service"
             ]

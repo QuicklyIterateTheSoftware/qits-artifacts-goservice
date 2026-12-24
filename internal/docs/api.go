@@ -20,6 +20,10 @@ import (
 // version. The catalog shows it as latestRepository.
 const MetaRepository = "git.repository.name"
 
+// MetaProject is the metadata key that names the project of that repository,
+// by its slug. A version published before its publisher sent it has none.
+const MetaProject = "qits.project.slug"
+
 // Version is one published version of a site.
 type Version struct {
 	Repository, Name, Version string

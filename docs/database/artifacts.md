@@ -261,6 +261,7 @@ erDiagram
     varchar package_type PK "not null, length 32"
     varchar package_name PK "not null, length 1024"
     varchar version PK "not null, length 128"
+    varchar project_slug "length 255"
     timestamptz recorded_at "not null"
     varchar release_request_qualified_id "length 255"
     varchar repository_name "length 255"

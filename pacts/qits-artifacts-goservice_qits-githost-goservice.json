@@ -1,0 +1,67 @@
+{
+  "consumer": {
+    "name": "qits-artifacts-goservice"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "references": {
+          "qits-event": {
+            "app": "qits-githost-goservice",
+            "event": "RepositoryRenamed",
+            "listener": "artifacts-release-origins-3",
+            "scenario": "a-repository-is-archived"
+          }
+        }
+      },
+      "contents": {
+        "content": {
+          "newName": "archived_contract-active",
+          "repositoryId": "00000000-0000-4000-8000-000000000001"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "RepositoryRenamed published by a-repository-is-archived to artifacts-release-origins-3",
+      "matchingRules": {
+        "body": {
+          "$.newName": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.repositoryId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "scenario a-repository-is-archived"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "qits-githost-goservice"
+  }
+}

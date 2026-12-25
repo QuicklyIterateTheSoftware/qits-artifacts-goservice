@@ -29,6 +29,9 @@ contracts:
     qits-events-service: { packages: [maven] }
     # The public certificate held in memory (qits-3258).
     qits-certificates-service: { packages: [maven] }
+    # The events the release-origin listener reads (qits-5245).
+    qits-release-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
     # The four pin sources of the GC (internal/gc/pins); qits-ci's daemon pin
     # went with qits-ci (qits-3878).
     qits-deployments-goservice: { packages: [maven] }

@@ -61,7 +61,9 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 			},
 		}),
 		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
-	}, pinSourcePacts(t)...)
+		// The events the two listeners read (qits-5245).
+		certificateEventsPact(t),
+	}, append(releaseOriginPacts(t), pinSourcePacts(t)...)...)
 }
 
 // pinClient is the call site of the GC's five pin reads, as the call guard
@@ -151,6 +153,6 @@ func TestOwnPacts(t *testing.T) {
 func TestEveryCallHasAPact(t *testing.T) {
 	contracts.Guard(t, contracts.GuardOptions{Pacts: ownPacts(t), Excluded: map[string]string{
 		"internal/contracts/states.Context.Send": "test support: a provider state's set-up calls this service itself, never another one",
-		"internal/proxyhttp.Client.Do":         "pull-through proxy client calls external upstream registries (npmjs, Maven Central, Google Maven, proxy.golang.org, sum.golang.org, docker.io, quay.io, registry.access.redhat.com, pypi.org, files.pythonhosted.org, huggingface.co and its CDN) rather than platform services",
+		"internal/proxyhttp.Client.Do":           "pull-through proxy client calls external upstream registries (npmjs, Maven Central, Google Maven, proxy.golang.org, sum.golang.org, docker.io, quay.io, registry.access.redhat.com, pypi.org, files.pythonhosted.org, huggingface.co and its CDN) rather than platform services",
 	}})
 }

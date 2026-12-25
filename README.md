@@ -54,8 +54,9 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   secret (desk, qits-5197).
   **The way back in:** a phone whose sign-in an old app broke gets no update here. It gets the newest
   app from the public prefix above with a new invitation, whose key opens it.
-- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236), answering only
-  to a live download key (qits-5197, `access: key`): the
+- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236). Its
+  `/artifacts/public/cli/qits` is a claim of its own that answers only to a live download key
+  (qits-5197, `access: key`); the rest (nodes-join, nodes-agent-*) stays open until nodes-3: the
   daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
   `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
   `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;

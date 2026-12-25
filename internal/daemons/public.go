@@ -16,6 +16,12 @@ import (
 // qits-integrations-golib publicclaim, beside the APK prefix.
 const PublicPrefix = "/artifacts/public/cli"
 
+// QitsPrefix is the qits CLI's own prefix below PublicPrefix, claimed beside it so that the CLI
+// answers only to a download key while the rest of PublicPrefix (nodes-join, nodes-agent-*) stays
+// open for nodes-control's invitation line until nodes-3 gives it keys (qits-5197). qits-public
+// takes the access of the longest claimed prefix, and publicclaim routes on it.
+const QitsPrefix = PublicPrefix + "/qits"
+
 // PublicName is the public name of the qits CLI, and PublicArtifact the daemon
 // it stands for.
 const (

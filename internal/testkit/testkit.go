@@ -109,6 +109,10 @@ type Options struct {
 	// Now, when set, is the service's clock (Deps.Now): a test that needs a
 	// fixed publish time sets it. Nil: the real time.
 	Now func() time.Time
+	// Sessions, when set, changes the gate's session check before the service
+	// starts: a test of an idp that fails, or of a session over time, sets
+	// its HTTPClient, RetryWindow or Now.
+	Sessions func(*auth.SessionGate)
 }
 
 // Env is a running service.
@@ -174,9 +178,13 @@ func Start(t testing.TB, opts Options) *Env {
 	var probes health.Registry
 	probes.AddReadiness("database", pool.Ping)
 	probes.AddReadiness("volume", volume.Ping)
+	sessions := &auth.SessionGate{Client: own, IdpURL: idp.URL, Domain: cfg.Domain, Log: log}
+	if opts.Sessions != nil {
+		opts.Sessions(sessions)
+	}
 	handler := ingress.Wrap(server.New(d, &probes, opts.Families), ingress.Options{
 		Gate:     &auth.Normalizer{Validator: validator, Client: own, IdpURL: idp.URL, Domain: cfg.Domain, Log: log, RetryWindow: opts.IdpRetryWindow},
-		Sessions: &auth.SessionGate{Client: own, IdpURL: idp.URL, Domain: cfg.Domain, Log: log},
+		Sessions: sessions,
 		CORS:     cfg.Ingress.CORS,
 		Domain:   cfg.Domain,
 	})

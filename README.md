@@ -45,10 +45,17 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   (`ingress.SessionPatterns`), so the landing app's `<a href>` works for a signed-in browser: idp
   sets the cookie with `Domain=qits.<domain>`, which the browser sends to `registry.qits.<domain>`. It
   does not open `<name>/<version>`, the explorer API or any other kind, and those keep their roles.
-  Reading only: no list, no write. No token goes in a link.
+  Reading only: no list, no write (the cookie opens `GET` and `HEAD` there and nothing else, at the
+  gate). No token goes in a link.
+  **How long a session stays good here:** qits-integrations-golib's `auth.SessionGate` keeps a confirmed
+  session for a while, so a session revoked at the idp still opens these two paths for up to 30 s, and
+  while the idp cannot be reached for up to 90 s after its last confirmation. A session the idp never
+  confirmed is refused at once. Accepted for these two paths: they hand out the app, which holds no
+  secret (desk, qits-5197).
   **The way back in:** a phone whose sign-in an old app broke gets no update here. It gets the newest
   app from the public prefix above with a new invitation, whose key opens it.
-- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236): the
+- A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236), answering only
+  to a live download key (qits-5197, `access: key`): the
   daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
   `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
   `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;
@@ -63,7 +70,8 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   version of `qits` and any other method answer 404. qits-public caps a request at 5 minutes. Measured on 2026-12-19 (version 2026.1219.191039): the
   binary is 46,073,000 bytes, and a download through the public host took 10.9 s (about 4.2 MB/s), so
   the cap only bites below about 150 KB/s.
-- A third public prefix, `https://public.qits.<domain>/artifacts/public/companion` (qits-2749): the
+- A third public prefix, `https://public.qits.<domain>/artifacts/public/companion` (qits-2749), answering
+  only to a live download key (qits-5197, `access: key`): the
   network-access companion image, so a workstation joining with `qits onboarding` (no tunnel, no
   session) can `docker load` it (`internal/oci/public.go`). The companion is the image
   `qits/qits-network-access-goservice`, run with its companion entrypoint; that one image is the only

@@ -2570,9 +2570,68 @@
           }
         },
         {
+          "operationId": "getApkLatest",
+          "method": "GET",
+          "path": "/artifacts/apk/{apk}/latest",
+          "status": 200,
+          "responseHeaders": {
+            "Cache-Control": "private, no-cache",
+            "Content-Length": "21",
+            "ETag": "\"d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getApkLatestJson",
+          "method": "GET",
+          "path": "/artifacts/apk/{apk}/latest.json",
+          "status": 200,
+          "file": "an-apk-with-two-versions/getApkLatestJson.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "headApk",
           "method": "HEAD",
           "path": "/artifacts/apk/{apk}/{version}",
+          "status": 200,
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headApkLatest",
+          "method": "HEAD",
+          "path": "/artifacts/apk/{apk}/latest",
+          "status": 200,
+          "responseHeaders": {
+            "Cache-Control": "private, no-cache",
+            "Content-Length": "21",
+            "ETag": "\"d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f\""
+          },
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "headApkLatestJson",
+          "method": "HEAD",
+          "path": "/artifacts/apk/{apk}/latest.json",
           "status": 200,
           "frozen": {
             "ids": [],

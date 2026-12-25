@@ -31,6 +31,23 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`).
+- The same two on the inside, for any signed-in person (qits-5197, `internal/apk/latest.go`): a phone
+  that has joined updates its app over the tunnel. `GET`/`HEAD
+  https://registry.qits.<domain>/artifacts/apk/<name>/latest` serves the newest version's bytes with
+  the headers of `/artifacts/apk/<name>/<version>` (ETag the sha256, `Content-Length`, the two
+  `X-Artifacts-Apk-*` headers) and `Cache-Control: private, no-cache`; `<name>/latest.json` answers
+  `{name, version, versionCode, sha256, sizeBytes, certificateSha256, url}`, `url` naming that
+  `/latest` on this host. A name with no version is 404.
+  Who reads: a bearer with `qits:user` (named for the person role qits-idp does not issue yet: every
+  person holds `qits:admin` today) or a read role (`qits:admin`, `qits:agent`, `qits:system`,
+  `qits:ci-run`); or, with no credential at all, a live browser session. A bearer without one of those
+  roles gets 403; a request with no credential and no live session gets 401. The `qits-session` cookie opens exactly these two paths
+  (`ingress.SessionPatterns`), so the landing app's `<a href>` works for a signed-in browser: idp
+  sets the cookie with `Domain=qits.<domain>`, which the browser sends to `registry.qits.<domain>`. It
+  does not open `<name>/<version>`, the explorer API or any other kind, and those keep their roles.
+  Reading only: no list, no write. No token goes in a link.
+  **The way back in:** a phone whose sign-in an old app broke gets no update here. It gets the newest
+  app from the public prefix above with a new invitation, whose key opens it.
 - A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236): the
   daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
   `/artifacts/public/cli/qits/latest` streams the newest version of the daemon

@@ -159,3 +159,29 @@ func TestGuardOnItsOwn(t *testing.T) {
 		t.Errorf("a CI run was not let through: %v %q", reached, publisher)
 	}
 }
+
+func TestSessionPatternsMatchOnlyTheNewestAPK(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/artifacts/apk/qits-landing-kotlinapp/latest":      true,
+		"/artifacts/apk/qits-landing-kotlinapp/latest.json": true,
+		"/artifacts/apk/a.b_c-0/latest":                     true,
+		"/artifacts/apk/qits-landing-kotlinapp/1.0":         false,
+		"/artifacts/apk/qits-landing-kotlinapp/latest/":     false,
+		"/artifacts/apk/qits-landing-kotlinapp/latestjson":  false,
+		"/artifacts/apk/qits-landing-kotlinapp":             false,
+		"/artifacts/apk/":                                   false,
+		"/artifacts/apk/A/latest":                           false,
+		"/artifacts/apk/a/b/latest":                         false,
+		"/artifacts/apk/%61/latest":                         false,
+		"/artifacts/apk//latest":                            false,
+		"/artifacts//apk/a/latest":                          false,
+		"/artifacts/daemons/a/latest":                       false,
+		"/artifacts/public/apk/a/latest":                    false,
+		"/artifacts/api/repositories/apk/apks":              false,
+	} {
+		r := httptest.NewRequest("GET", path, nil)
+		if got := matchesPattern(r, SessionPatterns); got != want {
+			t.Errorf("matchesPattern(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

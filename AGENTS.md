@@ -35,7 +35,7 @@ reproduce), `go-template.md` and `spike-distribution.md` (OCI) of qits-3560.
 | `internal/docs` | `/artifacts/docs/`, `/docs/` (the bundles as web pages) | built |
 | `internal/sbom` | `/artifacts/sboms/` | built |
 | `internal/daemons` | `/artifacts/daemons/`, and `/artifacts/public/cli/` on qits-public (`public.go`, claimed in `main.go`) | built (public: qits-4236) |
-| `internal/apk` | `/artifacts/apk/`, and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
+| `internal/apk` | `/artifacts/apk/` (with `<name>/latest` and `latest.json` for any signed-in person, `latest.go`, qits-5197), and `/artifacts/public/apk/` on qits-public (`public.go`, claimed in `main.go`) | built (qits-4176) |
 | `internal/pypi` | `/artifacts/pypi/` | built (qits-4723); pull-through cache of PyPI, nothing is published here |
 | `internal/huggingface` | `/artifacts/huggingface/` | built (qits-4723); pull-through cache of Hugging Face models, nothing is published here |
 | `internal/contenthash` | `/artifacts/content-hashes/` | built; the one content-hash ledger for maven, npm and gomod |

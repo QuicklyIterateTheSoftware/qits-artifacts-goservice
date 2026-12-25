@@ -677,6 +677,129 @@ paths:
       security:
       - SecurityScheme:
         - qits:ci-run
+  /artifacts/apk/{name}/latest:
+    get:
+      operationId: getApkLatest
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
+      summary: "The newest version of one Android package, for any signed-in person:\
+        \ the bytes and headers of getApk for the version published last, with\
+        \ Cache-Control private, no-cache. A live browser session (the qits-session\
+        \ cookie) opens it too, with no other credential, so a signed-in browser\
+        \ follows a link to it; the session opens this path and latest.json, nothing\
+        \ else of the store."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The APK. X-Artifacts-Apk-Version-Code and X-Artifacts-Apk-Certificate-Sha256\
+            \ carry what the publisher stated; ETag is the sha256 of the bytes."
+        "404":
+          description: No version of the name is published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+        - qits:user
+    head:
+      operationId: headApkLatest
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
+      summary: "The headers of getApkLatest. A live browser session opens it too."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: No version of the name is published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+        - qits:user
+  /artifacts/apk/{name}/latest.json:
+    get:
+      operationId: getApkLatestJson
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
+      summary: "What the newest version of one Android package is, for any signed-in\
+        \ person: the fields of the public latest.json, with url naming getApkLatest\
+        \ on this host. A live browser session (the qits-session cookie) opens it\
+        \ too, with no other credential."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "{name, version, versionCode, sha256, sizeBytes, certificateSha256,\
+            \ url}; url is https://registry.qits.<domain>/artifacts/apk/<name>/latest.\
+            \ Cache-Control private, no-cache."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, version, versionCode, sha256, sizeBytes, certificateSha256, url]
+                properties:
+                  name:
+                    type: string
+                  version:
+                    type: string
+                  versionCode:
+                    type: integer
+                    format: int64
+                  sha256:
+                    type: string
+                  sizeBytes:
+                    type: integer
+                    format: int64
+                  certificateSha256:
+                    type: string
+                  url:
+                    type: string
+        "404":
+          description: No version of the name is published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+        - qits:user
+    head:
+      operationId: headApkLatestJson
+      x-qits-in-subtree: the APK wire, whose handler tells its paths apart itself
+      summary: "The headers of getApkLatestJson. A live browser session opens it too."
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Published.
+        "404":
+          description: No version of the name is published.
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:agent
+        - qits:system
+        - qits:ci-run
+        - qits:user
   /artifacts/content-hashes/{type}/{name}/-/{version}:
     get:
       operationId: getContentHash

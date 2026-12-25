@@ -83,10 +83,10 @@ func TestTheAPIDocumentAndTheRoutesAgree(t *testing.T) {
 		}
 	}
 	// The Java service's 50, the 2 inventories (internal/inventory),
-	// the 5 apk operations (internal/apk), the 5 mirror operations (internal/mirror),
+	// the 9 apk operations (internal/apk; 4 of them latest, qits-5197), the 5 mirror operations (internal/mirror),
 	// and the 6 docs page operations (internal/docs/pages.go).
-	if operations != 68 {
-		t.Errorf("the document has %d operations; want 68 (50 base + 2 inventory + 5 apk + 5 mirror + 6 docs pages)", operations)
+	if operations != 72 {
+		t.Errorf("the document has %d operations; want 72 (50 base + 2 inventory + 9 apk + 5 mirror + 6 docs pages)", operations)
 	}
 	sort.Strings(rec.patterns)
 	for _, pattern := range rec.patterns {

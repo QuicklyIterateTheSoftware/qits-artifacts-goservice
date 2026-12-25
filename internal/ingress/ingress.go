@@ -13,6 +13,7 @@
 //	                Basic client id and secret; all become "Bearer <JWT>"
 //	health          /artifacts/q/health and below pass with no credential
 //	session         the browser cookie qits-session opens the SessionPaths
+//	                and SessionPatterns
 //	refusal         401 with a Bearer and a Basic challenge; a browser gets
 //	                the login page (302) or a JSON 401 that names it
 //
@@ -25,6 +26,7 @@ package ingress
 import (
 	"bytes"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"qits.wohlben.eu/qits-integrations-golib/auth"
@@ -43,7 +45,7 @@ const HealthPrefix = "/artifacts/q/health"
 // does not try again (qits-5117).
 const NoV1 = "/v1"
 
-// SessionPaths are the paths a live browser session opens for a read, with
+// SessionPaths (and SessionPatterns) are the paths a live browser session opens for a read, with
 // no other credential: the API document, swagger-ui, the docs files (an <img>
 // in the landing app's docs reader) and the docs pages (that reader's frame and
 // what the page in it loads; a frame sends only the cookie). An entry that ends in "/*" also
@@ -55,6 +57,18 @@ var SessionPaths = []string{
 	"/artifacts/q/openapi",
 	"/artifacts/docs/*",
 	"/docs/*",
+}
+
+// SessionPatterns are paths a live session opens that a list of prefixes
+// cannot name: the newest version of an APK and what it is, so the landing
+// app's link gives a signed-in person the app (qits-5197). Each matches the
+// whole canonical path. The name grammar is internal/apk's; its tests hold
+// the two together. Exactly these two paths per name: not the version path
+// beside them, nor anything else of the APK wire. A session still gives no
+// identity there: the family admits a session itself (auth.SessionFrom),
+// as any signed-in person may read these two paths.
+var SessionPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`^/artifacts/apk/[a-z0-9][a-z0-9._-]{0,63}/latest(\.json)?$`),
 }
 
 // The answers this package writes itself, in the Java service's words.
@@ -129,7 +143,7 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.checked.ServeHTTP(w, r)
 		return
 	}
-	onSessionPath := matches(r, SessionPaths)
+	onSessionPath := matches(r, SessionPaths) || matchesPattern(r, SessionPatterns)
 	_, cookieErr := r.Cookie(auth.DefaultSessionCookie)
 	if onSessionPath && cookieErr == nil {
 		p := &probe{header: http.Header{}}
@@ -232,6 +246,21 @@ func matches(r *http.Request, entries []string) bool {
 				return true
 			}
 		} else if p == e {
+			return true
+		}
+	}
+	return false
+}
+
+// matchesPattern reports whether the request's canonical path matches one of
+// patterns.
+func matchesPattern(r *http.Request, patterns []*regexp.Regexp) bool {
+	p := r.URL.EscapedPath()
+	if !canonical(p) {
+		return false
+	}
+	for _, re := range patterns {
+		if re.MatchString(p) {
 			return true
 		}
 	}

@@ -672,6 +672,8 @@ func fxServed() map[string][]byte {
 		"a ci-baselines repository holding a blob|headBlob":                fxBaselineHeldPng,
 		"a daemon with two versions|getDaemon":                             fxDaemonContent(stDaemonVersion),
 		"a daemon with two versions|headDaemon":                            fxDaemonContent(stDaemonVersion),
+		"an apk with two versions|getApkLatest":                            fxApkContent(stApkVersion),
+		"an apk with two versions|headApkLatest":                           fxApkContent(stApkVersion),
 		"the qits CLI published as a daemon|getDaemon":                     fxCliDaemonContent(),
 		"the qits CLI published as a daemon|headDaemon":                    fxCliDaemonContent(),
 		"an sbom published for the coordinate|getSbom":                     []byte(fxSbomDocument),
@@ -781,8 +783,8 @@ func TestFixturesResponseHeaders(t *testing.T) {
 			}
 		}
 	}
-	if checked != 36 {
-		t.Errorf("%d operations with byte headers were checked, the index has 36", checked)
+	if checked != 38 {
+		t.Errorf("%d operations with byte headers were checked, the index has 38", checked)
 	}
 }
 

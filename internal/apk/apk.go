@@ -12,9 +12,10 @@
 //	                                separated by colons (keytool's form)
 //
 // Both are required. The certificate digest is stored as 64 lower-case hex
-// characters. There is no list route and no "latest" here: the explorer
-// lists (listApks, listApkVersions), and the public side (public.go) serves
-// the newest version anonymously through qits-public. DELETE answers 405;
+// characters. There is no list route here: the explorer lists (listApks,
+// listApkVersions). The newest version is served twice: to any signed-in
+// person at <name>/latest and <name>/latest.json (latest.go), and
+// anonymously through qits-public (public.go). DELETE answers 405;
 // everything else 404, in plain text.
 //
 // The volume: apk/<repository>/<name>/<name>-<version>.apk, one file per
@@ -73,7 +74,7 @@ const (
 
 const cacheForever = "public, max-age=31536000, immutable"
 
-// The names a version may not take: they would read as the public routes.
+// The names a version may not take: they would read as the latest routes.
 var reservedVersions = map[string]bool{"latest": true, "latest.json": true}
 
 var (
@@ -104,6 +105,7 @@ func Register(mux app.Mux, d *app.Deps) {
 	})
 	h := &handler{d: d}
 	h.read = d.Read(http.HandlerFunc(h.serveRead))
+	h.latestRead = d.Roles(LatestRoles...)(http.HandlerFunc(h.latest))
 	mux.Handle(Mount, h)
 	mux.Handle(Mount+"/", h)
 }
@@ -116,11 +118,17 @@ type handler struct {
 	d *app.Deps
 	// read is serveRead behind the four read roles.
 	read http.Handler
+	// latestRead is latest behind LatestRoles (latest.go).
+	latestRead http.Handler
 }
 
 // ServeHTTP is the route table. The path is matched as the client sent it.
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.EscapedPath()
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && latestPath.MatchString(path) {
+		h.serveLatest(w, r)
+		return
+	}
 	if m := filePath.FindStringSubmatch(path); m != nil {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:

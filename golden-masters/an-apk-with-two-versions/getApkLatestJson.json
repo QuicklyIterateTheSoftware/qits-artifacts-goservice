@@ -1,0 +1,9 @@
+{
+  "name": "contract-apk",
+  "version": "2026.2.0",
+  "versionCode": 2,
+  "sha256": "d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f",
+  "sizeBytes": 21,
+  "certificateSha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+  "url": "https://registry.qits.localhost/artifacts/apk/contract-apk/latest"
+}

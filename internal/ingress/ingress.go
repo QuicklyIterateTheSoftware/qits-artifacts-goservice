@@ -67,6 +67,7 @@ var SessionPaths = []string{
 // beside them, nor anything else of the APK wire. A session still gives no
 // identity there: the family admits a session itself (auth.SessionFrom),
 // as any signed-in person may read these two paths.
+// Only GET and HEAD: matchesPattern opens no other method.
 var SessionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`^/artifacts/apk/[a-z0-9][a-z0-9._-]{0,63}/latest(\.json)?$`),
 }
@@ -255,6 +256,11 @@ func matches(r *http.Request, entries []string) bool {
 // matchesPattern reports whether the request's canonical path matches one of
 // patterns.
 func matchesPattern(r *http.Request, patterns []*regexp.Regexp) bool {
+	// A pattern opens a read alone (qits-5197): a write with the cookie, even from a platform
+	// page, never reaches the session gate there.
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
 	p := r.URL.EscapedPath()
 	if !canonical(p) {
 		return false

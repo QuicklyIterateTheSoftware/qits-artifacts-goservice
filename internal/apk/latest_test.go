@@ -137,8 +137,8 @@ func TestLatestForASignedInPerson(t *testing.T) {
 			t.Errorf("a person read %s: %d", path, res.StatusCode)
 		}
 	}
-	// A session writes nothing, and neither does a person.
-	if res, _ := withCookie(t, env, "PUT", Mount+"/"+app+"/latest", testkit.LiveSession); res.StatusCode != 403 {
+	// A session writes nothing (the cookie opens only GET and HEAD there: 401), and neither does a person.
+	if res, _ := withCookie(t, env, "PUT", Mount+"/"+app+"/latest", testkit.LiveSession); res.StatusCode != 401 {
 		t.Errorf("a write with a session: %d", res.StatusCode)
 	}
 	if res, _ := put(t, env, "/"+app+"/3.0", person, []byte("x"), "1", certHex, false); res.StatusCode != 403 {

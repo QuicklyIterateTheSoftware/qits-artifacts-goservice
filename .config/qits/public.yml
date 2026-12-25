@@ -27,14 +27,20 @@
 # everything else under the prefix 404. No cookies. Only that one image is public, its linux/amd64
 # platform, no other image and no explicit version; the name is a constant in code. A workstation
 # joining with qits onboarding has no tunnel and no session yet.
-# access: key (qits-5197): qits-public lets a request into /artifacts/public/cli and
+# access: key (qits-5197): qits-public lets a request into /artifacts/public/cli/qits and
 # /artifacts/public/companion only with a live download key, from the onboarding token the client holds
 # (Qits-Key, the basic-auth password or ?k=): the onboarding script, the qits CLI and the onboarding
-# page's link send it. /artifacts/public/apk stays open until the owner says the phones are ready.
+# page's link send it. qits-public takes the access of the longest claimed prefix.
+# Still open, and why:
+# - /artifacts/public/cli itself: nodes-control's invitation line loads nodes-join and
+#   nodes-agent-linux-* there without a key. It closes (and /artifacts/public/cli/qits folds back into
+#   it) once nodes-3 gives those downloads keys.
+# - /artifacts/public/apk: until the owner says the phones are ready.
 version: 1
 claims:
   - prefix: /artifacts/public/apk
   - prefix: /artifacts/public/cli
+  - prefix: /artifacts/public/cli/qits
     access: key
   - prefix: /artifacts/public/companion
     access: key

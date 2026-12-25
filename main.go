@@ -289,7 +289,7 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 	go func() {
 		defer close(done)
 		err := publicclaim.Serve(ctx, publicclaim.Options{
-			Prefixes: []string{apk.PublicPrefix, daemons.PublicPrefix, oci.PublicPrefix},
+			Prefixes: []string{apk.PublicPrefix, daemons.PublicPrefix, daemons.QitsPrefix, oci.PublicPrefix},
 			Handler:  publicHandler(d),
 			Workload: workload,
 			Log:      log,

@@ -30,8 +30,8 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   is no release and is not checked. Docs, SBOMs and CI blobs are not checked.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
-  (`.config/qits/public.yml`, `internal/apk/public.go`). Open on purpose, the one public path
-  without a key: the app holds nothing that needs protecting (owner, 2026-12-25, qits-5277).
+  (`.config/qits/public.yml`, `internal/apk/public.go`). Open on purpose (`access: open`): the
+  app holds nothing that needs protecting (owner, 2026-12-25, qits-5277).
 - The same two on the inside, for any signed-in person (qits-5197, `internal/apk/latest.go`): a phone
   that has joined updates its app over the tunnel. `GET`/`HEAD
   https://registry.qits.<domain>/artifacts/apk/<name>/latest` serves the newest version's bytes with
@@ -57,7 +57,8 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   app from the public prefix above with a new invitation, whose key opens it.
 - A second public prefix, `https://public.qits.<domain>/artifacts/public/cli` (qits-4236). Its
   `/artifacts/public/cli/qits` is a claim of its own that answers only to a live download key
-  (qits-5197, `access: key`); the rest (nodes-join, nodes-agent-*) stays open until nodes-3: the
+  (qits-5197, `access: key`); the rest (nodes-join, nodes-agent-*) is open on purpose (`access: open`;
+  owner, 2026-12-25, nodes-3: they hold no secret, and the join itself needs the token): the
   daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
   `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
   `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;

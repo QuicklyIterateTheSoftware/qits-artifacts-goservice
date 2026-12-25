@@ -31,15 +31,18 @@
 # /artifacts/public/companion only with a live download key, from the onboarding token the client holds
 # (Qits-Key, the basic-auth password or ?k=): the onboarding script, the qits CLI and the onboarding
 # page's link send it. qits-public takes the access of the longest claimed prefix.
-# Still open, and why:
-# - /artifacts/public/cli itself: nodes-control's invitation line loads nodes-join and
-#   nodes-agent-linux-* there without a key. It closes (and /artifacts/public/cli/qits folds back into
-#   it) once nodes-3 gives those downloads keys.
-# - /artifacts/public/apk: until the owner says the phones are ready.
+# Open on purpose, written out (access: open), by the owner's decisions of 2026-12-25: nothing in
+# them needs protecting.
+# - /artifacts/public/apk (qits-5277): the app; a phone that has not joined gets it here.
+# - /artifacts/public/cli (nodes-3): nodes-join and nodes-agent-linux-*, which nodes-control's
+#   invitation line loads; the join itself needs the token. Its /artifacts/public/cli/qits keeps a key.
+# A claim without access will count as key (qits-5197), so an open path must say open.
 version: 1
 claims:
   - prefix: /artifacts/public/apk
+    access: open
   - prefix: /artifacts/public/cli
+    access: open
   - prefix: /artifacts/public/cli/qits
     access: key
   - prefix: /artifacts/public/companion

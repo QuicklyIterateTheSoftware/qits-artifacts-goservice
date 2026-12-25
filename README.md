@@ -29,9 +29,9 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   so they are stored, belong to no image, and go with the next sweep. Any other tag, and a push by digest,
   is no release and is not checked. Docs, SBOMs and CI blobs are not checked.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
-  newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), only to a live
-  download key (qits-5197, `access: key`; `.config/qits/public.yml`, `internal/apk/public.go`): the
-  onboarding page's Android link carries it as `?k=`.
+  newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
+  (`.config/qits/public.yml`, `internal/apk/public.go`). Open on purpose, the one public path
+  without a key: the app holds nothing that needs protecting (owner, 2026-12-25, qits-5277).
 - The same two on the inside, for any signed-in person (qits-5197, `internal/apk/latest.go`): a phone
   that has joined updates its app over the tunnel. `GET`/`HEAD
   https://registry.qits.<domain>/artifacts/apk/<name>/latest` serves the newest version's bytes with

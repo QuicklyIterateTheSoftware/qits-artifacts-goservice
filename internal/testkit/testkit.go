@@ -24,7 +24,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
 // Database returns a pool on a fresh schema of the package's embedded
@@ -32,7 +31,7 @@ import (
 // fails; it never skips.
 func Database(t testing.TB) *db.Pool {
 	t.Helper()
-	url := pgtest.DSN(t)
+	url := DSN(t)
 	ctx := context.Background()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)

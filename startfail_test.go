@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 )
 
 // A start that fails after the telemetry setup still says why on stderr:
@@ -42,7 +42,7 @@ func TestTheBinaryNamesAFailedStartOnStderr(t *testing.T) {
 			return map[string]string{"QITS_RESOURCE_DB_URL": schema(t, "create table repository (x int)")}
 		}, "repository"},
 		{"a database that does not exist", func(t *testing.T) map[string]string {
-			return map[string]string{"QITS_RESOURCE_DB_URL": otherDatabase(t, pgtest.DSN(t), "no_such_db")}
+			return map[string]string{"QITS_RESOURCE_DB_URL": otherDatabase(t, testkit.DSN(t), "no_such_db")}
 		}, "no_such_db"},
 		{"a port in use", func(*testing.T) map[string]string { return map[string]string{"QITS_HTTP_ADDR": busy.Addr().String()} }, "address already in use"},
 		{"a volume below a file", func(*testing.T) map[string]string {

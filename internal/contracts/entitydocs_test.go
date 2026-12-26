@@ -3,9 +3,9 @@ package contracts_test
 import (
 	"testing"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/entitydocs"
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
 // entityDocs are this service's entity docs: the ER diagram of its database
@@ -82,13 +82,13 @@ var entityDocs = entitydocs.Options{
 // TestEntityDiagram keeps docs/database/artifacts.md current.
 func TestEntityDiagram(t *testing.T) {
 	o := entityDocs
-	o.DSN = pgtest.DSN(t)
+	o.DSN = testkit.DSN(t)
 	entitydocs.CheckDiagrams(t, o)
 }
 
 // TestEntityExposure keeps docs/entities.json current and every table marked.
 func TestEntityExposure(t *testing.T) {
 	o := entityDocs
-	o.DSN = pgtest.DSN(t)
+	o.DSN = testkit.DSN(t)
 	entitydocs.CheckExposure(t, o)
 }

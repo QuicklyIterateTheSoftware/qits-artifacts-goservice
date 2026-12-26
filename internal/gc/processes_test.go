@@ -29,7 +29,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 	"qits.wohlben.eu/qits-integrations-golib/db"
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
 // secondProcess is a second service process on the same volume and
@@ -271,7 +270,7 @@ func TestASweepKilledMidwayLeavesAConsistentStore(t *testing.T) {
 	must(t, env.Pool.QueryRow(context.Background(), "select current_schema()").Scan(&schema))
 
 	child := exec.Command(os.Args[0], "-test.run", "^TestKilledSweepChild$", "-test.count=1")
-	child.Env = append(os.Environ(), childDSN+"="+pgtest.DSN(t), childSchema+"="+schema, childData+"="+env.Data)
+	child.Env = append(os.Environ(), childDSN+"="+testkit.DSN(t), childSchema+"="+schema, childData+"="+env.Data)
 	out, err := child.StdoutPipe()
 	must(t, err)
 	child.Stderr = os.Stderr

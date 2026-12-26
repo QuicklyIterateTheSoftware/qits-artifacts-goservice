@@ -339,9 +339,12 @@ Delivery is at least once: make `Handle` idempotent. The service publishes no ev
     env.Request(t, method, path, bearer, body) / env.Do(t, req)
     env.Deps, env.Pool, env.Data                            // seed rows, look at the volume
     testkit.Database(t), testkit.Volume(t)                  // without a server
+    testkit.DSN(t)                                          // the database's URL, without a schema
 
 - Postgres is embedded (`pgtest`), one per test package, a fresh schema per `Database`/`Start`.
-  Needs `QITS_DOMAIN` and the netrc the first time (README, "Building and tests").
+  Needs `QITS_DOMAIN` and the netrc the first time (README, "Building and tests"). Tests get
+  their database from `testkit`, never from `pgtest.DSN` directly: at most 8 packages may hold
+  one at once, because `pgtest` stops the server at 300 MB of data (qits-5445).
 - The test volume does not fsync (`blobfs.Store.Unsynced`), as the test Postgres runs with fsync
   off: in a build short of memory, one publish's fsyncs took seconds (qits-4027). A test of the
   fsyncs themselves opens its own store with `blobfs.Open`.

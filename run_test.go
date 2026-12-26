@@ -21,14 +21,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
 // schema makes a fresh schema on the package's Postgres and returns a
 // database URL that uses it. Each statement in setup runs in it first.
 func schema(t *testing.T, setup ...string) string {
 	t.Helper()
-	dsn := pgtest.DSN(t)
+	dsn := testkit.DSN(t)
 	ctx := context.Background()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
@@ -246,7 +245,7 @@ func TestRunRefusesToStart(t *testing.T) {
 			return map[string]string{"QITS_RESOURCE_DB_URL": schema(t, "create table repository (x int)")}
 		}, "repository"},
 		{"an eventstream database that is not there", func(t *testing.T) map[string]string {
-			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": otherDatabase(t, pgtest.DSN(t), "no_such_db")}
+			return map[string]string{"QITS_RESOURCE_EVENTSTREAM_URL": otherDatabase(t, testkit.DSN(t), "no_such_db")}
 		}, "no_such_db"},
 		{"a data directory below a file", func(*testing.T) map[string]string {
 			return map[string]string{"QITS_ARTIFACTS_DATA_DIR": filepath.Join(file, "data")}

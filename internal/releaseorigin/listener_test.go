@@ -23,7 +23,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 	eventstream "qits.wohlben.eu/qits-eventstream-golib"
 	"qits.wohlben.eu/qits-integrations-golib/db"
-	"qits.wohlben.eu/qits-integrations-golib/pgtest"
 )
 
 // fakeEvents is a stand-in qits-events: the paged list read over a log in
@@ -125,7 +124,7 @@ func (eventsToken) Token(context.Context) (string, error) { return "events-token
 // watermark, apart from the artifacts tables.
 func eventstreamDB(t *testing.T) *db.Pool {
 	t.Helper()
-	url := pgtest.DSN(t)
+	url := testkit.DSN(t)
 	ctx := context.Background()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)

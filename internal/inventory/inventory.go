@@ -18,6 +18,11 @@
 // list names the file it is the checksum of. Metadata, packuments, @v/list
 // and @latest are never stored either, and a node never caches them.
 //
+// It also names every blob of the ci-baselines repository, as
+// /artifacts/api/repositories/ci-baselines/blobs/<sha256> (qits-5367): every
+// web app release reads thousands of them. The other blob repositories
+// are not listed, because a node does not cache them.
+//
 // The digests list names every manifest the OCI store holds and every
 // config, layer and child manifest such a manifest names.
 //
@@ -43,8 +48,8 @@ import (
 // MaxLimit is the largest page, and the page when no limit is asked for.
 const MaxLimit = 5000
 
-// urlPrefix turns a volume path (maven/<repository>/...) into the URL path
-// a client asks for.
+// urlPrefix turns a path of the files query (maven/<repository>/...,
+// api/repositories/...) into the URL path a client asks for.
 const urlPrefix = "/artifacts/"
 
 // Family is this package's entry in internal/families.

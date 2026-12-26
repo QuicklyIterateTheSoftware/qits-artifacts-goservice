@@ -10,10 +10,8 @@ import (
 // node mirror (qits-mirror-node-daemon) names them in its pacts.
 
 const (
-	// The package files a node mirror caches: a maven jar and pom, an npm
-	// tarball, and a Go version (.mod and .zip stored, .info derived). No
-	// ci-baselines blob: it would sort first, and the mirrors' pacts take their
-	// example from the first entry. internal/inventory tests the blobs.
+	// One file of each kind a node mirror caches: a maven jar and pom, an
+	// npm tarball, and a Go version (.mod and .zip stored, .info derived).
 	stInventoryFiles = "stored files a node mirror may cache"
 	// One image: its manifest, config and layer.
 	stInventoryDigests = "image digests a node mirror may cache"

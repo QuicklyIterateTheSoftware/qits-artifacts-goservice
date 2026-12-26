@@ -3,7 +3,6 @@ package inventory_test
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -17,7 +16,6 @@ import (
 	"testing"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/families"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/testkit"
 )
@@ -190,77 +188,6 @@ func TestTheListsNameWhatIsStoredPageByPage(t *testing.T) {
 	equal(t, "the digests on one page", w.read("/artifacts/api/inventory/digests").Digests, digests)
 	pagedDigests, _ := w.all("digests", 2)
 	equal(t, "the digests two a page", pagedDigests, digests)
-}
-
-// upload stores a blob with the metadata of every blob repository, and returns
-// the path that GET serves it under.
-func (w *world) upload(repository, contentType string, body []byte) string {
-	w.t.Helper()
-	path := "/artifacts/api/repositories/" + repository + "/blobs"
-	req, err := http.NewRequest("POST", w.env.URL+path, bytes.NewReader(body))
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+w.env.Idp.CIRun(w.t))
-	req.Header.Set("Content-Type", contentType)
-	for _, key := range []string{"git.repository.name", "qits.path", "git.branch.name", "git.commit.hash",
-		"qits.userflow.name", "qits.userflow.hash", "qits.display.name", "qits.diff.hash"} {
-		req.Header.Set("X-Artifacts-Meta-"+key, "x")
-	}
-	for _, key := range []string{"media.resolution.width", "media.resolution.height"} {
-		req.Header.Set("X-Artifacts-Meta-"+key, "1")
-	}
-	res, out := w.env.Do(w.t, req)
-	if res.StatusCode != 201 {
-		w.t.Fatalf("POST %s: %d %s", path, res.StatusCode, out)
-	}
-	var stored struct{ ID string }
-	if err := json.Unmarshal([]byte(out), &stored); err != nil {
-		w.t.Fatal(err)
-	}
-	return path + "/" + stored.ID
-}
-
-// qits-5367: a blob's volume path is not its URL path, and it is listed, ordered
-// and paged by the URL path.
-func TestTheBaselineBlobsAreListedAsTheyAreRead(t *testing.T) {
-	w := start(t)
-	w.seed()
-	packages := w.read("/artifacts/api/inventory/files").Paths
-
-	baselines := map[string]string{}
-	var paths []string
-	for i := range 5 {
-		body := fmt.Sprintf(`{"baseline":%d}`, i)
-		path := w.upload("ci-baselines", "application/json", []byte(body))
-		baselines[path] = body
-		paths = append(paths, path)
-	}
-	w.upload("ci-baselines", "application/json", []byte(baselines[paths[0]])) // two records, one file
-	w.upload("ci-screenshots", "image/svg+xml", []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"))
-	sort.Strings(paths)
-
-	want := append(append([]string{}, paths...), packages...)
-	equal(t, "the files on one page", w.read("/artifacts/api/inventory/files").Paths, want)
-	for limit := 1; limit <= 4; limit++ {
-		paged, _ := w.all("files", limit)
-		equal(t, fmt.Sprintf("the files, %d a page", limit), paged, want)
-	}
-	for path, body := range baselines {
-		if status, out := w.send("GET", path, w.env.Idp.Agent(t), nil, ""); status != 200 || out != body {
-			t.Errorf("GET %s: %d %s", path, status, out)
-		}
-	}
-
-	gone := paths[2]
-	if had, err := blobs.Delete(context.Background(), w.env.Deps, "ci-baselines", gone[strings.LastIndex(gone, "/")+1:]); !had || err != nil {
-		t.Fatalf("deleting a blob: %v, %v", had, err)
-	}
-	left := append(append(append([]string{}, paths[:2]...), paths[3:]...), packages...)
-	equal(t, "the files without the deleted blob", w.read("/artifacts/api/inventory/files").Paths, left)
-	// A node may hold the deleted entry as its cursor.
-	equal(t, "the files after the deleted blob",
-		w.read("/artifacts/api/inventory/files?after="+url.QueryEscape(gone)).Paths, left[2:])
 }
 
 func TestAnEmptyStoreListsNothing(t *testing.T) {

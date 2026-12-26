@@ -60,9 +60,6 @@ SELECT p.path::text AS path FROM (
         SELECT 1 FROM gomod_file m
         WHERE m.repository = z.repository AND m.module_path = z.module_path
           AND m.version = z.version AND m.kind = 'mod')
-    UNION
-    SELECT 'api/repositories/' || b.repository || '/blobs/' || right(b.path, 64) FROM stored_file b
-    WHERE b.repository = 'ci-baselines'
 ) p
 WHERE p.path > $1::text
 ORDER BY p.path
@@ -76,15 +73,11 @@ type InventoryFilesParams struct {
 
 // Queries of internal/inventory. Only that package's owner edits this file.
 // Start every query name with the family, so names never collide across files.
-// One page of the files a node mirror may cache, as URL paths without their
-// /artifacts/, in path order after the cursor (keyset paging): every stored
-// file of a maven-packages, npm-packages or go-modules repository, the .info
-// of every published Go version (mod and zip stored), which is served derived
-// from the zip when it was published without one, and every blob of the
-// ci-baselines repository. All but the blobs are read under their volume
-// path; a blob (volume path blobs/<repository>/<aa>/<id>) is put into its URL
-// form here, before the cursor and the order see it. It is chosen by the
-// repository's name because the mirrors cache by that name. Rows and files go
+// One page of the files a node mirror may cache, as volume paths, in path
+// order after the cursor (keyset paging): every stored file of a
+// maven-packages, npm-packages or go-modules repository, and the .info of
+// every published Go version (mod and zip stored), which is served derived
+// from the zip when it was published without one. Rows and files go
 // together, so this is what the GC left.
 func (q *Queries) InventoryFiles(ctx context.Context, arg InventoryFilesParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, inventoryFiles, arg.After, arg.MaxRows)

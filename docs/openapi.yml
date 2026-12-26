@@ -1491,7 +1491,7 @@ paths:
   /artifacts/api/inventory/files:
     get:
       operationId: listInventoryFiles
-      description: "Every file a node mirror may cache, as the URL path a client reads it by, in path order. Of the maven, npm and go repositories: each stored file, and the .info of each published Go version. Also every blob of the ci-baselines repository, as /artifacts/api/repositories/ci-baselines/blobs/<sha256>. Maven checksums are derived and not listed. What a node mirror reads to drop the files the GC removed. Paged by keyset: pass the page's next as after until next is null. Only a list read to its end is the whole store."
+      description: "Every file of the maven, npm and go repositories that a client reads by URL path, in path order: each stored file, and the .info of each published Go version. Maven checksums are derived and not listed. What a node mirror reads to drop the files the GC removed. Paged by keyset: pass the page's next as after until next is null. Only a list read to its end is the whole store."
       parameters:
       - description: "The next of the page before; absent for the first page"
         name: after

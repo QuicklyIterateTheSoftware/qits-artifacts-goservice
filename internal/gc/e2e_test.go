@@ -380,7 +380,7 @@ func TestEndToEndEveryFamily(t *testing.T) {
 	}
 	ageEverything(t, env, 30*24*time.Hour)
 	must(t, p.generation(5))
-	// A CI baseline: an excluded type, never collected.
+	// A CI baseline: these pins do not name any, so all stay.
 	must(t, p.baseline("a baseline"))
 
 	all := "2026.1.1 2026.1.2 2026.1.3 2026.1.4 2026.1.5"

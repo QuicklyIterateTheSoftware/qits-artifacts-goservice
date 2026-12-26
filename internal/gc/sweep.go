@@ -12,6 +12,7 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/pins"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/gc/settings"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/repositories"
 )
 
 // busy is why a second sweep deletes nothing. The Java service had no lock
@@ -87,7 +88,8 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 				break
 			}
 			applied, err := st.apply(ctx, plan, grace)
-			r.count(&outcome, plan, applied)
+			short := t.Key == repositories.CIBaselines.Key
+			r.count(&outcome, plan, applied, !short)
 			found := append(append([]engine.Warning{}, plan.Warnings...), applied.Warnings...)
 			for _, w := range found {
 				d.Log.Warn("gc sweep: a broken item", "type", w.Type, "repository", w.Repository,
@@ -101,6 +103,11 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 			if applied.Withheld != nil {
 				result.WithheldByGraceWindow = applied.Withheld
 			}
+			if short {
+				result.DeletedCount, result.WithheldCount = number(len(applied.Deleted)), number(len(applied.Withheld))
+				result.KeptCount, result.RemainingCount = number(len(plan.Kept)), number(applied.Remaining)
+				result.Deleted, result.WithheldByGraceWindow = firstOf(result.Deleted), firstOf(result.WithheldByGraceWindow)
+			}
 			lines := applied.Errors
 			if err != nil {
 				// What went until the failure stays in the receipt.
@@ -110,7 +117,7 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 				result.Error = text(strings.Join(lines, "; "))
 			}
 			d.Log.Info("gc sweep: a type is done", "type", wire, "deleted", len(applied.Deleted),
-				"withheldByGrace", len(applied.Withheld), "errors", len(lines))
+				"withheldByGrace", len(applied.Withheld), "remaining", applied.Remaining, "errors", len(lines))
 		}
 		results = append(results, result)
 	}
@@ -140,12 +147,15 @@ func (r *run) sweep(ctx context.Context, supplied *pins.Supplied) (sweepReport, 
 	}, nil
 }
 
-// count adds one type's delete to the totals of the receipt.
-func (r *run) count(outcome *sweepOutcome, plan engine.Plan, applied engine.Applied) {
+// count adds one type's delete to the totals of the receipt, and with
+// listed the ids of its blobs.
+func (r *run) count(outcome *sweepOutcome, plan engine.Plan, applied engine.Applied, listed bool) {
 	for _, b := range applied.Freed {
 		outcome.BlobsUnlinked++
 		outcome.BytesReclaimed += b.Size
-		outcome.UnlinkedBlobIDs = append(outcome.UnlinkedBlobIDs, b.ID)
+		if listed {
+			outcome.UnlinkedBlobIDs = append(outcome.UnlinkedBlobIDs, b.ID)
+		}
 	}
 	outcome.AlreadyGone += applied.AlreadyGone
 	outcome.StillReferenced += applied.StillReferenced

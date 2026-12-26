@@ -148,6 +148,30 @@ func (q *Queries) BlobsListRecords(ctx context.Context, repository string) ([]Bl
 	return items, nil
 }
 
+const blobsRecordUse = `-- name: BlobsRecordUse :one
+SELECT count(*)::bigint AS records, max(created_at)::timestamptz AS recorded_at, max(accessed_at)::timestamptz AS accessed_at
+FROM blobs_record WHERE repository = $1 AND blob_id = $2
+`
+
+type BlobsRecordUseParams struct {
+	Repository string
+	BlobID     string
+}
+
+type BlobsRecordUseRow struct {
+	Records    int64
+	RecordedAt pgtype.Timestamptz
+	AccessedAt pgtype.Timestamptz
+}
+
+// The last-use stamps of one blob's records.
+func (q *Queries) BlobsRecordUse(ctx context.Context, arg BlobsRecordUseParams) (BlobsRecordUseRow, error) {
+	row := q.db.QueryRow(ctx, blobsRecordUse, arg.Repository, arg.BlobID)
+	var i BlobsRecordUseRow
+	err := row.Scan(&i.Records, &i.RecordedAt, &i.AccessedAt)
+	return i, err
+}
+
 const blobsTouchRecords = `-- name: BlobsTouchRecords :exec
 UPDATE blobs_record SET accessed_at = $3
 WHERE repository = $1 AND blob_id = $2
@@ -164,4 +188,54 @@ type BlobsTouchRecordsParams struct {
 func (q *Queries) BlobsTouchRecords(ctx context.Context, arg BlobsTouchRecordsParams) error {
 	_, err := q.db.Exec(ctx, blobsTouchRecords, arg.Repository, arg.BlobID, arg.Now)
 	return err
+}
+
+const blobsUses = `-- name: BlobsUses :many
+SELECT coalesce(f.sha256, r.blob_id)::text AS blob_id, coalesce(f.size_bytes, r.size_bytes)::bigint AS size_bytes,
+       coalesce(f.path, '')::text AS path, f.stored_at, f.accessed_at AS file_accessed_at,
+       r.recorded_at::timestamptz AS recorded_at, r.accessed_at::timestamptz AS record_accessed_at
+FROM (SELECT s.path, s.sha256, s.size_bytes, s.stored_at, s.accessed_at FROM stored_file s WHERE s.repository = $1) f
+FULL JOIN (SELECT b.blob_id, max(b.size_bytes) AS size_bytes, max(b.created_at) AS recorded_at, max(b.accessed_at) AS accessed_at
+             FROM blobs_record b WHERE b.repository = $1 GROUP BY b.blob_id) r ON r.blob_id = f.sha256
+ORDER BY 1
+`
+
+type BlobsUsesRow struct {
+	BlobID           string
+	SizeBytes        int64
+	Path             string
+	StoredAt         pgtype.Timestamptz
+	FileAccessedAt   pgtype.Timestamptz
+	RecordedAt       pgtype.Timestamptz
+	RecordAccessedAt pgtype.Timestamptz
+}
+
+// Each distinct blob of a repository with its last-use stamps, by id: a file
+// with or without records, and records without a file.
+func (q *Queries) BlobsUses(ctx context.Context, repository string) ([]BlobsUsesRow, error) {
+	rows, err := q.db.Query(ctx, blobsUses, repository)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BlobsUsesRow
+	for rows.Next() {
+		var i BlobsUsesRow
+		if err := rows.Scan(
+			&i.BlobID,
+			&i.SizeBytes,
+			&i.Path,
+			&i.StoredAt,
+			&i.FileAccessedAt,
+			&i.RecordedAt,
+			&i.RecordAccessedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

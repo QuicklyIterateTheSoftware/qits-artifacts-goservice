@@ -18,8 +18,9 @@
 //
 // # For the GC and the explorer
 //
-// List, Count and Delete below. Count is also registered as the repository
-// list's counter for the three CI types.
+// List, Count, Uses, Delete and DeleteUnused below. Count is also registered
+// as the repository list's counter for the three CI types. The GC collects
+// ci-baselines (qits-5380) and leaves the other two alone.
 //
 // # Known differences from the Java service
 //
@@ -199,25 +200,6 @@ func List(ctx context.Context, db store.DBTX, repository string) ([]Record, erro
 func Count(ctx context.Context, db store.DBTX, repository string) (records, distinctBytes int64, err error) {
 	row, err := store.New(db).BlobsCount(ctx, repository)
 	return row.Records, row.DistinctBytes, err
-}
-
-// Delete removes a blob from a repository: its records, its stored_file row
-// and its file, rows first. It reports whether anything was there. No wire
-// route calls it; it is for the GC.
-func Delete(ctx context.Context, d *app.Deps, repository, id string) (bool, error) {
-	if !blobID.MatchString(id) {
-		return false, nil
-	}
-	path, err := pathOf(repository, id)
-	if err != nil {
-		return false, nil
-	}
-	n, err := d.Queries().BlobsDeleteRecords(ctx, store.BlobsDeleteRecordsParams{Repository: repository, BlobID: id})
-	if err != nil {
-		return false, err
-	}
-	had, err := d.Files.Delete(ctx, path)
-	return n > 0 || had, err
 }
 
 // findRepository returns the repository row of any type. ok is false after

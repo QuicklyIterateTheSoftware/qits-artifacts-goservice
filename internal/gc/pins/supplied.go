@@ -15,16 +15,21 @@ import (
 //	          "dependencies":      <body of GET /maintenance/api/pins>,
 //	          "workspaceLaunches": <body of GET /workspaces/api/pins>,
 //	          "projectLaunches":   <body of GET /projects/api/pins>,
-//	          "runnerImages":      <body of GET /system/api/pins>}}
+//	          "runnerImages":      <body of GET /system/api/pins>,
+//	          "baselines":         <body of POST /githost/api/gc/baseline-pins>}}
 //
-// All five are required (runnerImages since qits-4786). A nil member is a
-// source that did not answer. It is not "nothing is
+// The first five are required (runnerImages since qits-4786). A nil member is
+// a source that did not answer. It is not "nothing is
 // pinned": the run then refuses, as it does when a service is out of reach.
+//
+// Baselines is optional (qits-5380): nil keeps every test baseline, and the
+// other types run as before.
 // Other members of "pins" are ignored: an old orchestrator still sends
 // configuredImages, or the "ciDaemon" of the retired qits-ci (qits-3827),
 // and neither is a pin source.
 type Supplied struct {
 	Deployments, Dependencies, WorkspaceLaunches, ProjectLaunches, RunnerImages json.RawMessage
+	Baselines                                                                   json.RawMessage
 }
 
 // The source names of a supplied document in a report.
@@ -80,6 +85,7 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 		WorkspaceLaunches: member("workspaceLaunches"),
 		ProjectLaunches:   member("projectLaunches"),
 		RunnerImages:      member("runnerImages"),
+		Baselines:         member("baselines"),
 	}, nil
 }
 

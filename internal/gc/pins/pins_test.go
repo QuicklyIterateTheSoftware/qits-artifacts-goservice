@@ -91,7 +91,8 @@ func (d documents) supplied() *Supplied {
 		}
 		return json.RawMessage(doc)
 	}
-	return &Supplied{raw(d.deployments), raw(d.dependencies), raw(d.workspaceLaunches), raw(d.projectLaunches), raw(d.runnerImages)}
+	return &Supplied{Deployments: raw(d.deployments), Dependencies: raw(d.dependencies), WorkspaceLaunches: raw(d.workspaceLaunches),
+		ProjectLaunches: raw(d.projectLaunches), RunnerImages: raw(d.runnerImages)}
 }
 
 // stub is one pin source (StubPinService): it answers every path with one

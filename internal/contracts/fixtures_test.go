@@ -530,6 +530,8 @@ func TestFixturesRecordedRequestBodies(t *testing.T) {
 		"a registry handed a pin it cannot file|sweepGc":                              []byte(fxGcPinsUnfileable),
 		"a registry with unpinned identities|planGcWithSuppliedPins":                  []byte(fxGcPins),
 		"a registry with unpinned identities|sweepGc":                                 []byte(fxGcPins),
+		"a registry with a test baseline that a release names|planGcWithSuppliedPins": []byte(fxGcPinsWithBaselines),
+		"a registry with a test baseline that a release names|sweepGc":                []byte(fxGcPinsWithBaselines),
 		"a repository with unpinned identities|planGcRepositoriesWithSuppliedPins":    []byte(fxGcPins),
 		"a mirror holding a pinned and an unpinned tag|sweepMirrorGc":                 []byte(`{"pins":{"images":[{"name":"hub/library/postgres","version":"18.4"},{"name":"node","version":"24-alpine"},{"name":"quay/quarkus/ubi9-quarkus-mandrel-builder-image","version":"jdk-25"}]},"dryRun":true}`),
 		"an application with published artifacts|purgeApplication":                    []byte(fxPurgeBody),
@@ -1003,9 +1005,10 @@ func TestFixturesStatesAndParams(t *testing.T) {
 	}
 	// The Java service's 54, the two inventory states, the apk state and the
 	// eight mirror states and the six excluded-calls contracts states of
-	// this service, and the runner image state of qits-4786.
-	if len(index.States) != 72 {
-		t.Errorf("the index has %d states, want 72", len(index.States))
+	// this service, and the runner image state of qits-4786
+	// and the baseline state of qits-5380.
+	if len(index.States) != 73 {
+		t.Errorf("the index has %d states, want 73", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

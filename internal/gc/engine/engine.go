@@ -189,6 +189,9 @@ type Applied struct {
 	// StillReferenced counts things the store kept because something still
 	// names them.
 	AlreadyGone, StillReferenced int
+	// Remaining counts dead identities left for a later run, because one run
+	// deletes only so many.
+	Remaining int
 	// Warnings are the broken items the delete worked around.
 	Warnings []Warning
 }

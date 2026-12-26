@@ -77,6 +77,11 @@ func (r *run) plan(ctx context.Context, supplied *pins.Supplied) (planReport, er
 				line.Dead = append(line.Dead, dead.Identity)
 			}
 			line.Kept = out.plan.Kept
+			short := t.Key == repositories.CIBaselines.Key
+			if short {
+				line.DeadCount, line.KeptCount = number(len(line.Dead)), number(len(line.Kept))
+				line.Dead, line.Kept = firstOf(line.Dead), firstOf(line.Kept)
+			}
 			warnings = append(warnings, out.plan.Warnings...)
 			// The type's own figure: the grace window not applied.
 			structural := out.plan.Figures("", nil)
@@ -89,8 +94,10 @@ func (r *run) plan(ctx context.Context, supplied *pins.Supplied) (planReport, er
 			sweep.ReclaimableBytes += engine.Bytes(matured.Sweepable)
 			sweep.WithheldByGraceWindow += len(matured.Withheld)
 			sweep.WithheldBytes += engine.Bytes(matured.Withheld)
-			for _, b := range matured.Sweepable {
-				sweep.BlobIDs = append(sweep.BlobIDs, b.ID)
+			if !short {
+				for _, b := range matured.Sweepable {
+					sweep.BlobIDs = append(sweep.BlobIDs, b.ID)
+				}
 			}
 		}
 		typePlans = append(typePlans, line)

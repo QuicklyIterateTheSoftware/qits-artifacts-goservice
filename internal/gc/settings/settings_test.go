@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,6 +69,21 @@ func TestDefaultsAndEnv(t *testing.T) {
 		s.GoModulePrefix != "qits.example.org" {
 		t.Fatalf("env: %+v", s)
 	}
+	// ci-baselines has its own rule: it can be switched off, not put on the engine.
+	if s.Types["ci-baselines"].Strategy != Pinned {
+		t.Fatalf("ci-baselines: %+v", s.Types["ci-baselines"])
+	}
+	for value, want := range map[string]Policy{"excluded": Excluded, "Pinned": Pinned} {
+		t.Setenv("QITS_ARTIFACTS_GC_TYPE_CI_BASELINES_STRATEGY", value)
+		if s, err := FromEnv("example.test", "x"); err != nil || s.Types["ci-baselines"].Strategy != want {
+			t.Fatalf("ci-baselines %s: %+v %v", value, s.Types["ci-baselines"], err)
+		}
+	}
+	t.Setenv("QITS_ARTIFACTS_GC_TYPE_CI_BASELINES_STRATEGY", "own")
+	if _, err := FromEnv("example.test", "x"); err == nil || !strings.Contains(err.Error(), `"own" is not pinned or excluded`) {
+		t.Fatalf("ci-baselines own: %v", err)
+	}
+	t.Setenv("QITS_ARTIFACTS_GC_TYPE_CI_BASELINES_STRATEGY", "")
 	t.Setenv("QITS_ARTIFACTS_GC_TYPE_DOCS_STRATEGY", "cache")
 	if _, err := FromEnv("example.test", "qits.example.org"); err == nil {
 		t.Fatal("strategy cache: want an error")

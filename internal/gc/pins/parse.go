@@ -27,6 +27,7 @@ const (
 	serviceWorkspaces  = "qits-workspaces"
 	serviceProjects    = "qits-projects"
 	serviceSystem      = "qits-system"
+	serviceGithost     = "qits-githost"
 )
 
 // applicationPin is one application with the image tags its deployments pin.

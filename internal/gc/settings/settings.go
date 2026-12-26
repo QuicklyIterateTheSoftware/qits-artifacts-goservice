@@ -21,6 +21,9 @@ type Policy string
 const (
 	// Own: the one engine (keep pins, keep the last 2 releases, delete the rest).
 	Own Policy = "own"
+	// Pinned: what a pin names stays and the rest goes after the grace
+	// period; no window, and no releases kept by number. Only ci-baselines.
+	Pinned Policy = "pinned"
 	// Excluded: nothing of the type is ever deleted.
 	Excluded Policy = "excluded"
 )
@@ -76,7 +79,7 @@ func Defaults(domain string) Settings {
 		Types: map[string]TypeEntry{
 			"oci-images": own(), "npm-packages": own(), "maven-packages": own(), "daemon-binaries": own(),
 			"docs": own(), "sboms": own(), "go-modules": own(), "apk-packages": own(),
-			"ci-screenshots": {Strategy: Excluded}, "ci-videos": {Strategy: Excluded}, "ci-baselines": {Strategy: Excluded},
+			"ci-screenshots": {Strategy: Excluded}, "ci-videos": {Strategy: Excluded}, "ci-baselines": {Strategy: Pinned},
 		},
 		Deployments: source("deployments"), Maintenance: source("maintenance"),
 		Workspaces: source("workspaces"), Projects: source("projects"), System: source("system"),
@@ -120,13 +123,16 @@ func FromEnv(domain, goModulePrefix string) (Settings, error) {
 	for wire, entry := range s.Types {
 		prefix := "QITS_ARTIFACTS_GC_TYPE_" + strings.ToUpper(strings.ReplaceAll(wire, "-", "_"))
 		if v := env(prefix + "_STRATEGY"); v != "" {
-			switch Policy(strings.ToLower(v)) {
-			case Own:
-				entry.Strategy = Own
-			case Excluded:
-				entry.Strategy = Excluded
+			// The type's shipped policy says which engine it has.
+			engine := Own
+			if entry.Strategy == Pinned {
+				engine = Pinned
+			}
+			switch policy := Policy(strings.ToLower(v)); policy {
+			case engine, Excluded:
+				entry.Strategy = policy
 			default:
-				fail(prefix+"_STRATEGY", fmt.Errorf("%q is not own or excluded", v))
+				fail(prefix+"_STRATEGY", fmt.Errorf("%q is not %s or excluded", v, engine))
 			}
 		}
 		if v := env(prefix + "_WINDOW"); v != "" {

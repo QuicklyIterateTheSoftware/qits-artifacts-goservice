@@ -66,6 +66,10 @@ type New struct {
 	Source string
 	// Meta are optional key-values about this file.
 	Meta map[string]string
+	// SameIsUse: a publish of the bytes that are there already moves
+	// accessed_at (as Touch), in the publish's transaction. For a family whose
+	// GC deletes by age: the file is then young once Publish returned.
+	SameIsUse bool
 }
 
 // Outcome says what a publish did.
@@ -141,8 +145,16 @@ func (s *Files) put(ctx context.Context, t *blobfs.Temp, f New, within func(q *s
 			// A row whose file is gone (a lost disk write, an old delete):
 			// these are its bytes, so put them back.
 			there, err := s.Volume.Exists(path)
-			if err != nil || there {
+			if err != nil {
 				return Same, existing, err
+			}
+			if f.SameIsUse {
+				if err := q.TouchStoredFile(ctx, path); err != nil {
+					return 0, store.StoredFile{}, err
+				}
+			}
+			if there {
+				return Same, existing, tx.Commit(ctx)
 			}
 			if err := t.Commit(path, blobfs.CreateOnly); err != nil && !errors.Is(err, blobfs.ErrExists) {
 				return 0, store.StoredFile{}, err

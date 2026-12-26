@@ -30,6 +30,11 @@ const fxGcPins = "{\"pins\":{" +
 	"\"targets\":[{\"name\":\"qits-laptop\",\"reason\":\"PINNED\"}]}]}" +
 	"}}"
 
+// fxGcPinsWithBaselines is fxGcPins with the git host's answer that names
+// fxBaselineHeldPng (qits-5380).
+var fxGcPinsWithBaselines = strings.TrimSuffix(fxGcPins, "}}") +
+	",\"baselines\":{\"generatedAt\":\"2026-12-26T12:00:00Z\",\"refs\":7,\"blobs\":[\"" + fxSHA256(fxBaselineHeldPng) + "\"]}}}"
+
 // fxGcPinsUnfileable is fxGcPins with the one dependency pin in an
 // ecosystem the store has no repository for. The sweep refuses the whole run.
 var fxGcPinsUnfileable = strings.ReplaceAll(fxGcPins, "\"ecosystem\":\"maven\"", "\"ecosystem\":\"cargo\"")
@@ -40,6 +45,9 @@ func init() {
 	})
 
 	stRegister("a registry with unpinned identities", stNoParams, stTwoDaemonVersions)
+
+	// The orchestrator's requests with the git host's baseline pins (qits-5380).
+	stRegister("a registry with a test baseline that a release names", stNoParams, stHeldBaseline)
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",

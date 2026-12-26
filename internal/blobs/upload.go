@@ -101,7 +101,7 @@ func (h *handlers) upload(w http.ResponseWriter, r *http.Request) {
 	if c := auth.ClaimsFrom(ctx); c != nil {
 		publisher = c.Subject
 	}
-	outcome, _, err := d.Files.Publish(ctx, temp, files.New{Path: path, Repository: repo.Name, ContentType: media, PublishedBy: publisher}, nil)
+	outcome, _, err := d.Files.Publish(ctx, temp, files.New{Path: path, Repository: repo.Name, ContentType: media, PublishedBy: publisher, SameIsUse: true}, nil)
 	if err != nil {
 		h.fail(w, r, "storing blob "+id, err)
 		return

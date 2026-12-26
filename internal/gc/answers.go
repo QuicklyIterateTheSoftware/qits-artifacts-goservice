@@ -90,6 +90,8 @@ func typePlanOf(r typePlan) apigen.GcTypePlan {
 		Error:            r.Error,
 		Dead:             r.Dead,
 		Kept:             r.Kept,
+		DeadCount:        r.DeadCount,
+		KeptCount:        r.KeptCount,
 		BlobsReleased:    int32(r.BlobsReleased),
 		BlobsSweepable:   int32(r.BlobsSweepable),
 		ReclaimableBytes: r.ReclaimableBytes,
@@ -183,6 +185,10 @@ func typeSweepResultOf(r typeSweepResult) apigen.GcTypeSweepResult {
 		Error:                 r.Error,
 		Deleted:               r.Deleted,
 		WithheldByGraceWindow: r.WithheldByGraceWindow,
+		DeletedCount:          r.DeletedCount,
+		WithheldCount:         r.WithheldCount,
+		KeptCount:             r.KeptCount,
+		RemainingCount:        r.RemainingCount,
 	}
 }
 

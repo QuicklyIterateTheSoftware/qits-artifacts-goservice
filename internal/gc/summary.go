@@ -21,7 +21,7 @@ func summarize(configuration []typeConfiguration, types []typePlan, sweep sweepP
 	condemned := 0
 	lines := make([]string, 0, len(types))
 	for _, t := range types {
-		condemned += len(t.Dead)
+		condemned += t.dead()
 		line, ok := configured[t.Type]
 		lines = append(lines, typeLine(t, line, ok))
 	}
@@ -72,7 +72,7 @@ func typeLine(t typePlan, configured typeConfiguration, hasLine bool) string {
 	case t.Error != nil:
 		line.WriteString("refused: " + upTo(*t.Error, " — "))
 	default:
-		line.WriteString(strconv.Itoa(len(t.Dead)) + " identities condemned, " + strconv.Itoa(len(t.Kept)) + " kept, " +
+		line.WriteString(strconv.Itoa(t.dead()) + " identities condemned, " + strconv.Itoa(t.kept()) + " kept, " +
 			strconv.Itoa(t.BlobsSweepable) + " blobs freed, " + humanBytes(t.ReclaimableBytes) + " reclaimable")
 	}
 	if t.Note != nil && t.Strategy != nil {

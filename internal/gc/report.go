@@ -82,15 +82,32 @@ type typeConfiguration struct {
 
 // typePlan is GcTypePlan.
 type typePlan struct {
-	Type             string
-	Strategy         *string
-	Note             *string
-	Error            *string
-	Dead             []engine.Identity
-	Kept             []engine.Identity
-	BlobsReleased    int
-	BlobsSweepable   int
-	ReclaimableBytes int64
+	Type     string
+	Strategy *string
+	Note     *string
+	Error    *string
+	Dead     []engine.Identity
+	Kept     []engine.Identity
+	// DeadCount and KeptCount are set when Dead and Kept are cut short (ci-baselines).
+	DeadCount, KeptCount *int32
+	BlobsReleased        int
+	BlobsSweepable       int
+	ReclaimableBytes     int64
+}
+
+func (t typePlan) dead() int { return whole(t.DeadCount, t.Dead) }
+func (t typePlan) kept() int { return whole(t.KeptCount, t.Kept) }
+
+func whole(count *int32, list []engine.Identity) int {
+	if count != nil {
+		return int(*count)
+	}
+	return len(list)
+}
+
+func number(n int) *int32 {
+	out := int32(n)
+	return &out
 }
 
 // repositorySummary is GcRepositoryPlanSummary.
@@ -111,6 +128,7 @@ type repositorySummary struct {
 // sweepPlan is GcSweepPlan: what a sweep run now would remove from the
 // volume, the grace window applied. BlobIDs lists the ids of the blobs that
 // have one; a file with no row has none and is counted only (see orphans).
+// The blobs of ci-baselines are counted only, too.
 type sweepPlan struct {
 	BlobCount             int
 	ReclaimableBytes      int64
@@ -193,12 +211,15 @@ type typeSweepResult struct {
 	Error                 *string
 	Deleted               []engine.Identity
 	WithheldByGraceWindow []engine.Identity
+	// The counts of ci-baselines, whose two lists are cut short. Remaining
+	// ones are dead too and go in a later run.
+	DeletedCount, WithheldCount, KeptCount, RemainingCount *int32
 }
 
 // sweepOutcome is GcSweepOutcome: what the run removed from the volume.
 // BlobsUnlinked and BytesReclaimed count every file and OCI blob removed,
 // the files with no row too. UnlinkedBlobIDs has the ids of those that have
-// one, in id order.
+// one, in id order, without those of ci-baselines.
 type sweepOutcome struct {
 	BlobsUnlinked         int
 	BytesReclaimed        int64

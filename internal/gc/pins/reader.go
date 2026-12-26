@@ -89,7 +89,8 @@ type origin struct {
 
 // Read reads the pins once: from supplied when it is not nil, else over HTTP.
 // The two never mix: with supplied documents no HTTP read runs, and a
-// missing member is a failed source.
+// missing member is a failed source. The baselines are the exception: they
+// are optional, and only a request brings them.
 //
 // Read never fails. A source that did not answer is in Pins.Failures and in
 // its Source entry (Answered false), and its keep sets are empty. All five
@@ -189,6 +190,12 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 				count(targets) + " target, " + count(service) + " service) — what a runner is pinned to or runs",
 			len(pins), sorted(p.RunnerImages), nil
 	})
+
+	// The baselines come with the request or not at all: no HTTP read here
+	// asks the git host.
+	if supplied != nil && supplied.Baselines != nil {
+		r.readBaselines(p, supplied.Baselines)
+	}
 	return p
 }
 

@@ -130,7 +130,7 @@ var wireTypes = []string{"apk-packages", "ci-baselines", "ci-screenshots", "ci-v
 func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 	old := time.Now().Add(-48 * time.Hour)
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
-		return append(ciStrategies(d),
+		return append(ciStrategies(d, s),
 			fakeStrategy{t: repositories.DaemonBinaries, class: "DaemonBinariesGcStrategy", pinned: true, planned: engine.Plan{
 				Dead: []engine.Dead{{Identity: engine.Identity{Repository: "daemons", Identity: "d@1", Rule: "dead"}, StampedAt: old, Blobs: []engine.Blob{{Key: "a", ID: "aa", Size: 2048, StoredAt: old}}}},
 				Kept: []engine.Identity{{Repository: "daemons", Identity: "d@2", Rule: "kept"}},
@@ -160,7 +160,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 			t.Errorf("%s: strategy %q note %q error %q", wire, str(line.Strategy), str(line.Note), str(line.Error))
 		}
 	}
-	check("ci-baselines", "CiBaselinesGcStrategy", excludedNote+baselinesNote, "<null>")
+	check("ci-baselines", "CiBaselinesGcStrategy", baselinesNoPinsNote, "<null>")
 	check("ci-screenshots", "CiScreenshotsGcStrategy", excludedNote+screenshotsNote, "<null>")
 	check("daemon-binaries", "DaemonBinariesGcStrategy", "<null>", "<null>")
 	check("docs", "A, B", "<null>", collision)
@@ -184,7 +184,7 @@ func TestEveryTypeIsInThePlanWithItsStrategyOrItsReason(t *testing.T) {
 		lines[wireTypes[i]] = line
 	}
 	for wire, want := range map[string]string{
-		"ci-baselines":    "ci-baselines (excluded): excluded by configuration, so nothing of it is ever deleted — a decision, not a gap — permanent: every released tag of the consumer names its baselines by SHA-256, so no record of this type is ever collected and every blob it names is kept.",
+		"ci-baselines":    "ci-baselines (pinned): 0 identities condemned, 0 kept, 0 blobs freed, 0 B reclaimable — every baseline is kept: the request brought no baseline pins (pins.baselines, the git host's answer).",
 		"daemon-binaries": "daemon-binaries (own, P0D): 1 identities condemned, 1 kept, 1 blobs freed, 2.0 KiB reclaimable",
 		"docs":            "docs (own, P0D): refused: two strategies claim this type; a type has exactly one policy, and merging them is never the answer",
 		"go-modules":      "go-modules (own, P0D): refused: IllegalStateException: cannot say",
@@ -226,7 +226,7 @@ func TestThePlanEchoesTheConfiguration(t *testing.T) {
 		s.Types["oci-images"] = settings.TypeEntry{Strategy: settings.Own, Window: &month}
 		s.Types["docs"] = settings.TypeEntry{Strategy: settings.Own}
 		delete(s.Types, "sboms")
-	}, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d) })
+	}, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d, s) })
 	plan := decode[planReport](t, post(t, env, "/artifacts/api/gc/plan", env.Idp.Admin(t), suppliedPins))
 	lines := map[string]typeConfiguration{}
 	for _, line := range plan.Configuration {
@@ -334,7 +334,7 @@ func TestAnAbortedSweepAnswers200WithAZeroSweepSection(t *testing.T) {
 // older orchestrator's ciDaemon, whatever it holds, is ignored: no source,
 // no failure, no keep.
 func TestTheRetiredCIDaemonIsIgnored(t *testing.T) {
-	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d) })
+	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d, s) })
 	withCI := func(ci string) string {
 		return strings.Replace(suppliedPins, `"dependencies":`, `"ciDaemon":`+ci+`,"dependencies":`, 1)
 	}
@@ -364,7 +364,7 @@ func TestTheRetiredCIDaemonIsIgnored(t *testing.T) {
 func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	calls := []string{}
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
-		return append(ciStrategies(d), fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls})
+		return append(ciStrategies(d, s), fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls})
 	})
 	// Fetch mode: no body. All five readers fail.
 	res, body := env.Request(t, "GET", "/artifacts/api/gc/plan", env.Idp.Agent(t), "")
@@ -390,8 +390,8 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 			if !strings.HasPrefix(str(line.Error), "live pins unavailable — qits-platform-deployments deployment pins: ") {
 				t.Errorf("docs: %s", str(line.Error))
 			}
-		case "ci-baselines": // does not read pins: still plans
-			if line.Error != nil || line.Note == nil {
+		case "ci-baselines": // the git host judged with the same pins
+			if !strings.HasPrefix(str(line.Error), "live pins unavailable — ") {
 				t.Errorf("ci-baselines: %+v", line)
 			}
 		}
@@ -443,7 +443,7 @@ func TestASweepRunsEveryTypeAndOneFailureStopsNoOther(t *testing.T) {
 	gone := engine.Identity{Repository: "daemons", Identity: "d@1", Rule: "dead"}
 	held := engine.Identity{Repository: "daemons", Identity: "d@2", Rule: "dead"}
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
-		return append(ciStrategies(d),
+		return append(ciStrategies(d, s),
 			fakeStrategy{t: repositories.SBOMs, class: "SbomGcStrategy", calls: &calls},
 			fakeStrategy{t: repositories.OCIImages, class: "OciImageGcStrategy", calls: &calls, applyErr: errors.New("the store is busy"),
 				applied: engine.Applied{Errors: []string{"x:1: could not"}}},
@@ -734,7 +734,7 @@ func TestAnOrphanIsRemovedOnlyUnderAClaimOfItsPath(t *testing.T) {
 
 // Who may call, and what a wrong body gets (GcPlanControllerTest).
 func TestRolesBodiesAndMethods(t *testing.T) {
-	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d) })
+	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d, s) })
 	admin, agent, system, ci := env.Idp.Admin(t), env.Idp.Agent(t), env.Idp.System(t), env.Idp.CIRun(t)
 	for _, c := range []struct {
 		name, method, path, bearer, body string
@@ -781,8 +781,8 @@ func TestRolesBodiesAndMethods(t *testing.T) {
 
 // GcSweepExecutorTest.theStubsPlanNothingAtZeroRowsAndRefuseOnceRowsExist.
 func TestTheCIStubsPlanNothingAtZeroRows(t *testing.T) {
-	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d) })
-	for _, st := range ciStrategies(env.Deps) {
+	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d, s) })
+	for _, st := range ciStrategies(env.Deps, settings.Defaults(testkit.Domain))[1:] { // the first is the baselines rule
 		plan, err := st.plan(context.Background(), pins.None())
 		if err != nil || len(plan.Dead) != 0 || len(plan.Kept) != 0 || st.readsPins() {
 			t.Errorf("%s: %+v %v", st.name(), plan, err)

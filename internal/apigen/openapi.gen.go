@@ -212,9 +212,9 @@ type GcWarning struct {
 
 // GcSuppliedPins: The pins of the platform, as qits-orchestrator supplies them. Without
 // 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no
-// HTTP read runs, and every member is required: a member that is absent or null is a pin
-// source that did not answer, so the plan is not executable and the sweep aborts and deletes
-// nothing. Other members of 'pins' are ignored.
+// HTTP read runs, and every member but baselines is required: a member that is absent or null
+// is a pin source that did not answer, so the plan is not executable and the sweep aborts and
+// deletes nothing. Other members of 'pins' are ignored.
 type GcSuppliedPins = json.RawMessage
 
 // GcPinSource is the document's schema.
@@ -286,22 +286,24 @@ type GcRepositoryPlanSummary struct {
 
 // GcSweepOutcome is the document's schema.
 type GcSweepOutcome struct {
-	BlobsUnlinked         int32    `json:"blobsUnlinked"`
-	BytesReclaimed        int64    `json:"bytesReclaimed"`
-	WithheldByGraceWindow int32    `json:"withheldByGraceWindow"`
-	WithheldBytes         int64    `json:"withheldBytes"`
-	StillReferenced       int32    `json:"stillReferenced"`
-	AlreadyGone           int32    `json:"alreadyGone"`
-	UnlinkedBlobIds       []string `json:"unlinkedBlobIds"`
+	BlobsUnlinked         int32 `json:"blobsUnlinked"`
+	BytesReclaimed        int64 `json:"bytesReclaimed"`
+	WithheldByGraceWindow int32 `json:"withheldByGraceWindow"`
+	WithheldBytes         int64 `json:"withheldBytes"`
+	StillReferenced       int32 `json:"stillReferenced"`
+	AlreadyGone           int32 `json:"alreadyGone"`
+	// Without the blobs of ci-baselines, which are only counted.
+	UnlinkedBlobIds []string `json:"unlinkedBlobIds"`
 }
 
 // GcSweepPlan is the document's schema.
 type GcSweepPlan struct {
-	BlobCount             int32    `json:"blobCount"`
-	ReclaimableBytes      int64    `json:"reclaimableBytes"`
-	WithheldByGraceWindow int32    `json:"withheldByGraceWindow"`
-	WithheldBytes         int64    `json:"withheldBytes"`
-	BlobIds               []string `json:"blobIds"`
+	BlobCount             int32 `json:"blobCount"`
+	ReclaimableBytes      int64 `json:"reclaimableBytes"`
+	WithheldByGraceWindow int32 `json:"withheldByGraceWindow"`
+	WithheldBytes         int64 `json:"withheldBytes"`
+	// Without the blobs of ci-baselines, which are only counted.
+	BlobIds []string `json:"blobIds"`
 }
 
 // GcSweepReport is the document's schema.
@@ -331,15 +333,19 @@ type GcTypeConfiguration struct {
 
 // GcTypePlan is the document's schema.
 type GcTypePlan struct {
-	Type             string       `json:"type"`
-	Strategy         *string      `json:"strategy"`
-	Note             *string      `json:"note"`
-	Error            *string      `json:"error"`
-	Dead             []GcIdentity `json:"dead"`
-	Kept             []GcIdentity `json:"kept"`
-	BlobsReleased    int32        `json:"blobsReleased"`
-	BlobsSweepable   int32        `json:"blobsSweepable"`
-	ReclaimableBytes int64        `json:"reclaimableBytes"`
+	Type     string       `json:"type"`
+	Strategy *string      `json:"strategy"`
+	Note     *string      `json:"note"`
+	Error    *string      `json:"error"`
+	Dead     []GcIdentity `json:"dead"`
+	Kept     []GcIdentity `json:"kept"`
+	// Only for ci-baselines: how many are dead. Its list shows at most 200.
+	DeadCount *int32 `json:"deadCount,omitempty"`
+	// Only for ci-baselines: how many are kept. Its list shows at most 200.
+	KeptCount        *int32 `json:"keptCount,omitempty"`
+	BlobsReleased    int32  `json:"blobsReleased"`
+	BlobsSweepable   int32  `json:"blobsSweepable"`
+	ReclaimableBytes int64  `json:"reclaimableBytes"`
 }
 
 // GcTypeSweepResult is the document's schema.
@@ -350,6 +356,15 @@ type GcTypeSweepResult struct {
 	Error                 *string      `json:"error"`
 	Deleted               []GcIdentity `json:"deleted"`
 	WithheldByGraceWindow []GcIdentity `json:"withheldByGraceWindow"`
+	// Only for ci-baselines: how many were deleted. Its list shows at most 200.
+	DeletedCount *int32 `json:"deletedCount,omitempty"`
+	// Only for ci-baselines: how many the grace window withheld. Its list shows at most 200.
+	WithheldCount *int32 `json:"withheldCount,omitempty"`
+	// Only for ci-baselines: how many the baseline pins keep.
+	KeptCount *int32 `json:"keptCount,omitempty"`
+	// Only for ci-baselines: how many are dead and wait for a later sweep. One sweep deletes at
+	// most 5000.
+	RemainingCount *int32 `json:"remainingCount,omitempty"`
 }
 
 // GcUntouchablePool is the document's schema.

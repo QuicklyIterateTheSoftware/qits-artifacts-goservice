@@ -107,24 +107,24 @@ func (o own) apply(ctx context.Context, plan engine.Plan, grace engine.Grace) (e
 	return o.adapter.Delete(ctx, plan, grace)
 }
 
-// The three CI types never delete. They are configured "excluded"; each has
-// a strategy so that its report line says a decision was taken.
+// ci-screenshots and ci-videos never delete. They are configured "excluded";
+// each has a strategy so that its report line says a decision was taken.
+// baselines.go has the rule of ci-baselines.
 
 const (
-	baselinesNote   = "permanent: every released tag of the consumer names its baselines by SHA-256, so no record of this type is ever collected and every blob it names is kept."
 	screenshotsNote = "stub: the golden-diff loop has never produced a screenshot. The intended rule is branch-scoped — keep the newest record per (git.branch.name, qits.userflow.name) while the branch exists, delete records of deleted branches — and it is implemented when rows exist to plan over, not before."
 	videosNote      = "stub: the golden-diff loop has never produced a video. The intended rule is byte-budgeted — keep the newest N per userflow, with N sized in bytes rather than record count, because one video outweighs a branch of screenshots — and it is implemented when rows exist to plan over, not before."
 )
 
-// keepAll is the strategy of a CI type. With refuseRows set it refuses to
-// plan once the type holds a record: the type then counts as "did not plan",
-// which keeps everything too, and the report says that a rule is missing.
+// keepAll is the strategy of those two. It refuses to plan once the type
+// holds a record: the type then counts as "did not plan", which keeps
+// everything too, and the report says that a rule is missing.
 type keepAll struct {
 	d          *app.Deps
 	t          repositories.Type
 	className  string
 	caption    string
-	refuseRows string // the tail of the refusal; "" never refuses
+	refuseRows string // the tail of the refusal
 }
 
 func (k keepAll) name() string           { return k.className }
@@ -133,9 +133,6 @@ func (k keepAll) readsPins() bool        { return false }
 func (k keepAll) note() string           { return k.caption }
 
 func (k keepAll) plan(ctx context.Context, _ *pins.Pins) (engine.Plan, error) {
-	if k.refuseRows == "" {
-		return engine.NothingDies(), nil
-	}
 	names, err := repositoriesOf(ctx, k.d, k.t)
 	if err != nil {
 		return engine.Plan{}, err
@@ -161,9 +158,9 @@ func (k keepAll) apply(_ context.Context, plan engine.Plan, _ engine.Grace) (eng
 	return engine.Applied{}, nil
 }
 
-func ciStrategies(d *app.Deps) []strategy {
+func ciStrategies(d *app.Deps, s settings.Settings) []strategy {
 	return []strategy{
-		keepAll{d: d, t: repositories.CIBaselines, className: "CiBaselinesGcStrategy", caption: baselinesNote},
+		newBaselines(d, s),
 		keepAll{d: d, t: repositories.CIScreenshots, className: "CiScreenshotsGcStrategy", caption: screenshotsNote,
 			refuseRows: "Implement the branch-scoped rule (keep the newest record per (git.branch.name, qits.userflow.name) while the branch exists) before this type is collected."},
 		keepAll{d: d, t: repositories.CIVideos, className: "CiVideosGcStrategy", caption: videosNote,
@@ -259,6 +256,10 @@ func configurationOf(s settings.Settings, types []repositories.Type) []typeConfi
 		}
 		if entry.Strategy == settings.Excluded {
 			lines = append(lines, typeConfiguration{Type: wire, Strategy: text("excluded"), Rule: excludedRule})
+			continue
+		}
+		if entry.Strategy == settings.Pinned {
+			lines = append(lines, typeConfiguration{Type: wire, Strategy: text("pinned"), Rule: baselinesRule})
 			continue
 		}
 		window, err := s.RequireWindow(wire)

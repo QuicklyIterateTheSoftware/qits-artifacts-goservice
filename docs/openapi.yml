@@ -3382,7 +3382,7 @@ components:
     GcSuppliedPins:
       # Read as it was sent: what a mistake answers depends on it (internal/gc/pins).
       x-qits-raw: true
-      description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs, and every member is required: a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
+      description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs, and every member but baselines is required: a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
       type: object
       properties:
         pins:
@@ -3403,6 +3403,9 @@ components:
             runnerImages:
               description: "The answer of qits-system's GET /system/api/pins (qits-4786): {generatedAt, pins:[{image, version, targets, service}]}, image as <repository>/<image>, version the tag. Every pin keeps its image tag under the rule 'the runner image a target is pinned to or runs (qits-system runner image pins)'. May be empty: a fleet with no target."
               type: object
+            baselines:
+              description: "Optional (qits-5380). The answer of qits-githost's POST /githost/api/gc/baseline-pins for the same pins: {generatedAt, refs, blobs:[<sha256 hex>]}, the test baselines that a .baselines/**/*.ref file of a kept release or a branch names. ci-baselines keeps those and deletes the rest after the grace period. Absent or null: every baseline is kept, and the other types run as before. Malformed, or no blobs while the store holds baselines: only ci-baselines refuses, and keeps everything."
+              type: [object, "null"]
     GcPinSource:
       type: object
       required: [source, url, answered, outcome, readAt, tookMillis, pinCount, keeps]
@@ -3573,6 +3576,7 @@ components:
           type: integer
           format: int32
         unlinkedBlobIds:
+          description: "Without the blobs of ci-baselines, which are only counted."
           type: array
           items:
             type: string
@@ -3593,6 +3597,7 @@ components:
           type: integer
           format: int64
         blobIds:
+          description: "Without the blobs of ci-baselines, which are only counted."
           type: array
           items:
             type: string
@@ -3665,6 +3670,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GcIdentity"
+        deadCount:
+          description: "Only for ci-baselines: how many are dead. Its list shows at most 200."
+          type: integer
+          format: int32
+        keptCount:
+          description: "Only for ci-baselines: how many are kept. Its list shows at most 200."
+          type: integer
+          format: int32
         blobsReleased:
           type: integer
           format: int32
@@ -3694,6 +3707,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GcIdentity"
+        deletedCount:
+          description: "Only for ci-baselines: how many were deleted. Its list shows at most 200."
+          type: integer
+          format: int32
+        withheldCount:
+          description: "Only for ci-baselines: how many the grace window withheld. Its list shows at most 200."
+          type: integer
+          format: int32
+        keptCount:
+          description: "Only for ci-baselines: how many the baseline pins keep."
+          type: integer
+          format: int32
+        remainingCount:
+          description: "Only for ci-baselines: how many are dead and wait for a later sweep. One sweep deletes at most 5000."
+          type: integer
+          format: int32
     GcUntouchablePool:
       type: object
       required: [reason, blobCount, bytes, blobIds]

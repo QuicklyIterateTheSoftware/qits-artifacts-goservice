@@ -23,6 +23,8 @@ const (
 	// ByRunnerImage: qits-system's runner image pins (qits-4786), every
 	// target's effective pin and the version it last ran, connected or not.
 	ByRunnerImage = "the runner image a target is pinned to or runs (qits-system runner image pins)"
+	// ByBaselineRef: the git host found the blob in a .ref file (qits-5380).
+	ByBaselineRef = "named by a .baselines/**/*.ref file of a kept release or a branch (qits-githost baseline pins)"
 )
 
 // Set is a set of texts.
@@ -67,10 +69,13 @@ type Pins struct {
 	// RunnerImages: the runner images a target is pinned to or runs,
 	// "repository/image:tag" (qits-4786).
 	RunnerImages Set
+	// Baselines are the test baselines the git host names (qits-5380); nil
+	// when the caller sent none.
+	Baselines *Baselines
 	// Failures: one sentence per source that did not answer.
 	Failures []string
 	// Sources: the five sources, in the order deployments, maintenance,
-	// workspaces, projects, system.
+	// workspaces, projects, system; then the git host, when baselines were sent.
 	Sources []Source
 }
 

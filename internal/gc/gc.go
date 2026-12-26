@@ -8,7 +8,9 @@
 // A POST may carry the pins of the platform ({"pins":{...}}, what
 // qits-orchestrator sends); without them the service reads its five pin
 // sources itself: qits-deployments, qits-maintenance, qits-workspaces,
-// qits-projects and qits-system (the runner images, qits-4786). A pin
+// qits-projects and qits-system (the runner images, qits-4786). Only the
+// request can bring the sixth pin, the git host's test baselines (qits-5380);
+// without it ci-baselines keeps everything. A pin
 // source that does not answer is never an HTTP error: the plan says executable:false and the sweep says "aborted", both with 200.
 //
 // The parts:
@@ -16,7 +18,7 @@
 //	settings    the configuration
 //	pins        the pins of a run: the five sources, supplied or read over HTTP
 //	engine      the one retention rule, and the seam of a repository type
-//	<type>gc    one adapter per collected type, with its keep closure
+//	<type>gc    one adapter per type on the engine, with its keep closure
 //	this        the planner, the sweep, the orphan sweep, the reports, the routes
 //
 // A sweep deletes files and their rows together, through the families' Go
@@ -131,7 +133,8 @@ func Register(mux app.Mux, d *app.Deps) {
 	mux.Handle("GET /artifacts/api/gc/repositories", d.Read(http.HandlerFunc(g.serveRepositories)))
 }
 
-// maxBody is the largest request body: the five pin documents are small.
+// maxBody is the largest request body. The baselines are the largest pin
+// document, about 1 MB.
 const maxBody = 32 << 20
 
 // supplied reads the optional pins of a POST. An error is the 400: a caller

@@ -32,18 +32,19 @@ func init() {
 
 	stRegister("a ci-baselines repository holding a blob", func() map[string]string {
 		return map[string]string{"repository": stRepoBaselines, "id": fxSHA256(fxBaselineHeldPng)}
-	}, func(c *states.Context) error {
-		// The Java class calls the upload service directly. This is the
-		// same upload through the API, as a CI run sends it.
-		return stExpect(c, states.Request{
-			Method:      "POST",
-			Path:        "/artifacts/api/repositories/" + stRepoBaselines + "/blobs",
-			ContentType: "image/png",
-			Header: map[string]string{
-				stMetaHeaderPrefix + stRepositoryKey: stBaselineSource,
-				stMetaHeaderPrefix + "qits.path":     stBaselineHeldPath,
-			},
-			Body: fxBaselineHeldPng,
-		}, 201)
-	})
+	}, stHeldBaseline)
+}
+
+// stHeldBaseline uploads fxBaselineHeldPng, as a CI run sends it.
+func stHeldBaseline(c *states.Context) error {
+	return stExpect(c, states.Request{
+		Method:      "POST",
+		Path:        "/artifacts/api/repositories/" + stRepoBaselines + "/blobs",
+		ContentType: "image/png",
+		Header: map[string]string{
+			stMetaHeaderPrefix + stRepositoryKey: stBaselineSource,
+			stMetaHeaderPrefix + "qits.path":     stBaselineHeldPath,
+		},
+		Body: fxBaselineHeldPng,
+	}, 201)
 }

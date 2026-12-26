@@ -54,8 +54,27 @@ func (h *handlers) read(w http.ResponseWriter, r *http.Request) {
 	if err := d.Queries().BlobsTouchRecords(ctx, store.BlobsTouchRecordsParams{Repository: repo.Name, BlobID: id, Now: timestamp(now)}); err != nil {
 		d.Log.Warn("touching a blob's records failed", "error", err)
 	}
-	if err := d.Files.Touch(ctx, path); err != nil {
-		d.Log.Warn("touching a blob's file row failed", "error", err)
+	touched := d.Files.Touch(ctx, path)
+	if touched != nil {
+		d.Log.Warn("touching a blob's file row failed", "error", touched)
+	}
+	if r.Method == http.MethodHead {
+		// HEAD asks "is it stored?", and a client that hears yes does not
+		// upload the blob (qits-5380). So yes needs a recorded use, which the
+		// GC honours, and a row that is still there: a sweep may have taken it
+		// since it was opened.
+		if touched != nil {
+			h.fail(w, r, "recording the use of blob "+id, touched)
+			return
+		}
+		switch _, err := d.Files.Get(ctx, path); {
+		case errors.Is(err, files.ErrNotFound):
+			missing()
+			return
+		case err != nil:
+			h.fail(w, r, "reading blob "+id, err)
+			return
+		}
 	}
 	if row.ContentType != nil {
 		w.Header().Set("Content-Type", *row.ContentType)

@@ -136,6 +136,8 @@ Use this instead of `blobfs` alone whenever the file has a `stored_file` row (ev
     Outcome: Created, Same (same bytes again: success), Different (refuse), Replaced
 
 `within` runs in the same transaction as the row: write your family's own rows there.
+With `files.New.SameIsUse`, the same bytes again also stamp `accessed_at`, for a family whose GC asks when
+a file was last used.
 
 ### A big file from upstream (`internal/fill`)
 
@@ -237,6 +239,25 @@ During every deploy two processes serve and write the same volume and database. 
 - **Temp cleanup** only removes old files (`TempMaxAge`); a young temp file may be the other
   process's upload. Never clean `/data/.tmp` yourself.
 - **No caches of "what exists"** in process memory, unless a stale entry is harmless.
+
+## The GC of the test baselines (qits-5380)
+
+`ci-baselines` has its own rule (`internal/gc/baselines.go`), not the engine's: a blob stays while a
+`.baselines/**/*.ref` file of a kept release or a branch names its SHA-256. The git host knows
+which; qits-orchestrator hands its answer over as the pin member `baselines`.
+
+- **Without that member** every baseline stays and all other types run. A malformed answer, or an
+  empty list while baselines exist, refuses this type only.
+- **A release checks or uploads a blob before the commit that names it reaches a branch.** So a blob
+  is young for the grace period after its last use: stored, uploaded again, or read. A `HEAD` counts
+  as a read; it writes the stamp before it answers, and answers 500 if it cannot. The stamp is
+  written at most once an hour, so a read counts one hour longer.
+- **The grace counts back from the git host's `generatedAt`**, not from now: a commit may have landed
+  just after that reading.
+- **Each delete looks again**, under the row lock (`blobs.DeleteUnused`). A client that comes during
+  the delete waits: its `HEAD` answers 404, its upload stores the bytes again.
+- One sweep deletes at most 5000 blobs, each in its own transaction; the next sweep goes on. The
+  reports list at most 200 identities of this type and count the rest.
 
 ## Migrations
 

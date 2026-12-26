@@ -114,7 +114,7 @@ func (b *baselines) plan(ctx context.Context, p *pins.Pins) (engine.Plan, error)
 				" holds " + strconv.Itoa(len(uses)) + "; refusing it rather than reading it as nothing pinned"}
 		}
 		for _, use := range uses {
-			id := engine.Identity{Repository: repository, Identity: "sha256:" + use.BlobID}
+			id := engine.Identity{Repository: repository, Identity: "sha256:" + use.BlobID, Rule: baselineUnnamed}
 			switch {
 			case named == nil:
 				id.Rule = keepAll
@@ -122,7 +122,6 @@ func (b *baselines) plan(ctx context.Context, p *pins.Pins) (engine.Plan, error)
 				id.Rule = pins.ByBaselineRef
 				stored++
 			default:
-				id.Rule = baselineUnnamed
 				// The run's grace period starts at now, this rule's at asOf:
 				// the stamp is moved by the difference.
 				dead := engine.Dead{Identity: id, StampedAt: use.LastUse.Add(now.Sub(b.asOf))}

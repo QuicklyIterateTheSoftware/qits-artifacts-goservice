@@ -24,11 +24,10 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
-// PublicPrefix is the third prefix this service claims on qits-public, the
-// platform's public host https://public.qits.<domain>/, as
-// .config/qits/public.yml declares it (qits-2749). main claims it with
-// qits-integrations-golib publicclaim, beside the APK and CLI prefixes, also
-// at the public ingress (.config/qits/endpoints.yml, qits-5347).
+// PublicPrefix is the third prefix this service claims on the public
+// ingress, https://<project>.public.<domain>/, as
+// .config/qits/endpoints.yml declares it (qits-2749). main claims it with
+// qits-integrations-golib publicclaim, beside the APK and CLI prefixes.
 const PublicPrefix = "/artifacts/public/companion"
 
 // PublicRepository and PublicImage name the one image that is public: the

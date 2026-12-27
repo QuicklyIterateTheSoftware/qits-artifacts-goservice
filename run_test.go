@@ -73,14 +73,14 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 		"QITS_TLS_CERT_FILE":              "",
 		"QITS_TLS_KEY_FILE":               "",
 		"QITS_EVENTSTREAM_ENABLED":        "false",
-		// No claim on qits-public: a test that wants it turns it on.
-		"QITS_PUBLIC_CLAIM_ENABLED": "false",
 		// qits-certificates: nothing listens here, and it is no platform
 		// host, so the holder sends nothing. A test that wants it sets a fake.
 		"QITS_CERTIFICATES_CLIENT_URL": "https://127.0.0.1:1/certificates/api/public-certificate",
 	} {
 		t.Setenv(k, v)
 	}
+	// No claim at the public ingress: a test that wants it names one.
+	noIngress(t)
 	return idp, data
 }
 

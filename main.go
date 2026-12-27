@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -237,12 +236,12 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}
-	// The claims of the public prefixes (qits-4176), beside the service's
-	// own server and never in its way. They release and drain
+	// The claim of the public prefixes (qits-4176), beside the service's
+	// own server and never in its way. It releases and drains
 	// when ctx ends, alongside the server's own drain, or when the server
 	// fails.
 	claimCtx, stopClaim := context.WithCancel(ctx)
-	claimed := startPublicClaim(claimCtx, cfg, tokens, d, log)
+	claimed := startPublicClaim(claimCtx, tokens, d, log)
 	err = tlsserve.Serve(ctx, handler, opts)
 	stopClaim()
 	stopFamilies(d, log)
@@ -269,32 +268,22 @@ func stopFamilies(d *app.Deps, log *slog.Logger) {
 // some slack, as qits-githost-goservice.
 var publicClaimWait = 25 * time.Second
 
-// publicPrefixes are what is public, as .config/qits/public.yml and
-// endpoints.yml declare it.
+// publicPrefixes are what is public, as .config/qits/endpoints.yml declares
+// it.
 var publicPrefixes = []string{apk.PublicPrefix, daemons.PublicPrefix, daemons.QitsPrefix, oci.PublicPrefix}
 
-// The two public entries; variables so that a test sees what each is given.
-var serveQitsPublic, servePublicIngress = publicclaim.Serve, publicclaim.ServeIngress
+// A variable so that a test sees what the public ingress is given.
+var servePublicIngress = publicclaim.ServeIngress
 
-// startPublicClaim registers publicPrefixes at qits-public (qits-4176) and at
-// the public ingress (qits-5347), both at once, with one workload certificate
-// and one publicHandler, until ctx ends. QITS_PUBLIC_CLAIM_ENABLED (default
-// true) switches both. qits-public needs a public address (QITS_DOMAIN), the
-// public ingress the variables the deployer hands over
-// (QITS_PUBLIC_ENDPOINT_HOST and _PORT); with neither it returns nil. A
-// failure only logs: the store serves without it, and the other entry goes on.
-// The channel closes when both have released and drained.
-func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.TokenSource, d *app.Deps, log *slog.Logger) <-chan struct{} {
-	if !cfg.PublicClaim {
-		log.Info("the public claim is off (QITS_PUBLIC_CLAIM_ENABLED=false)")
+// startPublicClaim registers publicPrefixes at the public ingress (qits-5347)
+// until ctx ends. Without the variables the deployer hands over
+// (QITS_PUBLIC_ENDPOINT_HOST and _PORT) it returns nil. A failure only logs:
+// the store serves without it. The channel closes when it has released and
+// drained.
+func startPublicClaim(ctx context.Context, tokens trust.TokenSource, d *app.Deps, log *slog.Logger) <-chan struct{} {
+	if os.Getenv(publicclaim.EnvEndpointHost) == "" && os.Getenv(publicclaim.EnvEndpointPort) == "" {
+		log.Info("no registration at the public ingress: the deployer named no public host", "variable", publicclaim.EnvEndpointHost)
 		return nil
-	}
-	claim := publicclaim.DefaultAddress() != ""
-	if !claim {
-		log.Info("no claim at qits-public: no public address (QITS_DOMAIN)")
-		if os.Getenv(publicclaim.EnvEndpointHost) == "" && os.Getenv(publicclaim.EnvEndpointPort) == "" {
-			return nil
-		}
 	}
 	workload := &trust.Workload{URL: trust.WorkloadURL(), Tokens: tokens}
 	go workload.Run(ctx)
@@ -304,29 +293,17 @@ func startPublicClaim(ctx context.Context, cfg config.Config, tokens trust.Token
 		Workload: workload,
 		Log:      log,
 	}
-	var wg sync.WaitGroup
-	start := func(entry string, serve func(context.Context, publicclaim.Options) error) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if err := serve(ctx, opts); err != nil {
-				log.Error("the public claim did not start; the store serves without it", "entry", entry, "error", err)
-			}
-		}()
-	}
-	if claim {
-		start("qits-public", serveQitsPublic)
-	}
-	start("public-ingress", servePublicIngress)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		wg.Wait()
+		if err := servePublicIngress(ctx, opts); err != nil {
+			log.Error("the public claim did not start; the store serves without it", "error", err)
+		}
 	}()
 	return done
 }
 
-// publicHandler routes what the claims receive by prefix: the APK store's
+// publicHandler routes what the claim receives by prefix: the APK store's
 // public routes, the listed public daemons and the one public image, the
 // network-access companion (qits-2749). Nothing else is served: the claim's
 // handler is not the service's own mux.
@@ -347,7 +324,7 @@ func publicHandler(d *app.Deps) http.Handler {
 	})
 }
 
-// awaitPublicClaim waits for the claims to release and drain, at most wait.
+// awaitPublicClaim waits for the claim to release and drain, at most wait.
 func awaitPublicClaim(done <-chan struct{}, wait time.Duration, log *slog.Logger) {
 	if done == nil {
 		return

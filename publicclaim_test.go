@@ -16,8 +16,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/daemons"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-integrations-golib/publicclaim"
 )
 
@@ -33,46 +35,16 @@ func noIngress(t *testing.T) {
 	t.Setenv(publicclaim.EnvEndpointPort, "")
 }
 
-// The claim runs only with the switch on and a public address or an ingress.
-func TestThePublicClaimNeedsTheSwitchAndADomain(t *testing.T) {
+// Without the deployer's variables nothing is registered.
+func TestThePublicClaimNeedsTheDeployersVariables(t *testing.T) {
 	noIngress(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	d := &app.Deps{Log: quiet}
-	t.Setenv("QITS_DOMAIN", "example.test")
-	if startPublicClaim(ctx, config.Config{PublicClaim: false}, fixedToken("t"), d, quiet) != nil {
-		t.Fatal("it claims with the switch off")
-	}
-	t.Setenv("QITS_DOMAIN", "")
-	if startPublicClaim(ctx, config.Config{PublicClaim: true}, fixedToken("t"), d, quiet) != nil {
-		t.Fatal("it claims with no public address")
-	}
-}
-
-// A claim that gets nowhere (no workload certificate, no qits-public) ends
-// with ctx, at once.
-func TestThePublicClaimEndsWithItsContext(t *testing.T) {
-	noIngress(t)
-	t.Setenv("QITS_DOMAIN", "example.test")
-	// Nowhere the bearer may go: the workload certificate is refused
-	// before any token is minted.
-	t.Setenv("QITS_WORKLOAD_CERTIFICATE_URL", "https://127.0.0.1:1/certificates/api/workload-certificates")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := startPublicClaim(ctx, config.Config{PublicClaim: true}, fixedToken("t"), &app.Deps{Log: quiet}, quiet)
-	if done == nil {
-		t.Fatal("no claim with the switch on and a domain")
-	}
-	time.Sleep(100 * time.Millisecond)
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the claim did not end with its context")
+	if startPublicClaim(context.Background(), fixedToken("t"), &app.Deps{Log: quiet}, quiet) != nil {
+		t.Fatal("it claims with no public host")
 	}
 }
 
 // With the ingress variables and no QITS_DOMAIN the service still registers at
-// the public ingress: it dials the named address, and the switch turns it off.
+// the public ingress: it dials the named address, and ends with its context.
 func TestThePublicIngressNeedsNoDomain(t *testing.T) {
 	t.Setenv("QITS_DOMAIN", "")
 	t.Setenv("QITS_WORKLOAD_CERTIFICATE_URL", "https://127.0.0.1:1/certificates/api/workload-certificates")
@@ -87,10 +59,7 @@ func TestThePublicIngressNeedsNoDomain(t *testing.T) {
 	d := &app.Deps{Log: quiet}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if startPublicClaim(ctx, config.Config{PublicClaim: false}, fixedToken("t"), d, quiet) != nil {
-		t.Fatal("it registers with the switch off")
-	}
-	done := startPublicClaim(ctx, config.Config{PublicClaim: true}, fixedToken("t"), d, quiet)
+	done := startPublicClaim(ctx, fixedToken("t"), d, quiet)
 	if done == nil {
 		t.Fatal("no registration")
 	}
@@ -118,117 +87,76 @@ func TestThePublicIngressNeedsNoDomain(t *testing.T) {
 	}
 }
 
-// Both entries are started with the same prefixes, handler and workload
-// certificate, one that fails does not stop the other, and the channel closes
-// only when both have drained.
-func TestBothEntriesStartAndBothDrain(t *testing.T) {
-	noIngress(t)
-	t.Setenv("QITS_DOMAIN", "example.test")
+// The ingress is given the prefixes, the handler and a workload certificate,
+// and the channel closes only when it has drained. One that fails closes it.
+func TestTheRegistrationStartsAndDrains(t *testing.T) {
+	t.Setenv(publicclaim.EnvEndpointHost, "qits.public.example.test")
+	t.Setenv(publicclaim.EnvEndpointPort, "443")
 	t.Setenv("QITS_WORKLOAD_CERTIFICATE_URL", "https://127.0.0.1:1/certificates/api/workload-certificates")
-	oldQitsPublic, oldIngress := serveQitsPublic, servePublicIngress
-	defer func() { serveQitsPublic, servePublicIngress = oldQitsPublic, oldIngress }()
-	type entry struct {
-		started chan publicclaim.Options
-		drained chan struct{}
+	old := servePublicIngress
+	defer func() { servePublicIngress = old }()
+	started, drained := make(chan publicclaim.Options, 1), make(chan struct{})
+	servePublicIngress = func(ctx context.Context, o publicclaim.Options) error {
+		started <- o
+		<-ctx.Done()
+		<-drained
+		return nil
 	}
-	fake := func(e entry) func(context.Context, publicclaim.Options) error {
-		return func(ctx context.Context, o publicclaim.Options) error {
-			e.started <- o
-			<-ctx.Done()
-			<-e.drained
-			return nil
-		}
-	}
-	for _, last := range []int{0, 1} {
-		var entries [2]entry
-		for i := range entries {
-			entries[i] = entry{make(chan publicclaim.Options, 1), make(chan struct{})}
-		}
-		serveQitsPublic, servePublicIngress = fake(entries[0]), fake(entries[1])
-		ctx, cancel := context.WithCancel(context.Background())
-		done := startPublicClaim(ctx, config.Config{PublicClaim: true}, fixedToken("t"), &app.Deps{Log: quiet}, quiet)
-		var got [2]publicclaim.Options
-		for i, e := range entries {
-			select {
-			case got[i] = <-e.started:
-			case <-time.After(10 * time.Second):
-				t.Fatalf("entry %d did not start", i)
-			}
-			if !slices.Equal(got[i].Prefixes, publicPrefixes) || got[i].Handler == nil {
-				t.Errorf("entry %d: %+v", i, got[i])
-			}
-		}
-		if got[0].Workload != got[1].Workload {
-			t.Error("the entries do not share the workload certificate")
-		}
-		cancel()
-		close(entries[1-last].drained)
-		select {
-		case <-done:
-			t.Fatalf("done before entry %d drained", last)
-		case <-time.After(100 * time.Millisecond):
-		}
-		close(entries[last].drained)
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			t.Fatal("not done after both drained")
-		}
-	}
-
-	// One that fails leaves the other running.
-	serveQitsPublic = func(context.Context, publicclaim.Options) error { return errors.New("refused") }
-	other := entry{make(chan publicclaim.Options, 1), make(chan struct{})}
-	close(other.drained)
-	servePublicIngress = fake(other)
 	ctx, cancel := context.WithCancel(context.Background())
-	done := startPublicClaim(ctx, config.Config{PublicClaim: true}, fixedToken("t"), &app.Deps{Log: quiet}, quiet)
-	<-other.started
+	defer cancel()
+	done := startPublicClaim(ctx, fixedToken("t"), &app.Deps{Log: quiet}, quiet)
 	select {
-	case <-done:
-		t.Fatal("the failure of one entry ended the other")
-	case <-time.After(100 * time.Millisecond):
+	case got := <-started:
+		if !slices.Equal(got.Prefixes, publicPrefixes) || got.Handler == nil || got.Workload == nil {
+			t.Errorf("%+v", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("it did not start")
 	}
 	cancel()
-	<-done
+	select {
+	case <-done:
+		t.Fatal("done before it drained")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(drained)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("not done after it drained")
+	}
+
+	servePublicIngress = func(context.Context, publicclaim.Options) error { return errors.New("refused") }
+	select {
+	case <-startPublicClaim(context.Background(), fixedToken("t"), &app.Deps{Log: quiet}, quiet):
+	case <-time.After(10 * time.Second):
+		t.Fatal("not done after a failure")
+	}
 }
 
-// endpoints.yml, public.yml and the code name the same paths, the two files
-// with the same access.
-func TestTheDeclarationsMatchTheCode(t *testing.T) {
-	type path struct {
-		Prefix string `yaml:"prefix"`
-		HTTPS  string `yaml:"https"`
-		Access string `yaml:"access"`
-	}
+// endpoints.yml and the code name the same paths, with the access meant.
+func TestTheDeclarationMatchesTheCode(t *testing.T) {
 	var declared struct {
-		Public, Endpoints struct {
-			Version   int    `yaml:"version"`
-			Claims    []path `yaml:"claims"`
-			Endpoints []path `yaml:"endpoints"`
-		}
+		Version   int `yaml:"version"`
+		Endpoints []struct {
+			HTTPS  string `yaml:"https"`
+			Access string `yaml:"access"`
+		} `yaml:"endpoints"`
 	}
-	read := func(file string, into any) {
-		t.Helper()
-		raw, err := os.ReadFile(".config/qits/" + file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := yaml.Unmarshal(raw, into); err != nil {
-			t.Fatal(err)
-		}
+	raw, err := os.ReadFile(".config/qits/endpoints.yml")
+	if err != nil {
+		t.Fatal(err)
 	}
-	read("public.yml", &declared.Public)
-	read("endpoints.yml", &declared.Endpoints)
-	public, endpoints := map[string]string{}, map[string]string{}
-	for _, c := range declared.Public.Claims {
-		public[c.Prefix] = c.Access
+	if err := yaml.Unmarshal(raw, &declared); err != nil {
+		t.Fatal(err)
 	}
-	for _, e := range declared.Endpoints.Endpoints {
+	endpoints := map[string]string{}
+	for _, e := range declared.Endpoints {
 		endpoints[e.HTTPS] = e.Access
 	}
-	if declared.Endpoints.Version != 1 || !maps.Equal(public, endpoints) {
-		t.Errorf("public.yml %v, endpoints.yml %v", public, endpoints)
+	want := map[string]string{apk.PublicPrefix: "open", daemons.PublicPrefix: "open", daemons.QitsPrefix: "key", oci.PublicPrefix: "key"}
+	if declared.Version != 1 || !maps.Equal(endpoints, want) {
+		t.Errorf("endpoints.yml %v, want %v", endpoints, want)
 	}
 	if got, want := slices.Sorted(maps.Keys(endpoints)), slices.Sorted(slices.Values(publicPrefixes)); !slices.Equal(got, want) {
 		t.Errorf("declared %v, the code registers %v", got, want)
@@ -248,8 +176,9 @@ func TestAwaitingTheClaimIsBounded(t *testing.T) {
 // its own mux, and it stops.
 func TestRunServesWithThePublicClaimOn(t *testing.T) {
 	environment(t)
-	noIngress(t)
-	t.Setenv("QITS_PUBLIC_CLAIM_ENABLED", "true")
+	// Nothing listens there: the claim keeps trying.
+	t.Setenv(publicclaim.EnvEndpointHost, "127.0.0.1")
+	t.Setenv(publicclaim.EnvEndpointPort, "1")
 	t.Setenv("QITS_WORKLOAD_CERTIFICATE_URL", "https://127.0.0.1:1/certificates/api/workload-certificates")
 	url, stop := serve(t)
 	if res, body := get(t, "GET", url+"/artifacts/q/health/ready", ""); res.StatusCode != http.StatusOK {

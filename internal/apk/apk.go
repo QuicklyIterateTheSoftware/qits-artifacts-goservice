@@ -15,7 +15,7 @@
 // characters. There is no list route here: the explorer lists (listApks,
 // listApkVersions). The newest version is served twice: to any signed-in
 // person at <name>/latest and <name>/latest.json (latest.go), and
-// anonymously through qits-public (public.go). DELETE answers 405;
+// anonymously through the public ingress (public.go). DELETE answers 405;
 // everything else 404, in plain text.
 //
 // The volume: apk/<repository>/<name>/<name>-<version>.apk, one file per

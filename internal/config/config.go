@@ -118,12 +118,7 @@ type Config struct {
 	AccessLog string
 	Limits    Limits
 	Ingress   Ingress
-	// PublicClaim turns the claim of /artifacts/public/apk, /artifacts/public/cli
-	// and /artifacts/public/companion on qits-public on
-	// (QITS_PUBLIC_CLAIM_ENABLED, default true; qits-4176). It needs a
-	// public address (QITS_DOMAIN) too.
-	PublicClaim bool
-	Mirror      Mirror
+	Mirror    Mirror
 }
 
 // Mirror holds settings for the pull-through caches and mirror eviction GC.
@@ -317,7 +312,6 @@ func Load() (Config, error) {
 	c.SeedRepositories = flag("QITS_ARTIFACTS_STARTUP_SEED_ENABLED", true)
 	c.Ingress.TLS = flag("QITS_INGRESS_TLS_ENABLED", true)
 	c.Ingress.CORS = flag("QITS_INGRESS_CORS_ENABLED", true)
-	c.PublicClaim = flag("QITS_PUBLIC_CLAIM_ENABLED", true)
 	c.Limits.Body = size("QITS_ARTIFACTS_MAX_BODY_SIZE", c.Limits.Body)
 	c.Limits.OCILayer = size("QITS_ARTIFACTS_OCI_MAX_LAYER_SIZE", c.Limits.OCILayer)
 	c.Limits.OCIManifest = size("QITS_ARTIFACTS_OCI_MAX_MANIFEST_SIZE", c.Limits.OCIManifest)

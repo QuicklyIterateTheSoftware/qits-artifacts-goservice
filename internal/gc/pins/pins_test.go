@@ -1219,3 +1219,43 @@ func TestRunnerImagePinsAreRead(t *testing.T) {
 		})
 	}
 }
+
+// qits-5448: the images in use by digest come with the runner images. An orchestrator from before them
+// sends none.
+func TestDigestsInUseAreRead(t *testing.T) {
+	a, b := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+	d := answering()
+	d.runnerImages = `{"pins":[{"image":"qits/workspace","version":"1"}],"digests":[
+	  {"image":"qits/workspace","digest":"` + b + `","targets":["lab"]},
+	  {"image":"qits/build-images/release-tools","digest":"` + a + `"},
+	  {"image":"qits/workspace","digest":"` + b + `"}]}`
+	bothWays(t, d, func(t *testing.T, p *Pins, prefix string) {
+		if !p.Complete() {
+			t.Fatal(p.WhyIncomplete())
+		}
+		equal(t, "digests", members(p.DigestsInUse), []string{"qits/build-images/release-tools@" + a, "qits/workspace@" + b})
+		equal(t, "tags", members(p.RunnerImages), []string{"qits/workspace:1"})
+		equal(t, "match", p.PinsDigest("qits/workspace", b), ByDigestInUse)
+		equal(t, "another image", p.PinsDigest("qits/workspace", a), "")
+		r := source(t, p, prefix+"qits-system")
+		equal(t, "keeps", r.Keeps, []string{"qits/workspace:1", "qits/build-images/release-tools@" + a, "qits/workspace@" + b})
+		equal(t, "pins", r.PinCount, 4)
+		equal(t, "outcome", r.Outcome, "1 runner image pins over 1 coordinates (0 target, 0 service) — what a runner is pinned to or runs; and 2 digests that containers on the targets use")
+	})
+
+	for name, digests := range map[string]string{
+		"no array":        `{}`,
+		"no image":        `[{"digest":"` + a + `"}]`,
+		"no digest":       `[{"image":"qits/workspace"}]`,
+		"a short digest":  `[{"image":"qits/workspace","digest":"sha256:abc"}]`,
+		"a registry host": `[{"image":"registry.qits.example.org/qits/workspace","digest":"` + a + `"}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d.runnerImages = `{"pins":[{"image":"qits/workspace","version":"1"}],"digests":` + digests + `}`
+			bothWays(t, d, func(t *testing.T, p *Pins, _ string) {
+				equal(t, "complete", p.Complete(), false)
+				equal(t, "nothing half-folded", len(p.RunnerImages)+len(p.DigestsInUse), 0)
+			})
+		})
+	}
+}

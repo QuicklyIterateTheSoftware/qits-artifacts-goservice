@@ -23,6 +23,9 @@ const (
 	// ByRunnerImage: qits-system's runner image pins (qits-4786), every
 	// target's effective pin and the version it last ran, connected or not.
 	ByRunnerImage = "the runner image a target is pinned to or runs (qits-system runner image pins)"
+	// ByDigestInUse: an image a container on a target uses, by digest, so whether
+	// or not a tag names it (qits-5448); also a manifest its index names.
+	ByDigestInUse = "used by digest by a container on a target, or part of such an image (qits-system images in use)"
 	// ByBaselineRef: the git host found the blob in a .ref file (qits-5380).
 	ByBaselineRef = "named by a .baselines/**/*.ref file of a kept release or a branch (qits-githost baseline pins)"
 )
@@ -69,6 +72,9 @@ type Pins struct {
 	// RunnerImages: the runner images a target is pinned to or runs,
 	// "repository/image:tag" (qits-4786).
 	RunnerImages Set
+	// DigestsInUse: the images containers on the targets use, by digest,
+	// "repository/image@sha256:<hex>" (qits-5448).
+	DigestsInUse Set
 	// Baselines are the test baselines the git host names (qits-5380); nil
 	// when the caller sent none.
 	Baselines *Baselines
@@ -85,7 +91,7 @@ func None() *Pins {
 		Deployments:       map[string]Set{},
 		MavenDependencies: Set{}, NpmDependencies: Set{}, ManifestImages: Set{}, DaemonDependencies: Set{}, GoDependencies: Set{},
 		ApkDependencies: Set{}, WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
-		RunnerImages: Set{}, Failures: []string{}, Sources: []Source{},
+		RunnerImages: Set{}, DigestsInUse: Set{}, Failures: []string{}, Sources: []Source{},
 	}
 }
 
@@ -166,6 +172,15 @@ func (p *Pins) PinsWorkspaceLaunchImage(image, tag string) string {
 func (p *Pins) PinsProjectLaunchImage(image, tag string) string {
 	if p.ProjectLaunchImages.Has(image + ":" + tag) {
 		return ByProjectLaunch
+	}
+	return ""
+}
+
+// PinsDigest: a container on a target uses this manifest or index. image is
+// the full name, digest "sha256:<hex>".
+func (p *Pins) PinsDigest(image, digest string) string {
+	if p.DigestsInUse.Has(image + "@" + digest) {
+		return ByDigestInUse
 	}
 	return ""
 }

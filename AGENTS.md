@@ -259,6 +259,18 @@ which; qits-orchestrator hands its answer over as the pin member `baselines`.
 - One sweep deletes at most 5000 blobs, each in its own transaction; the next sweep goes on. The
   reports list at most 200 identities of this type and count the rest.
 
+## The GC of the images: pins by digest (qits-5448)
+
+The member `runnerImages` may hold `digests` beside its `pins`: the images containers on the targets
+use, by digest. Such a manifest stays without a tag, and so does each manifest an index among them names.
+
+- **It keeps no tag.** The tag goes when its own rule says so; the image then pulls by digest only, and
+  the SBOM of that tag goes with the tag.
+- **A digest the store does not hold is no error**: a target knows digests the registry never had.
+- A malformed entry leaves the source unanswered, so nothing is deleted.
+- **A version from before this one deletes an untagged manifest whatever pins it.** After a rollback the
+  images that only a digest keeps go in the next sweep.
+
 ## Migrations
 
 `migrations/` is one directory, split into blocks of version numbers, each with its own history

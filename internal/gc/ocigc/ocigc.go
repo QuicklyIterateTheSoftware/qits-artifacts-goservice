@@ -307,12 +307,15 @@ func tagOf(identity string) string {
 	return identity[strings.LastIndex(identity, ":")+1:]
 }
 
-// PinnedBy returns the keeps of this type, for tags only, in the Java
-// order: a deployment (joined on the bare image name), a Dockerfile on main,
+// PinnedBy returns the keeps of this type. For a tag, in the Java order: a deployment (joined on the bare image name), a Dockerfile on main,
 // a workspace launch, a project launch, a runner image a target is pinned to
 // or runs (qits-4786; these four on the full name "<repository>/<image>"),
 // the tag "latest", the image's highest calver tag.
-// A manifest identity gets "": no pin names one.
+//
+// A manifest is an identity only while no tag reaches it. It stays when a
+// container on a target uses it by digest (qits-5448), and so does what such
+// an index names. Its config and layers stay with it, as those of any manifest.
+// A pin by digest keeps no tag: the tag may go, the image still pulls by digest.
 func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	a.pins = p
 	newest := map[string]string{}
@@ -325,8 +328,21 @@ func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *
 			newest[c.Group] = tag
 		}
 	}
+	// The manifests in use, and the footprint of each: of an index that is its
+	// children too. Only manifests are looked up in it.
+	inUse := map[string]struct{}{}
+	for _, c := range candidates {
+		if at := strings.LastIndex(c.Identity, DigestPrefix); at >= 0 && p.PinsDigest(c.Group, c.Identity[at+1:]) != "" {
+			for _, b := range c.Blobs {
+				inUse[c.Group+DigestPrefix+b.ID] = struct{}{}
+			}
+		}
+	}
 	return func(c engine.Candidate) string {
-		if isManifest(c.Identity) {
+		if at := strings.LastIndex(c.Identity, DigestPrefix); at >= 0 {
+			if _, ok := inUse[c.Group+c.Identity[at:]]; ok {
+				return pins.ByDigestInUse
+			}
 			return ""
 		}
 		colon := strings.LastIndex(c.Identity, ":")

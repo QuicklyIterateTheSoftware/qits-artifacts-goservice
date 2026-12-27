@@ -178,6 +178,10 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		if err != nil {
 			return "", 0, nil, err
 		}
+		digests, err := parseDigestsInUse(doc)
+		if err != nil {
+			return "", 0, nil, err
+		}
 		targets, service := 0, 0
 		for _, pin := range pins {
 			p.RunnerImages.Add(pin.image + ":" + pin.version)
@@ -186,9 +190,15 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 				service++
 			}
 		}
-		return count(len(pins)) + " runner image pins over " + count(len(p.RunnerImages)) + " coordinates (" +
-				count(targets) + " target, " + count(service) + " service) — what a runner is pinned to or runs",
-			len(pins), sorted(p.RunnerImages), nil
+		outcome := count(len(pins)) + " runner image pins over " + count(len(p.RunnerImages)) + " coordinates (" +
+			count(targets) + " target, " + count(service) + " service) — what a runner is pinned to or runs"
+		for _, digest := range digests {
+			p.DigestsInUse.Add(digest)
+		}
+		if len(digests) > 0 {
+			outcome += "; and " + count(len(p.DigestsInUse)) + " digests that containers on the targets use"
+		}
+		return outcome, len(pins) + len(digests), append(sorted(p.RunnerImages), sorted(p.DigestsInUse)...), nil
 	})
 
 	// The baselines come with the request or not at all: no HTTP read here

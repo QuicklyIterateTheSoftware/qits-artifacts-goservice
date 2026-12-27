@@ -24,6 +24,9 @@ import (
 //
 // Baselines is optional (qits-5380): nil keeps every test baseline, and the
 // other types run as before.
+// runnerImages carries the images in use on the targets too (qits-5448): their
+// tags among its pins, and an optional member "digests" beside them.
+//
 // Other members of "pins" are ignored: an old orchestrator still sends
 // configuredImages, or the "ciDaemon" of the retired qits-ci (qits-3827),
 // and neither is a pin source.

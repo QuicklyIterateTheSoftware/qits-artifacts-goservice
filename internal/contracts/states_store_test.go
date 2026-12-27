@@ -30,9 +30,11 @@ const fxGcPins = "{\"pins\":{" +
 	"\"targets\":[{\"name\":\"qits-laptop\",\"reason\":\"PINNED\"}]}]}" +
 	"}}"
 
-// fxGcPinsWithBaselines is fxGcPins with the git host's answer that names
-// fxBaselineHeldPng (qits-5380).
-var fxGcPinsWithBaselines = strings.TrimSuffix(fxGcPins, "}}") +
+// fxGcPinsWithBaselines is fxGcPins with the two optional parts: an image in
+// use by digest beside the runner images (qits-5448), and the git host's
+// answer that names fxBaselineHeldPng (qits-5380).
+var fxGcPinsWithBaselines = strings.TrimSuffix(fxGcPins, "}}}") +
+	",\"digests\":[{\"image\":\"qits/build-images/release-tools\",\"digest\":\"sha256:c72a09fad6e69c2220e61bb2c087722adfc090110961c6a47712221aaf702cce\",\"targets\":[\"qits-laptop\"]}]}" +
 	",\"baselines\":{\"generatedAt\":\"2026-12-26T12:00:00Z\",\"refs\":7,\"blobs\":[\"" + fxSHA256(fxBaselineHeldPng) + "\"]}}}"
 
 // fxGcPinsUnfileable is fxGcPins with the one dependency pin in an

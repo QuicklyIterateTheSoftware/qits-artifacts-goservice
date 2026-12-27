@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -255,6 +256,38 @@ func parseRunnerImages(doc any, origin string) ([]runnerPin, error) {
 		pins = append(pins, pin)
 	}
 	return pins, nil
+}
+
+// digestText is the one digest a client can pull this store's manifests by.
+var digestText = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// parseDigestsInUse reads the images in use by digest (qits-5448), which
+// qits-orchestrator adds to the runner images' answer:
+//
+//	"digests":[{"image":"qits/build-images/release-tools","digest":"sha256:…","targets":[…]}]
+//
+// The answer is each as "<repository>/<image>@sha256:<hex>". An absent member
+// is a caller from before it. A digest this store does not hold is no error:
+// the node may know one the registry never had, or lost before it was pinned.
+func parseDigestsInUse(doc any) ([]string, error) {
+	list, there := field(doc, "digests")
+	if !there {
+		return nil, nil
+	}
+	rows, ok := list.([]any)
+	if !ok {
+		return nil, errors.New(serviceSystem + " answered a non-array 'digests'")
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		image, _ := required(row, "image")
+		digest, _ := required(row, "digest")
+		if !isRepositoryImage(image) || !digestText.MatchString(digest) {
+			return nil, errors.New(serviceSystem + " returned an image in use that is not <repository>/<image> and sha256:<64 hex>: " + image + "@" + digest)
+		}
+		out = append(out, image+"@"+digest)
+	}
+	return out, nil
 }
 
 // isRepositoryImage: "<repository>/<image>", every segment non-empty, no

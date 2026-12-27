@@ -47,6 +47,38 @@ func (q *Queries) BlobsDeleteRecords(ctx context.Context, arg BlobsDeleteRecords
 	return result.RowsAffected(), nil
 }
 
+const blobsFiles = `-- name: BlobsFiles :many
+SELECT path, sha256, size_bytes FROM stored_file WHERE path = ANY($1::text[])
+`
+
+type BlobsFilesRow struct {
+	Path      string
+	Sha256    string
+	SizeBytes int64
+}
+
+// The files at these paths. By path and not by sha256: other repositories
+// hold rows with the same hash (each docs version of a baseline).
+func (q *Queries) BlobsFiles(ctx context.Context, paths []string) ([]BlobsFilesRow, error) {
+	rows, err := q.db.Query(ctx, blobsFiles, paths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BlobsFilesRow
+	for rows.Next() {
+		var i BlobsFilesRow
+		if err := rows.Scan(&i.Path, &i.Sha256, &i.SizeBytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const blobsHashStored = `-- name: BlobsHashStored :one
 SELECT EXISTS (SELECT 1 FROM stored_file WHERE sha256 = $1)::boolean AS stored
 `

@@ -52,6 +52,29 @@ type DocsVersionDetail struct {
 	Files       []string          `json:"files"`
 }
 
+// DocsFileList is the document's schema.
+type DocsFileList struct {
+	// The files of the version. The body is at most 16 MiB.
+	Files []DocsListedFile `json:"files"`
+}
+
+// DocsListedFile is the document's schema.
+type DocsListedFile struct {
+	// The file's path in the site.
+	Path string `json:"path"`
+	// The id of its blob in ci-baselines.
+	Sha256 string `json:"sha256"`
+	// The blob's size in bytes.
+	Size int64 `json:"size"`
+}
+
+// DocsMissingFiles is the document's schema.
+type DocsMissingFiles struct {
+	Message string `json:"message"`
+	// The sha256 of every listed file that ci-baselines does not hold, each once, sorted.
+	Missing []string `json:"missing"`
+}
+
 // DocsPageCatalog is the document's schema.
 type DocsPageCatalog struct {
 	Scopes []DocsPageScope `json:"scopes"`

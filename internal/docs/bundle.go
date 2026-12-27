@@ -53,15 +53,43 @@ func (s *source) Read(p []byte) (int, error) {
 
 // explain names why reading the archive failed, in the Java service's words.
 func (s *source) explain(err error) error {
+	if failed := s.failed(); failed != nil {
+		return failed
+	}
+	if s.n == 0 {
+		return &refusal{400, "an empty body is not a docs bundle"}
+	}
+	return &refusal{400, "the bundle is not a readable .tar.gz: " + err.Error()}
+}
+
+// failed is the answer to an upload whose body could not be read to its end,
+// else nil.
+func (s *source) failed() error {
 	switch {
 	case errors.Is(s.err, httpkit.ErrCeiling):
 		return errCeiling
 	case s.err != nil:
 		return &refusal{400, "the upload stream failed: " + s.err.Error()}
-	case s.n == 0:
-		return &refusal{400, "an empty body is not a docs bundle"}
 	}
-	return &refusal{400, "the bundle is not a readable .tar.gz: " + err.Error()}
+	return nil
+}
+
+// The refusals that a .tar.gz and a file list share.
+
+func refuseTwice(path string) error {
+	return &refusal{400, "the bundle carries '" + path + "' more than once"}
+}
+
+func refuseTooMany() error {
+	return &refusal{400, fmt.Sprintf("the bundle carries more than %d files — that is not a docs site", maxFiles)}
+}
+
+func refuseOverCap(maxTotal int64, path string, file int) error {
+	return &refusal{413, fmt.Sprintf("the bundle exceeds the docs bundle cap of %d bytes uncompressed (qits.artifacts.docs.max-bundle-size); it passed the cap at '%s', file %d", maxTotal, path, file)}
+}
+
+func refuseUnsafe(raw string) error {
+	return &refusal{400, "the bundle carries a path this store cannot keep as a file: " + raw}
 }
 
 // budget reads one file of the archive and stops when the bundle's budget
@@ -129,24 +157,24 @@ func unpack(ctx context.Context, tree *blobfs.TempTree, src *source, maxTotal in
 			continue
 		}
 		if seen[path] {
-			return nil, &refusal{400, "the bundle carries '" + path + "' more than once"}
+			return nil, refuseTwice(path)
 		}
 		seen[path] = true
 		if len(seen) > maxFiles {
-			return nil, &refusal{400, fmt.Sprintf("the bundle carries more than %d files — that is not a docs site", maxFiles)}
+			return nil, refuseTooMany()
 		}
 		file := &budget{r: tr, left: maxTotal - total}
 		info, err := tree.Write(ctx, path, file, blobfs.WriteOptions{})
 		switch {
 		case err == nil:
 		case file.over:
-			return nil, &refusal{413, fmt.Sprintf("the bundle exceeds the docs bundle cap of %d bytes uncompressed (qits.artifacts.docs.max-bundle-size); it passed the cap at '%s', file %d", maxTotal, path, len(seen))}
+			return nil, refuseOverCap(maxTotal, path, len(seen))
 		case file.err != nil:
 			return nil, src.explain(file.err)
 		case errors.Is(err, blobfs.ErrBadPath), errors.Is(err, blobfs.ErrExists):
 			// The Java service keeps paths as database rows and takes these.
 			// Here a path is a real file, so it must be a safe file name.
-			return nil, &refusal{400, "the bundle carries a path this store cannot keep as a file: " + hdr.Name}
+			return nil, refuseUnsafe(hdr.Name)
 		default:
 			return nil, err // the volume failed, or the request ended
 		}

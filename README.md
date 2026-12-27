@@ -149,6 +149,15 @@ An upload streams to a temp file in `/data/.tmp` while it is hashed. Then it is 
 and moved into place, so a half-written file is never visible. Temp files left by a crash are
 removed at start and every hour, once they are older than `QITS_ARTIFACTS_TEMP_MAX_AGE`.
 
+A docs version can also be published from a list of files that `ci-baselines` holds (qits-5507):
+
+    PUT /artifacts/docs/docs/<site>/-/<version>      Content-Type: application/json
+    {"files":[{"path":"a/b.html","sha256":"<64 hex>","size":123}]}
+
+Each file is then a hard link to its blob, so no byte is copied, and deleting the blob or the version
+leaves the other. Sizes in reports count such a file under both names. If a blob is missing, the
+answer is `422` with `{"message":...,"missing":["<64 hex>"]}` and nothing is published.
+
 Two processes write the volume during every deploy (`update_order: start-first`). The row in
 Postgres decides which writer wins a path.
 

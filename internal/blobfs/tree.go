@@ -21,6 +21,7 @@ import (
 type TempTree struct {
 	store *Store
 	dir   string
+	link  func(from, to string) error // os.Link; a test sets another
 
 	mu   sync.Mutex
 	done bool
@@ -36,20 +37,27 @@ func (s *Store) StageTree() (*TempTree, error) {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("blobfs: stage tree: %w", err)
 	}
-	return &TempTree{store: s, dir: dir}, nil
+	return &TempTree{store: s, dir: dir, link: os.Link}, nil
 }
 
-// Write stores r as the file rel inside the tree. rel is checked as Clean
-// does (but a first segment may start with a dot), so it cannot leave the tree. It stages the bytes as Stage does (hashes,
+// CleanTree checks a path inside a tree. It is Clean, but a first segment may
+// start with a dot (.nojekyll): the tree is not at the volume's root.
+func CleanTree(rel string) (string, error) {
+	if _, err := Clean("tree/" + rel); err != nil || rel == "" {
+		return "", badPath(rel, "not a safe path inside a tree")
+	}
+	return rel, nil
+}
+
+// Write stores r as the file rel inside the tree. rel is checked with
+// CleanTree, so it cannot leave the tree. It stages the bytes as Stage does (hashes,
 // MaxBytes), but without a fsync per file: Commit syncs the file system once.
 // It then links them into the tree, create-only: a second
 // file at the same rel is ErrExists, and a file where a directory is needed
 // (or the reverse) is ErrBadPath.
 func (t *TempTree) Write(ctx context.Context, rel string, r io.Reader, o WriteOptions) (Info, error) {
-	// Checked below a stand-in directory: the tree is not at the volume's
-	// root, so a first segment may start with a dot (.nojekyll).
-	if _, err := Clean("tree/" + rel); err != nil || rel == "" {
-		return Info{}, badPath(rel, "not a safe path inside a tree")
+	if _, err := CleanTree(rel); err != nil {
+		return Info{}, err
 	}
 	o.noSync = true
 	temp, err := t.store.Stage(ctx, r, o)
@@ -57,31 +65,77 @@ func (t *TempTree) Write(ctx context.Context, rel string, r io.Reader, o WriteOp
 		return Info{}, err
 	}
 	defer temp.Discard()
+	if err := t.place(temp.path, rel, os.Link); err != nil {
+		return Info{}, err
+	}
+	return Info{Rel: rel, Size: temp.size, ModTime: temp.modTime, Sums: temp.sums}, nil
+}
+
+// Link puts the volume's file from into the tree as rel, as a hard link: no
+// byte is copied, and deleting one of the two leaves the other. No file of
+// the volume is ever changed in place, so the link keeps its bytes. rel has
+// the rules and errors of Write. A from that is not there is ErrNotFound.
+//
+// A file system caps the links of one file (ext4: 65000). Past the cap the
+// bytes are copied.
+func (t *TempTree) Link(ctx context.Context, from, rel string) error {
+	from, err := Clean(from)
+	if err != nil {
+		return err
+	}
+	if _, err := CleanTree(rel); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	source := t.store.abs(from)
+	err = t.place(source, rel, t.link)
+	switch {
+	case errors.Is(err, syscall.EMLINK):
+		f, _, err := t.store.OpenFile(from)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = t.Write(ctx, rel, f, WriteOptions{})
+		return err
+	case errors.Is(err, fs.ErrNotExist):
+		// The source, or the tree itself?
+		if _, statErr := os.Lstat(source); isAbsent(statErr) {
+			return notFound(from, statErr)
+		}
+	}
+	return err
+}
+
+// place links the file at source into the tree as rel, create-only.
+func (t *TempTree) place(source, rel string, link func(from, to string) error) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.done {
-		return Info{}, errTempDone
+		return errTempDone
 	}
 	target := filepath.Join(t.dir, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(target), dirMode); err != nil {
 		if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrExist) {
-			return Info{}, badPath(rel, "a file is in the way of a directory")
+			return badPath(rel, "a file is in the way of a directory")
 		}
-		return Info{}, fmt.Errorf("blobfs: tree write %q: %w", rel, err)
+		return fmt.Errorf("blobfs: tree write %q: %w", rel, err)
 	}
-	switch err := os.Link(temp.path, target); {
+	switch err := link(source, target); {
 	case err == nil:
+		return nil
 	case errors.Is(err, fs.ErrExist):
 		if st, statErr := os.Lstat(target); statErr == nil && st.IsDir() {
-			return Info{}, badPath(rel, "a directory is in the way of a file")
+			return badPath(rel, "a directory is in the way of a file")
 		}
-		return Info{}, fmt.Errorf("%w: %q", ErrExists, rel)
+		return fmt.Errorf("%w: %q", ErrExists, rel)
 	case errors.Is(err, syscall.ENOTDIR):
-		return Info{}, badPath(rel, "a file is in the way of a directory")
+		return badPath(rel, "a file is in the way of a directory")
 	default:
-		return Info{}, fmt.Errorf("blobfs: tree write %q: %w", rel, err)
+		return fmt.Errorf("blobfs: tree write %q: %w", rel, err)
 	}
-	return Info{Rel: rel, Size: temp.size, ModTime: temp.modTime, Sums: temp.sums}, nil
 }
 
 // Commit moves the tree to rel in one rename and fsyncs the directories.

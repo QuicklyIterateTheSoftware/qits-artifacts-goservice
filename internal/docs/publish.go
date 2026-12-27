@@ -16,12 +16,14 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
 
-// publish is PUT of a bundle: one version from a .tar.gz, whole or not at
-// all. The guard has already let only a CI run in.
+// publish is PUT of a version, whole or not at all: from a .tar.gz, or from a
+// list of files that ci-baselines holds (list.go). The guard has already let
+// only a CI run in.
 //
 // The order of the checks is the Java service's, so a bad request gets the
 // same answer: repository, metadata headers, the upload and the archive,
-// "no files", then "already published" (409, also for the same bytes).
+// "no files", then "already published" (409, also for the same bytes). A list
+// looks for its files after the 409: a published version needs them no more.
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, name, version string) {
 	d, ctx := h.d, r.Context()
 	if !h.repository(w, r, repository) {
@@ -41,16 +43,50 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 		meta[m.Key] = m.Value
 	}
 
-	// Unpack into a temp directory on the volume. Nothing is visible until
-	// the rename below.
+	taken := func(fileCount int) {
+		httpkit.Text(w, http.StatusConflict, fmt.Sprintf("version %s of %s is already published (%d files); docs versions are immutable — publish a new version", version, name, fileCount))
+	}
+	// published answers when the version is there, or when that is not known.
+	published := func() bool {
+		existing, found, err := getSite(ctx, d.DB, repository, name, version)
+		if err != nil {
+			h.fail(w, r, "checking whether a version is published", err)
+			return true
+		}
+		if found {
+			taken(existing.FileCount)
+		}
+		return found
+	}
+
+	// Fill a temp directory on the volume. Nothing is visible until the
+	// rename below.
 	tree, err := d.Volume.StageTree()
 	if err != nil {
 		h.fail(w, r, "staging a bundle", err)
 		return
 	}
 	defer tree.Discard()
-	bundle, err := unpack(ctx, tree, &source{r: httpkit.Upload(w, r, d.Config.UploadIdleTimeout)}, d.Config.Limits.Docs)
+	body := httpkit.Upload(w, r, d.Config.UploadIdleTimeout)
+	var bundle []bundleFile
+	if isList(r) {
+		if bundle, err = readList(body, d.Config.Limits.Docs, meta); err == nil {
+			if published() {
+				return
+			}
+			err = linkBaselines(ctx, d, tree, bundle)
+		}
+	} else {
+		bundle, err = unpack(ctx, tree, &source{r: body}, d.Config.Limits.Docs)
+		if err == nil && len(bundle) == 0 {
+			err = &refusal{http.StatusBadRequest, "the bundle for " + name + "@" + version + " carries no files — nothing to publish"}
+		}
+		if err == nil && published() {
+			return
+		}
+	}
 	var refused *refusal
+	var lacking *lackingError
 	switch {
 	case err == nil:
 	case errors.Is(err, errCeiling):
@@ -59,25 +95,12 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, repository, na
 	case errors.As(err, &refused):
 		refuse(refused.status, refused.message)
 		return
+	case errors.As(err, &lacking):
+		writeJSON(w, http.StatusUnprocessableEntity, lacking.answer())
+		return
 	default:
 		httpkit.Close(w)
-		h.fail(w, r, "unpacking a bundle", err)
-		return
-	}
-	if len(bundle) == 0 {
-		refuse(http.StatusBadRequest, "the bundle for "+name+"@"+version+" carries no files — nothing to publish")
-		return
-	}
-	taken := func(fileCount int) {
-		httpkit.Text(w, http.StatusConflict, fmt.Sprintf("version %s of %s is already published (%d files); docs versions are immutable — publish a new version", version, name, fileCount))
-	}
-	existing, found, err := getSite(ctx, h.d.DB, repository, name, version)
-	if err != nil {
-		h.fail(w, r, "checking whether a version is published", err)
-		return
-	}
-	if found {
-		taken(existing.FileCount)
+		h.fail(w, r, "filling a bundle's directory", err)
 		return
 	}
 

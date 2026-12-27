@@ -4358,6 +4358,110 @@
           }
         }
       ]
+    },
+    {
+      "name": "ci-baselines holds the listed blobs",
+      "slug": "ci-baselines-holds-the-listed-blobs",
+      "params": {
+        "contentHash": "sha256:d0e8c9b3808d31f26744a8878b7ef38c9f281a6df5739d36f2666b65b36eaa40",
+        "fontSha256": "9a5437cb709e9dd4151693529c8cc2e37afecd1653fd44d31f900c34c025491b",
+        "pageSha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+        "repository": "ci-baselines",
+        "site": "@routes/contract-baselines-app",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "putDocs",
+          "method": "PUT",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "contentType": "application/json",
+          "headers": {
+            "X-Artifacts-Meta-content.hash": "{contentHash}"
+          },
+          "body": {
+            "files": [
+              {
+                "path": "pages/index.html",
+                "sha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+                "size": 44
+              },
+              {
+                "path": "pages/copy/index.html",
+                "sha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+                "size": 44
+              },
+              {
+                "path": "assets/font.woff2",
+                "sha256": "9a5437cb709e9dd4151693529c8cc2e37afecd1653fd44d31f900c34c025491b",
+                "size": 10
+              }
+            ]
+          },
+          "status": 201,
+          "file": "ci-baselines-holds-the-listed-blobs/putDocs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.publishedAt"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "ci-baselines lacks a listed blob",
+      "slug": "ci-baselines-lacks-a-listed-blob",
+      "params": {
+        "contentHash": "sha256:d0e8c9b3808d31f26744a8878b7ef38c9f281a6df5739d36f2666b65b36eaa40",
+        "fontSha256": "9a5437cb709e9dd4151693529c8cc2e37afecd1653fd44d31f900c34c025491b",
+        "pageSha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+        "repository": "ci-baselines",
+        "site": "@routes/contract-baselines-app",
+        "version": "2100.1.0"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "putDocs",
+          "method": "PUT",
+          "path": "/artifacts/docs/docs/{site}/-/{version}",
+          "contentType": "application/json",
+          "headers": {
+            "X-Artifacts-Meta-content.hash": "{contentHash}"
+          },
+          "body": {
+            "files": [
+              {
+                "path": "pages/index.html",
+                "sha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+                "size": 44
+              },
+              {
+                "path": "pages/copy/index.html",
+                "sha256": "24a36f1cec4363d101e84b59bb09fc8b42d48f67e90a3be46339dad73edad986",
+                "size": 44
+              },
+              {
+                "path": "assets/font.woff2",
+                "sha256": "9a5437cb709e9dd4151693529c8cc2e37afecd1653fd44d31f900c34c025491b",
+                "size": 10
+              }
+            ]
+          },
+          "status": 422,
+          "file": "ci-baselines-lacks-a-listed-blob/putDocs.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
     }
   ]
 }

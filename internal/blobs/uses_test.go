@@ -396,3 +396,25 @@ func TestHeadSaysYesOnlyForAProtectedBlob(t *testing.T) {
 		})
 	}
 }
+
+func TestFiles(t *testing.T) {
+	env := start(t, nil)
+	one, _ := uploadOK(t, env, "ci-baselines", "image/png", baselineMeta, png(1, 1, 1))
+	two, _ := uploadOK(t, env, "ci-baselines", "", baselineMeta, []byte("wOF2two"))
+	elsewhere, _ := uploadOK(t, env, "ci-screenshots", "image/png", screenshotMeta, png(1, 1, 2))
+	got, err := Files(t.Context(), env.Pool, "ci-baselines", []string{one, two, elsewhere, strings.Repeat("0", 64), "../x"})
+	if err != nil || len(got) != 2 || got[two] != (File{"blobs/ci-baselines/" + two[:2] + "/" + two, 7}) || got[one].Size != int64(len(png(1, 1, 1))) {
+		t.Errorf("%+v %v", got, err)
+	}
+	if got, err := Files(t.Context(), env.Pool, "ci-baselines", nil); err != nil || len(got) != 0 {
+		t.Errorf("no ids: %v %v", got, err)
+	}
+	if _, err := Files(t.Context(), env.Pool, "../x", []string{one}); err == nil {
+		t.Error("a repository that is no directory name")
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Files(ended, env.Pool, "ci-baselines", []string{one}); err == nil {
+		t.Error("an ended request")
+	}
+}

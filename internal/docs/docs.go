@@ -4,7 +4,7 @@
 //
 // # Routes
 //
-//	PUT        /artifacts/docs/<repo>/<site>/-/<version>          publish a .tar.gz, 201
+//	PUT        /artifacts/docs/<repo>/<site>/-/<version>          publish a .tar.gz or a file list, 201
 //	GET        /artifacts/docs/<repo>/<site>/-/<version>          the version, with its file list
 //	GET, HEAD  /artifacts/docs/<repo>/<site>/-/<version>/<path>   one file
 //	GET        /artifacts/docs/<repo>/<site>                      the site's versions, newest first
@@ -12,8 +12,9 @@
 //	DELETE     anything                                           405
 //	anything else                                                 404
 //
-// Errors are one plain-text sentence without a newline. JSON answers are
-// compact, with the Java service's key order.
+// Errors are one plain-text sentence without a newline, but for the 422 of a
+// file list (list.go). JSON answers are compact, with the Java service's key
+// order.
 //
 // # On the volume
 //
@@ -27,6 +28,9 @@
 // transaction that writes the rows, so a half-unpacked site is never
 // visible. Postgres holds docs_site (one row per version, with the publish
 // metadata), docs_file (one row per file) and a stored_file row per file.
+//
+// A file from a list is a hard link to its blob in ci-baselines: one file on
+// the disk with two names. Deleting one name leaves the other.
 //
 // # Two writers
 //

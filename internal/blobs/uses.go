@@ -57,6 +57,37 @@ func lastUse(stored, fileAccessed, recorded, recordAccessed pgtype.Timestamptz) 
 	return last
 }
 
+// File is a blob's file on the volume.
+type File struct {
+	Path string
+	Size int64
+}
+
+// Files finds the files of many blobs of a repository in one query, by blob
+// id. An id the repository does not hold is not in the answer.
+func Files(ctx context.Context, db store.DBTX, repository string, ids []string) (map[string]File, error) {
+	paths := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !blobID.MatchString(id) {
+			continue
+		}
+		path, err := pathOf(repository, id)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	rows, err := store.New(db).BlobsFiles(ctx, paths)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]File, len(rows))
+	for _, row := range rows {
+		out[row.Sha256] = File{Path: row.Path, Size: row.SizeBytes}
+	}
+	return out, nil
+}
+
 // Deleted says what DeleteUnused did.
 type Deleted int
 

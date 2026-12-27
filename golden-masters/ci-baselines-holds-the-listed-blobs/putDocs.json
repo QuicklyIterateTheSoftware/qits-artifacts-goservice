@@ -1,0 +1,10 @@
+{
+  "name": "@routes/contract-baselines-app",
+  "version": "2100.1.0",
+  "fileCount": 3,
+  "totalBytes": 98,
+  "publishedAt": "2026-01-01T00:00:00Z",
+  "metadata": {
+    "content.hash": "sha256:d0e8c9b3808d31f26744a8878b7ef38c9f281a6df5739d36f2666b65b36eaa40"
+  }
+}

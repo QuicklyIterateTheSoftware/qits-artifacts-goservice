@@ -121,6 +121,15 @@ your stub and yours to correct.
     type WriteOptions struct { MaxBytes int64; Hashes []Algorithm; SHA256 string; Size int64; CheckSize bool }
     errors: ErrNotFound, ErrExists, ErrBadPath, ErrDigestMismatch, ErrSizeMismatch, *TooLargeError
 
+A whole directory (a docs version) goes through a tree, which moves into place in one rename:
+
+    func (s *Store) StageTree() (*TempTree, error)
+    func (t *TempTree) Write(ctx, rel, r, o) (Info, error)
+    func (t *TempTree) Link(ctx, from, rel string) error      // a hard link to a file of the volume (qits-5507)
+    func (t *TempTree) Commit(rel string) error; Discard()
+
+So a file may have two names. Never change a file of the volume in place: replace it.
+
 Build every path with `repositories.Path(type, repository, segments...)` (it calls `blobfs.Join`).
 Never build a path with string concatenation from request input.
 
@@ -258,6 +267,10 @@ which; qits-orchestrator hands its answer over as the pin member `baselines`.
   the delete waits: its `HEAD` answers 404, its upload stores the bytes again.
 - One sweep deletes at most 5000 blobs, each in its own transaction; the next sweep goes on. The
   reports list at most 200 identities of this type and count the rest.
+
+A docs version published from a list links to its blobs (qits-5507). It needs no rule here: the bytes stay
+until both names are gone. A linked file has the blob's age, so the orphan sweep spares it during its
+publish only because it claims the path's row first (`internal/gc/orphans.go`).
 
 ## The GC of the images: pins by digest (qits-5448)
 

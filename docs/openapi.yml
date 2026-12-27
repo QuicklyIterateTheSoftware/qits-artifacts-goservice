@@ -95,8 +95,8 @@ paths:
     put:
       operationId: putDocs
       x-qits-in-subtree: the docs wire, whose handler tells its paths apart itself
-      summary: Publishes one version of a docs site from a .tar.gz bundle. X-Artifacts-Meta-<key>
-        headers set its metadata.
+      summary: Publishes one version of a docs site from a .tar.gz bundle, or from a list of
+        files that ci-baselines holds already. X-Artifacts-Meta-<key> headers set its metadata.
       parameters:
       - name: repository
         in: path
@@ -121,14 +121,28 @@ paths:
             schema:
               type: string
               format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocsFileList"
       responses:
         "201":
           description: "The receipt, {name, version, fileCount, totalBytes, publishedAt,\
             \ metadata?}."
+        "400":
+          description: "One sentence of plain text: a bad bundle or list, a size that is not the
+            blob's, or a content.hash header that is not the hash of the list."
         "403":
           description: "Not a CI run: every other caller is refused, qits:system and qits:admin too."
         "409":
           description: The version exists; versions are immutable.
+        "413":
+          description: "The files, or the list itself, are over the cap."
+        "422":
+          description: "ci-baselines does not hold every listed file. Nothing was published."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocsMissingFiles"
       security:
       - SecurityScheme:
         - qits:ci-run
@@ -3063,6 +3077,52 @@ components:
             type: string
         files:
           type: array
+          items:
+            type: string
+    DocsFileList:
+      type: object
+      additionalProperties: false
+      required:
+      - files
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 20000
+          description: "The files of the version. The body is at most 16 MiB."
+          items:
+            $ref: "#/components/schemas/DocsListedFile"
+    DocsListedFile:
+      type: object
+      additionalProperties: false
+      required:
+      - path
+      - sha256
+      - size
+      properties:
+        path:
+          type: string
+          description: The file's path in the site.
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: The id of its blob in ci-baselines.
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The blob's size in bytes.
+    DocsMissingFiles:
+      type: object
+      required:
+      - message
+      - missing
+      properties:
+        message:
+          type: string
+        missing:
+          type: array
+          description: "The sha256 of every listed file that ci-baselines does not hold, each once, sorted."
           items:
             type: string
     DocsPageCatalog:

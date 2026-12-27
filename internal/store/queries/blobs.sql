@@ -50,3 +50,8 @@ ORDER BY 1;
 -- The last-use stamps of one blob's records.
 SELECT count(*)::bigint AS records, max(created_at)::timestamptz AS recorded_at, max(accessed_at)::timestamptz AS accessed_at
 FROM blobs_record WHERE repository = $1 AND blob_id = $2;
+
+-- name: BlobsFiles :many
+-- The files at these paths. By path and not by sha256: other repositories
+-- hold rows with the same hash (each docs version of a baseline).
+SELECT path, sha256, size_bytes FROM stored_file WHERE path = ANY(sqlc.arg(paths)::text[]);

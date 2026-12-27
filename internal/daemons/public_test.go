@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,8 @@ func publicDo(t *testing.T, base, method, path string) (*http.Response, string) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As the guard of publicclaim sets it.
+	req.Host = "public.qits." + testkit.Domain
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +71,16 @@ func TestPublicServesOnlyTheCLI(t *testing.T) {
 		}
 	}
 
+	// url names the host the request was made at (qits-5347).
+	for _, host := range []string{"public.qits." + testkit.Domain, "qits.public." + testkit.Domain + ":8443", "qits.public." + testkit.Domain} {
+		req := httptest.NewRequest("GET", PublicPrefix+"/qits/latest.json", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		Public(env.Deps).ServeHTTP(rec, req)
+		if want := `"url":"https://` + host + PublicPrefix + `/qits/latest"`; rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s, want %s", host, rec.Code, rec.Body, want)
+		}
+	}
 	wantJSON := `{"name":"qits","artifact":"qits-platform-access-cli","version":"2026.1219.1","sha256":"` + sha("the newest binary") +
 		`","sizeBytes":17,"url":"https://public.qits.` + testkit.Domain + `/artifacts/public/cli/qits/latest"}`
 	for _, method := range []string{"GET", "HEAD"} {

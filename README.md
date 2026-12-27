@@ -28,6 +28,12 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   An image is refused at its version tag (`2026.1224.171148`): the blobs come before it and name no tag,
   so they are stored, belong to no image, and go with the next sweep. Any other tag, and a push by digest,
   is no release and is not checked. Docs, SBOMs and CI blobs are not checked.
+- The public prefixes below are answered at two public entries at once (qits-5347): qits-public,
+  `https://public.qits.<domain>` (`.config/qits/public.yml`), and the public ingress,
+  `https://<project>.public.<domain>:8443` (`.config/qits/endpoints.yml`). Paths, access and handler
+  are the same (`main.go` `startPublicClaim`). The `url` of a public `latest.json` names the host and
+  port of the request, because installed clients refuse a download from another one. `public.yml`
+  goes once port 443 is switched to the public ingress.
 - One public prefix on qits-public, `https://public.qits.<domain>/artifacts/public/apk`: the
   newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
   (`.config/qits/public.yml`, `internal/apk/public.go`). Open on purpose (`access: open`): the
@@ -179,7 +185,8 @@ authentication.
 | `QITS_ARTIFACTS_MAX_BODY_SIZE` | `2112M` | The ceiling for every request body. |
 | `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
 | `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
-| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Claim `/artifacts/public/apk`, `/artifacts/public/cli` and `/artifacts/public/companion` on qits-public (needs `QITS_DOMAIN`). Its failure only logs. |
+| `QITS_PUBLIC_CLAIM_ENABLED` | `true` | Register `/artifacts/public/apk`, `/artifacts/public/cli` and `/artifacts/public/companion` at qits-public (needs `QITS_DOMAIN`) and at the public ingress (needs the two variables below). `false` turns off both. A failure only logs and leaves the other entry running. |
+| `QITS_PUBLIC_ENDPOINT_HOST`, `QITS_PUBLIC_ENDPOINT_PORT` | unset | The public host and port at the public ingress, handed over by the deployer for `.config/qits/endpoints.yml`. Unset: no registration there. |
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |

@@ -1,0 +1,19 @@
+# What of this application is public on https://<project>.public.<domain>:8443/, the public ingress.
+# qits-deployments reads it at the release tag; the service registers the paths itself (main.go
+# startPublicClaim). The paths and their access are those of public.yml, which describes what each
+# one serves. public.yml goes with qits-5347, once port 443 is switched to the public ingress.
+#
+# Open on purpose, by the owner's decisions of 2026-12-25: nothing in them needs protecting.
+# - /artifacts/public/apk (qits-5277): the app; a phone that has not joined gets it here.
+# - /artifacts/public/cli (nodes-3): nodes-join and nodes-agent-linux-*, which nodes-control's
+#   invitation line loads; the join itself needs the token. Its /artifacts/public/cli/qits keeps a key.
+version: 1
+endpoints:
+  - https: /artifacts/public/apk
+    access: open
+  - https: /artifacts/public/cli
+    access: open
+  - https: /artifacts/public/cli/qits
+    access: key
+  - https: /artifacts/public/companion
+    access: key

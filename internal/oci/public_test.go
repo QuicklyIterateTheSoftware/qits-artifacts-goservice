@@ -25,6 +25,8 @@ func publicDo(t *testing.T, base, method, path string) (*http.Response, []byte) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As the guard of publicclaim sets it.
+	req.Host = "public.qits." + testkit.Domain
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +93,16 @@ func TestPublicCompanionServesTheNewestRelease(t *testing.T) {
 		t.Errorf("latest.json fields: %s", raw)
 	}
 
+	// url names the host the request was made at (qits-5347).
+	for _, host := range []string{"public.qits." + testkit.Domain, "qits.public." + testkit.Domain + ":8443", "qits.public." + testkit.Domain} {
+		req := httptest.NewRequest("GET", PublicPrefix+"/latest.json", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		Public(env.Deps).ServeHTTP(rec, req)
+		if want := `"url":"https://` + host + PublicPrefix + `/latest"`; rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s, want %s", host, rec.Code, rec.Body, want)
+		}
+	}
 	res, body := publicDo(t, public.URL, "GET", PublicPrefix+"/latest")
 	if res.StatusCode != 200 {
 		t.Fatalf("latest: %d %s", res.StatusCode, body)

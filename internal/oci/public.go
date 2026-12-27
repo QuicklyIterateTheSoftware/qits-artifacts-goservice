@@ -27,7 +27,8 @@ import (
 // PublicPrefix is the third prefix this service claims on qits-public, the
 // platform's public host https://public.qits.<domain>/, as
 // .config/qits/public.yml declares it (qits-2749). main claims it with
-// qits-integrations-golib publicclaim, beside the APK and CLI prefixes.
+// qits-integrations-golib publicclaim, beside the APK and CLI prefixes, also
+// at the public ingress (.config/qits/endpoints.yml, qits-5347).
 const PublicPrefix = "/artifacts/public/companion"
 
 // PublicRepository and PublicImage name the one image that is public: the
@@ -65,9 +66,12 @@ func PublicImageName(domain string) string {
 }
 
 // PublicURL is the absolute public address of the image archive:
-// https://public.qits.<domain>/artifacts/public/companion/latest.
-func PublicURL(domain string) string {
-	return "https://public.qits." + domain + publicLatest
+// https://<host>/artifacts/public/companion/latest.
+// host is the request's: an installed client refuses a download whose url has
+// another host or port than its request. publicclaim sets it from a closed
+// list, so a caller cannot choose it.
+func PublicURL(host string) string {
+	return "https://" + host + publicLatest
 }
 
 // companionLatest is the answer of latest.json.
@@ -130,7 +134,7 @@ func Public(d *app.Deps) http.Handler {
 			w.Header().Set("Cache-Control", publicCache)
 			httpkit.JSON(w, http.StatusOK, companionLatest{
 				Name: PublicImage, Image: PublicImageName(d.Config.Domain), Version: a.version, Reference: a.reference,
-				SHA256: sum, SizeBytes: a.size, URL: PublicURL(d.Config.Domain),
+				SHA256: sum, SizeBytes: a.size, URL: PublicURL(r.Host),
 			})
 			return
 		}

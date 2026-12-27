@@ -18,6 +18,8 @@ func publicGet(t *testing.T, base, method, path string) (*http.Response, string)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As the guard of publicclaim sets it.
+	req.Host = "public.qits." + testkit.Domain
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +60,16 @@ func TestPublicLatestPicksTheNewest(t *testing.T) {
 	if res.StatusCode != 200 || out != want || res.Header.Get("Content-Type") != "application/json; charset=utf-8" || res.Header.Get("Cache-Control") != "no-cache" ||
 		res.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("latest.json: %d %s %v\nwant: %s", res.StatusCode, out, res.Header, want)
+	}
+	// url names the host the request was made at (qits-5347).
+	for _, host := range []string{"public.qits." + testkit.Domain, "qits.public." + testkit.Domain + ":8443", "qits.public." + testkit.Domain} {
+		req := httptest.NewRequest("GET", PublicPrefix+"/qits-landing-kotlinapp/latest.json", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		Public(env.Deps).ServeHTTP(rec, req)
+		if want := `"url":"https://` + host + PublicPrefix + `/qits-landing-kotlinapp/latest"`; rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s, want %s", host, rec.Code, rec.Body, want)
+		}
 	}
 	for _, method := range []string{"GET", "HEAD"} {
 		res, out := publicGet(t, public.URL, method, PublicPrefix+"/qits-landing-kotlinapp/latest")

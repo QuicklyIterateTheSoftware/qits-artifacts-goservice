@@ -15,7 +15,8 @@ import (
 // PublicPrefix is the prefix this service claims on qits-public, the
 // platform's public host https://public.qits.<domain>/, as
 // .config/qits/public.yml declares it (qits-4176). main claims it with
-// qits-integrations-golib publicclaim.
+// qits-integrations-golib publicclaim, also at the public ingress
+// (.config/qits/endpoints.yml, qits-5347).
 const PublicPrefix = "/artifacts/public/apk"
 
 // publicPath is PublicPrefix/<name>/latest or PublicPrefix/<name>/latest.json.
@@ -69,7 +70,7 @@ func Public(d *app.Deps) http.Handler {
 		}
 		if asJSON {
 			w.Header().Set("Cache-Control", cacheLatest)
-			writeJSON(w, http.StatusOK, latestOf(entryOf(row), PublicURL(d.Config.Domain, name)))
+			writeJSON(w, http.StatusOK, latestOf(entryOf(row), PublicURL(r.Host, name)))
 			return
 		}
 		send(w, r, d, row, cacheLatest)
@@ -77,9 +78,12 @@ func Public(d *app.Deps) http.Handler {
 }
 
 // PublicURL is the absolute public address of a name's newest APK:
-// https://public.qits.<domain>/artifacts/public/apk/<name>/latest.
-func PublicURL(domain, name string) string {
-	return "https://public.qits." + domain + PublicPrefix + "/" + name + "/latest"
+// https://<host>/artifacts/public/apk/<name>/latest.
+// host is the request's: an installed client refuses a download whose url has
+// another host or port than its request. publicclaim sets it from a closed
+// list, so a caller cannot choose it.
+func PublicURL(host, name string) string {
+	return "https://" + host + PublicPrefix + "/" + name + "/latest"
 }
 
 // latest is the answer of latest.json, which the app's update check reads.

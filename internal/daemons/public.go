@@ -13,7 +13,8 @@ import (
 // PublicPrefix is the second prefix this service claims on qits-public, the
 // platform's public host https://public.qits.<domain>/, as
 // .config/qits/public.yml declares it (qits-4236). main claims it with
-// qits-integrations-golib publicclaim, beside the APK prefix.
+// qits-integrations-golib publicclaim, beside the APK prefix, also at the
+// public ingress (.config/qits/endpoints.yml, qits-5347).
 const PublicPrefix = "/artifacts/public/cli"
 
 // QitsPrefix is the qits CLI's own prefix below PublicPrefix, claimed beside it so that the CLI
@@ -78,9 +79,12 @@ func publicRoute(path string) (f publicFile, version string, describe, ok bool) 
 }
 
 // publicURL is the absolute public address of a version of a file:
-// https://public.qits.<domain>/artifacts/public/cli/qits/latest.
-func publicURL(domain, name, version string) string {
-	return "https://public.qits." + domain + PublicPrefix + "/" + name + "/" + version
+// https://<host>/artifacts/public/cli/qits/latest.
+// host is the request's: an installed client refuses a download whose url has
+// another host or port than its request. publicclaim sets it from a closed
+// list, so a caller cannot choose it.
+func publicURL(host, name, version string) string {
+	return "https://" + host + PublicPrefix + "/" + name + "/" + version
 }
 
 // Public answers the public routes, anonymously. publicclaim strips every
@@ -132,7 +136,7 @@ func Public(d *app.Deps) http.Handler {
 		w.Header().Set("Cache-Control", cache)
 		writeJSON(w, http.StatusOK, []field{
 			{"name", file.name}, {"artifact", file.artifact}, {"version", entry.Version},
-			{"sha256", entry.SHA256}, {"sizeBytes", entry.SizeBytes}, {"url", publicURL(d.Config.Domain, file.name, at)},
+			{"sha256", entry.SHA256}, {"sizeBytes", entry.SizeBytes}, {"url", publicURL(r.Host, file.name, at)},
 		})
 	})
 }

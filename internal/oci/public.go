@@ -32,7 +32,7 @@ const PublicPrefix = "/artifacts/public/companion"
 
 // PublicRepository and PublicImage name the one image that is public: the
 // network-access service image, which a workstation runs with its companion
-// entrypoint. A fresh workstation joining with `qits onboarding` has no
+// entrypoint. A computer that connects through the idp's page has no
 // tunnel and no session, so it loads the companion from here (owner,
 // 2026-12-20). The name is a constant, not a setting: no other image, and no
 // explicit version, is reachable here.

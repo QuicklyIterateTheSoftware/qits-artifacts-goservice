@@ -25,13 +25,13 @@
 # qits/qits-network-access-goservice, which a workstation runs as its network-access companion, as a
 # tar docker load reads) and /artifacts/public/companion/latest.json (what that version is);
 # everything else under the prefix 404. No cookies. Only that one image is public, its linux/amd64
-# platform, no other image and no explicit version; the name is a constant in code. A workstation
-# joining with qits onboarding has no tunnel and no session yet.
+# platform, no other image and no explicit version; the name is a constant in code. The page
+# that connects a device links to it: that computer has no tunnel and no session yet.
 #
 # access: key (qits-5197): the ingress lets a request into /artifacts/public/cli/qits and
-# /artifacts/public/companion only with a live download key, from the onboarding token the client holds
-# (Qits-Key, the basic-auth password or ?k=): the onboarding script, the qits CLI and the onboarding
-# page's link send it. The ingress takes the access of the longest claimed prefix.
+# /artifacts/public/companion only with a live download key, from the token of an invitation or of a
+# device (Qits-Key, the basic-auth password or ?k=): the links of the idp's connect page send it.
+# The ingress takes the access of the longest claimed prefix.
 # Open on purpose, written out (access: open), by the owner's decisions of 2026-12-25: nothing in
 # them needs protecting.
 # - /artifacts/public/apk (qits-5277): the app; a phone that has not joined gets it here.

@@ -80,7 +80,7 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   below about 150 KB/s.
 - A third public prefix, `https://qits.public.<domain>/artifacts/public/companion` (qits-2749), answering
   only to a live download key (qits-5197, `access: key`): the
-  network-access companion image, so a workstation joining with `qits onboarding` (no tunnel, no
+  network-access companion image, so a computer that connects through the idp's connect page (no tunnel, no
   session) can `docker load` it (`internal/oci/public.go`). The companion is the image
   `qits/qits-network-access-goservice`, run with its companion entrypoint; that one image is the only
   public one, a constant in code. GET and HEAD only: `/artifacts/public/companion/latest` streams the

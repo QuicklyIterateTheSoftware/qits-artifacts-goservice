@@ -1,13 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -34,31 +33,24 @@ func TestTheBinary(t *testing.T) {
 		t.Fatalf("the binary without settings: %v\n%s", err, out)
 	}
 
-	// A free port: info lines go to the telemetry endpoint only, so the
-	// binary cannot tell this test where it listens.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	listen := l.Addr().String()
-	l.Close()
-	t.Setenv("QITS_HTTP_ADDR", listen)
-	var log bytes.Buffer
+	// environment has it bind port 0; it says on stderr where it listens.
 	cmd := exec.Command(bin) // inherits the environment set above
-	cmd.Stdout, cmd.Stderr = &log, &log
+	log := &addressLog{address: make(chan string, 1)}
+	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
-	url := "http://" + listen
-	for start := time.Now(); ; time.Sleep(50 * time.Millisecond) {
-		if res, err := http.Get(url + "/artifacts/q/health/live"); err == nil {
-			res.Body.Close()
-			break
-		}
-		if time.Since(start) > 30*time.Second {
-			t.Fatalf("the binary did not start:\n%s", log.String())
-		}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var url string
+	select {
+	case address := <-log.address:
+		url = "http://" + address
+	case err := <-done:
+		t.Fatalf("the binary ended before it listened: %v\n%s", err, log)
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the binary did not start:\n%s", log)
 	}
 	for _, c := range []struct {
 		name, method, path, bearer string
@@ -84,14 +76,39 @@ func TestTheBinary(t *testing.T) {
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Errorf("the binary ended with %v:\n%s", err, log.String())
+			t.Errorf("the binary ended with %v:\n%s", err, log)
 		}
 	case <-time.After(40 * time.Second):
-		t.Errorf("the binary did not stop on SIGTERM:\n%s", log.String())
+		t.Errorf("the binary did not stop on SIGTERM:\n%s", log)
 	}
+}
+
+var listeningLine = regexp.MustCompile(`(?m)^qits-artifacts-goservice listening on (\S+)\n`)
+
+// addressLog keeps a process's output and tells once the address it logs.
+type addressLog struct {
+	mu      sync.Mutex
+	text    []byte
+	told    bool
+	address chan string
+}
+
+func (l *addressLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.text = append(l.text, p...)
+	if m := listeningLine.FindSubmatch(l.text); !l.told && m != nil {
+		l.told = true
+		l.address <- string(m[1])
+	}
+	return len(p), nil
+}
+
+func (l *addressLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.text)
 }

@@ -44,7 +44,10 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	err := run(ctx, nil)
+	// On stderr, as the info log goes to the telemetry endpoint only.
+	err := run(ctx, func(plain, _ net.Addr) {
+		fmt.Fprintf(os.Stderr, "qits-artifacts-goservice listening on %s\n", plain)
+	})
 	stop()
 	if err != nil {
 		// The telemetry export is shut down by now: stderr is the one place

@@ -58,3 +58,6 @@ memory: 512m
 
 # Own database, the eventstream library's database, and its own idp client.
 resources: postgresql:db, postgresql:eventstream:qits_artifacts_goservice_eventstream, idp:client
+
+rollback_floor: 2026.1227.23828
+rollback_floor_reason: below this version clean-up deletes untagged images still in use by running containers (qits-5448)

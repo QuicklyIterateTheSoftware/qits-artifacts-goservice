@@ -736,6 +736,9 @@ func TestAnOrphanIsRemovedOnlyUnderAClaimOfItsPath(t *testing.T) {
 func TestRolesBodiesAndMethods(t *testing.T) {
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy { return ciStrategies(d, s) })
 	admin, agent, system, ci := env.Idp.Admin(t), env.Idp.Agent(t), env.Idp.System(t), env.Idp.CIRun(t)
+	// An admin agent's token names qits:agent too (qits-5558).
+	adminAgent := env.Idp.Mint(t, []string{testkit.RoleAgent, "qits:admin-agent"}, nil)
+	desk := env.Idp.Mint(t, []string{testkit.RoleAgent, "qits:desk", "qits:desk-admin"}, nil)
 	for _, c := range []struct {
 		name, method, path, bearer, body string
 		want                             int
@@ -748,6 +751,11 @@ func TestRolesBodiesAndMethods(t *testing.T) {
 		{"an agent may not plan repositories", "POST", "/artifacts/api/gc/repositories", agent, suppliedPins, 403},
 		{"an admin plans with pins", "POST", "/artifacts/api/gc/plan", admin, suppliedPins, 200},
 		{"an admin plans repositories", "POST", "/artifacts/api/gc/repositories", admin, suppliedPins, 200},
+		{"an admin agent plans with pins", "POST", "/artifacts/api/gc/plan", adminAgent, suppliedPins, 200},
+		{"an admin agent plans repositories", "POST", "/artifacts/api/gc/repositories", adminAgent, suppliedPins, 200},
+		{"the desk may not plan with pins", "POST", "/artifacts/api/gc/plan", desk, suppliedPins, 403},
+		{"the desk may not plan repositories", "POST", "/artifacts/api/gc/repositories", desk, suppliedPins, 403},
+		{"an admin agent may not sweep", "POST", "/artifacts/api/gc/sweep", adminAgent, suppliedPins, 403},
 		{"an admin may not sweep", "POST", "/artifacts/api/gc/sweep", admin, suppliedPins, 403},
 		{"an agent may not sweep", "POST", "/artifacts/api/gc/sweep", agent, suppliedPins, 403},
 		{"a CI run may not sweep", "POST", "/artifacts/api/gc/sweep", ci, suppliedPins, 403},

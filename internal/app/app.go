@@ -31,10 +31,12 @@ import (
 
 // The roles the service knows.
 const (
-	RoleAdmin  = "qits:admin"
-	RoleAgent  = "qits:agent"
-	RoleSystem = auth.RoleSystem
-	RoleCIRun  = ingress.RoleCIRun
+	RoleAdmin = "qits:admin"
+	// RoleAdminAgent is an admin agent's, beside RoleAgent.
+	RoleAdminAgent = "qits:admin-agent"
+	RoleAgent      = "qits:agent"
+	RoleSystem     = auth.RoleSystem
+	RoleCIRun      = ingress.RoleCIRun
 )
 
 // ReadRoles may read the explorer API under /artifacts/api.

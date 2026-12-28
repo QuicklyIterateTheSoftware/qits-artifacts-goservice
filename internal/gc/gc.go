@@ -120,13 +120,13 @@ func FamilyWith(s settings.Settings) app.Family {
 
 // Register registers the routes. Who may call (GcPlanController): a read of
 // the plan is open to every reader role; a plan with supplied pins needs
-// admin or system; the sweep needs system.
+// admin, admin-agent (qits-5558) or system; the sweep needs system.
 func Register(mux app.Mux, d *app.Deps) {
 	g := For(d)
 	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{
 		apigen.OpGetGcPlan:                          app.ReadRoles,
-		apigen.OpPlanGcWithSuppliedPins:             {app.RoleAdmin, app.RoleSystem},
-		apigen.OpPlanGcRepositoriesWithSuppliedPins: {app.RoleAdmin, app.RoleSystem},
+		apigen.OpPlanGcWithSuppliedPins:             {app.RoleAdmin, app.RoleAdminAgent, app.RoleSystem},
+		apigen.OpPlanGcRepositoriesWithSuppliedPins: {app.RoleAdmin, app.RoleAdminAgent, app.RoleSystem},
 		apigen.OpSweepGc:                            {app.RoleSystem},
 	})
 	apigen.RegisterGcPlanController(mux, g, gate, d.Failed, apicall.Options{NoNewline: true, ContentLength: true})

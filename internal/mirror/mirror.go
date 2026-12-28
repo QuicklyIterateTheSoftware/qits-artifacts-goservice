@@ -27,7 +27,7 @@ type handler struct {
 func Register(mux app.Mux, d *app.Deps) {
 	h := &handler{d: d}
 
-	evictors := []string{app.RoleAdmin, "qits:admin-agent", "qits:desk-admin", "qits:desk", app.RoleSystem}
+	evictors := []string{app.RoleAdmin, app.RoleAdminAgent, "qits:desk-admin", "qits:desk", app.RoleSystem}
 	gate := apicall.Roles(d.Roles, map[apicall.Operation][]string{
 		apigen.OpListMirrorRepositories:       app.ReadRoles,
 		apigen.OpListMirrorRepositoryPackages: app.ReadRoles,

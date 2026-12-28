@@ -1369,6 +1369,7 @@ paths:
       security:
       - SecurityScheme:
         - qits:admin
+        - qits:admin-agent
         - qits:system
     get:
       operationId: getGcPlan
@@ -1424,6 +1425,7 @@ paths:
       security:
       - SecurityScheme:
         - qits:admin
+        - qits:admin-agent
         - qits:system
   /artifacts/api/gc/sweep:
     post:

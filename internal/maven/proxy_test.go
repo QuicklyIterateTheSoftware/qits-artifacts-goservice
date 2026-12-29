@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/maven"
 )
 
 func TestMavenProxyCentralAndGoogleUpstreams(t *testing.T) {
@@ -275,4 +276,122 @@ func TestMavenProxyCoalescesConcurrentMetadataMisses(t *testing.T) {
 	if got := hits.Load(); got != 1 {
 		t.Fatalf("repeat metadata hit upstream: hits=%d", got)
 	}
+}
+
+// lateCaller drives the losing interleaving: caller A leads and blocks in
+// upstream; caller B misses the cache while A is in flight and is parked
+// before coalescing; A finishes and stores; B is then released. B must serve
+// from the cache A filled rather than lead a second upstream fetch.
+func lateCaller(t *testing.T, upstreamURL, wantKind, path, want string, entered, release chan struct{}, hits *atomic.Int32) {
+	t.Helper()
+	const timeout = 10 * time.Second
+	s := start(t, func(c *config.Config) {
+		c.Mirror.MavenUpstream = upstreamURL
+		c.Mirror.MavenUpstreams = map[string]string{"central": upstreamURL}
+		c.Mirror.MavenMetadataTTL = 10 * time.Minute
+	})
+
+	var calls atomic.Int32
+	parked := make(chan struct{})
+	releaseB := make(chan struct{})
+	var closeAOnce, closeBOnce sync.Once
+	closeA := func() { closeAOnce.Do(func() { close(release) }) }
+	closeB := func() { closeBOnce.Do(func() { close(releaseB) }) }
+	t.Cleanup(func() {
+		closeA()
+		closeB()
+	})
+	t.Cleanup(maven.SetAfterCacheMiss(func(kind, _ string) {
+		if kind != wantKind {
+			return
+		}
+		if calls.Add(1) == 2 {
+			close(parked)
+			<-releaseB
+		}
+	}))
+
+	type result struct {
+		status int
+		body   string
+	}
+	do := func() chan result {
+		c := make(chan result, 1)
+		go func() {
+			res, body := s.Env.Request(t, "GET", path, s.agent, "")
+			c <- result{res.StatusCode, body}
+		}()
+		return c
+	}
+	wait := func(c chan result, what string) result {
+		select {
+		case r := <-c:
+			return r
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+			return result{}
+		}
+	}
+	waitCh := func(c chan struct{}, what string) {
+		select {
+		case <-c:
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+
+	a := do()
+	waitCh(entered, "caller A to reach upstream")
+	b := do()
+	waitCh(parked, "caller B to park after its cache miss")
+	closeA()
+	if r := wait(a, "caller A"); r.status != http.StatusOK || r.body != want {
+		t.Fatalf("caller A: %d %q", r.status, r.body)
+	}
+	closeB()
+	if r := wait(b, "caller B"); r.status != http.StatusOK || r.body != want {
+		t.Fatalf("caller B: %d %q", r.status, r.body)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1", got)
+	}
+}
+
+func TestMavenProxyMetadataLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	metaXML := `<metadata><groupId>org.example</groupId><artifactId>latemeta</artifactId><versioning><versions><version>1.0.0</version></versions></versioning></metadata>`
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/org/example/latemeta/maven-metadata.xml" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		_, _ = w.Write([]byte(metaXML))
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "meta", "/artifacts/maven/central/org/example/latemeta/maven-metadata.xml", metaXML, entered, release, &hits)
+}
+
+func TestMavenProxyFileLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/org/example/latefile/1.0.0/latefile-1.0.0.jar" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		_, _ = w.Write([]byte("late-jar-bytes"))
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "file", "/artifacts/maven/central/org/example/latefile/1.0.0/latefile-1.0.0.jar", "late-jar-bytes", entered, release, &hits)
 }

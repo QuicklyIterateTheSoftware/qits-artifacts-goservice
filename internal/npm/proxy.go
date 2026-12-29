@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,6 +29,11 @@ const (
 	npmTarballTimeout   = 10 * time.Minute
 	maxPackumentBytes   = 64 << 20
 )
+
+// afterCacheMiss, when set (tests only), runs after a proxy request found the
+// cache empty and before it takes h.mu to coalesce. kind is "packument" or
+// "tarball", key the in-flight key.
+var afterCacheMiss atomic.Pointer[func(kind, key string)]
 
 func (h *registry) ensureProxyPackument(ctx context.Context, repository string, pkg packageName) (string, error) {
 	q := h.d.Queries()
@@ -49,6 +55,9 @@ func (h *registry) ensureProxyPackument(ctx context.Context, repository string, 
 	}
 
 	key := repository + ":" + pkg.full
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("packument", key)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflightPack[key]; ok {
 		h.mu.Unlock()
@@ -68,6 +77,21 @@ func (h *registry) ensureProxyPackument(ctx context.Context, repository string, 
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// The cache was read before taking the in-flight slot, so a leader that
+	// finished in between has already stored and left. Leaders store before
+	// their deferred cleanup, hence one re-read here is enough.
+	if row, rerr := q.MirrorGetNpmPackument(ctx, store.MirrorGetNpmPackumentParams{
+		Repository:  repository,
+		PackageName: pkg.full,
+	}); rerr == nil {
+		cached, hasCached = row, true
+		now = h.d.Clock()
+		if now.Sub(row.FetchedAt.Time) <= ttl {
+			call.doc = row.Doc
+			return row.Doc, nil
+		}
+	}
 
 	reqCtx, cancel := context.WithTimeout(context.Background(), npmPackumentTimeout)
 	defer cancel()
@@ -232,6 +256,9 @@ func (h *registry) proxyTarball(w http.ResponseWriter, r *http.Request, reposito
 
 	// Cache miss: coalesce concurrent upstream fetches for the same tarball.
 	flightKey := repository + ":" + pkg.full + "@" + version
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("tarball", flightKey)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflightTar[flightKey]; ok {
 		h.mu.Unlock()
@@ -254,6 +281,24 @@ func (h *registry) proxyTarball(w http.ResponseWriter, r *http.Request, reposito
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// Re-read the store: a leader that finished between our first lookup and
+	// winning the slot has stored the tarball already (call.err stays nil, so
+	// followers serve the stored tarball too).
+	if row, rerr := q.NpmGetVersion(ctx, store.NpmGetVersionParams{
+		Repository:  repository,
+		PackageName: pkg.full,
+		Version:     version,
+	}); rerr == nil {
+		if f, _, openErr := h.d.Volume.OpenFile(row.TarballPath); openErr == nil {
+			defer f.Close()
+			if touchErr := h.d.Files.Touch(ctx, row.TarballPath); touchErr != nil {
+				h.d.Log.Warn("npm: the access time was not written", "path", row.TarballPath, "error", touchErr)
+			}
+			sendCachedTarball(w, r, f, row.SizeBytes, row.Sha256, row.Integrity, h.d.Config.DownloadStallTimeout, h.d.Log)
+			return nil
+		}
+	}
 
 	fetchCtx, cancel := context.WithTimeout(context.Background(), npmTarballTimeout)
 	defer cancel()

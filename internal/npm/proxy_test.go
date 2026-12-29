@@ -231,3 +231,132 @@ func TestNpmProxyCoalescesConcurrentMisses(t *testing.T) {
 		t.Fatalf("repeat read hit upstream: pack=%d tgz=%d", packHits.Load(), tgzHits.Load())
 	}
 }
+
+// lateCaller drives the losing interleaving: caller A leads and blocks in
+// upstream; caller B misses the cache while A is in flight and is parked
+// before coalescing; A finishes and stores; B is then released. B must serve
+// from the cache A filled rather than lead a second upstream fetch.
+func lateCaller(t *testing.T, upstreamURL, wantKind, path string, checkBody func(string) bool, entered, release chan struct{}, hits *atomic.Int32) {
+	t.Helper()
+	const timeout = 10 * time.Second
+	env := testkit.Start(t, testkit.Options{
+		Families: []app.Family{repositories.Family(), npm.Family()},
+		Config: func(c *config.Config) {
+			c.Mirror.NPMUpstream = upstreamURL
+			c.Mirror.NPMPackumentTTL = 10 * time.Minute
+		},
+	})
+	agent := env.Idp.Agent(t)
+
+	var calls atomic.Int32
+	parked := make(chan struct{})
+	releaseB := make(chan struct{})
+	var closeAOnce, closeBOnce sync.Once
+	closeA := func() { closeAOnce.Do(func() { close(release) }) }
+	closeB := func() { closeBOnce.Do(func() { close(releaseB) }) }
+	t.Cleanup(func() {
+		closeA()
+		closeB()
+	})
+	t.Cleanup(npm.SetAfterCacheMiss(func(kind, _ string) {
+		if kind != wantKind {
+			return
+		}
+		if calls.Add(1) == 2 {
+			close(parked)
+			<-releaseB
+		}
+	}))
+
+	type result struct {
+		status int
+		body   string
+	}
+	do := func() chan result {
+		c := make(chan result, 1)
+		go func() {
+			res, body := env.Request(t, "GET", path, agent, "")
+			c <- result{res.StatusCode, body}
+		}()
+		return c
+	}
+	wait := func(c chan result, what string) result {
+		select {
+		case r := <-c:
+			return r
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+			return result{}
+		}
+	}
+	waitCh := func(c chan struct{}, what string) {
+		select {
+		case <-c:
+		case <-time.After(timeout):
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+
+	a := do()
+	waitCh(entered, "caller A to reach upstream")
+	b := do()
+	waitCh(parked, "caller B to park after its cache miss")
+	closeA()
+	if r := wait(a, "caller A"); r.status != http.StatusOK || !checkBody(r.body) {
+		t.Fatalf("caller A: %d %q", r.status, r.body)
+	}
+	closeB()
+	if r := wait(b, "caller B"); r.status != http.StatusOK || !checkBody(r.body) {
+		t.Fatalf("caller B: %d %q", r.status, r.body)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1", got)
+	}
+}
+
+func TestNpmProxyPackumentLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/late-pack-pkg" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hits.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		_, _ = w.Write([]byte(`{"name":"late-pack-pkg","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":{"name":"late-pack-pkg","version":"1.0.0","dist":{"tarball":"` + upstream.URL + `/late-pack-pkg/-/late-pack-pkg-1.0.0.tgz","integrity":"sha512-abc","shasum":"123"}}}}`))
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "packument", "/artifacts/npm/npmjs/late-pack-pkg", func(body string) bool {
+		return strings.Contains(body, `"late-pack-pkg"`)
+	}, entered, release, &hits)
+}
+
+func TestNpmProxyTarballLateCallerDoesNotRefetch(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/late-tar-pkg":
+			_, _ = w.Write([]byte(`{"name":"late-tar-pkg","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":{"name":"late-tar-pkg","version":"1.0.0","dist":{"tarball":"` + upstream.URL + `/late-tar-pkg/-/late-tar-pkg-1.0.0.tgz","integrity":"sha512-abc","shasum":"123"}}}}`))
+		case "/late-tar-pkg/-/late-tar-pkg-1.0.0.tgz":
+			if hits.Add(1) == 1 {
+				close(entered)
+				<-release
+			}
+			_, _ = w.Write([]byte("late-tgz-bytes"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	lateCaller(t, upstream.URL, "tarball", "/artifacts/npm/npmjs/late-tar-pkg/-/late-tar-pkg-1.0.0.tgz", func(body string) bool {
+		return body == "late-tgz-bytes"
+	}, entered, release, &hits)
+}

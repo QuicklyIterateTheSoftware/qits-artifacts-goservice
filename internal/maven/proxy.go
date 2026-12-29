@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,11 @@ func (h *handler) serveProxy(w http.ResponseWriter, r *http.Request, repository,
 	h.serveProxyFile(w, r, repository, path)
 }
 
+// afterCacheMiss, when set (tests only), runs after a proxy request found the
+// cache empty and before it takes h.mu to coalesce. kind is "meta" or "file",
+// key the in-flight key.
+var afterCacheMiss atomic.Pointer[func(kind, key string)]
+
 func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, repository, docPath, algorithm string) {
 	ctx := r.Context()
 	q := h.d.Queries()
@@ -62,6 +68,9 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 	}
 
 	flightKey := repository + ":" + docPath
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("meta", flightKey)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflightMeta[flightKey]; ok {
 		h.mu.Unlock()
@@ -86,6 +95,22 @@ func (h *handler) serveProxyMetadata(w http.ResponseWriter, r *http.Request, rep
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// The cache was read before taking the in-flight slot, so a leader that
+	// finished in between has already stored and left. Leaders store before
+	// their deferred cleanup, hence one re-read here is enough.
+	if row, rerr := q.MirrorGetMavenMetadata(ctx, store.MirrorGetMavenMetadataParams{
+		Repository: repository,
+		Path:       docPath,
+	}); rerr == nil {
+		cached, hasCached = row, true
+		now = h.d.Clock()
+		if now.Sub(row.FetchedAt.Time) <= ttl {
+			call.status, call.doc = http.StatusOK, []byte(row.Doc)
+			h.writeMetadataResponse(w, call.doc, algorithm)
+			return
+		}
+	}
 
 	reqCtx, cancel := context.WithTimeout(context.Background(), mavenMetadataTimeout)
 	defer cancel()
@@ -234,6 +259,9 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 	}
 
 	// Cache miss: coalesce concurrent upstream fetches for the same artifact.
+	if hook := afterCacheMiss.Load(); hook != nil {
+		(*hook)("file", volumePath)
+	}
 	h.mu.Lock()
 	if call, ok := h.inflight[volumePath]; ok {
 		h.mu.Unlock()
@@ -258,6 +286,24 @@ func (h *handler) serveProxyFile(w http.ResponseWriter, r *http.Request, reposit
 		h.mu.Unlock()
 		close(call.done)
 	}()
+
+	// Re-read the store: a leader that finished between our first lookup and
+	// winning the slot has stored the file already (call.status stays 0, so
+	// followers serve the stored file too).
+	if f, row, oerr := d.Files.Open(ctx, volumePath); oerr == nil {
+		defer f.Close()
+		if err := d.Files.Touch(ctx, volumePath); err != nil {
+			h.fail(w, r, "access tracking of "+path, err)
+			return
+		}
+		h.sendCachedArtifact(w, r, path, f, row)
+		return
+	}
+	if digest, ok := h.cachedChecksumFallback(ctx, repository, path); ok {
+		call.status, call.msg = http.StatusOK, digest
+		httpkit.Text(w, http.StatusOK, digest)
+		return
+	}
 
 	fetchCtx, cancel := context.WithTimeout(context.Background(), mavenFetchTimeout)
 	defer cancel()

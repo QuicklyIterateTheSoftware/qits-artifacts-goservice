@@ -19,10 +19,10 @@ import (
 //	GET, HEAD Mount/<name>/latest        the newest version's bytes
 //	GET, HEAD Mount/<name>/latest.json   what the newest version is
 //
-// The newest version is the one published last, as on the public side
-// (public.go). The bytes and headers are those of Mount/<name>/<version>,
-// with Cache-Control "private, no-cache": the answer moves with every release
-// and is a signed-in caller's. A name with no version is 404.
+// The newest version is the one published last. The bytes and headers are
+// those of Mount/<name>/<version>, with Cache-Control "private, no-cache":
+// the answer moves with every release and is a signed-in caller's. A name
+// with no version is 404.
 //
 // Who may read: any signed-in person, and the read roles. That is a bearer
 // holding one of LatestRoles, or, with no credential at all, a live browser
@@ -87,4 +87,22 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(w, r, d, row, cachePrivate)
+}
+
+// latest is the answer of latest.json, which the app's update check reads.
+type latest struct {
+	Name              string `json:"name"`
+	Version           string `json:"version"`
+	VersionCode       int64  `json:"versionCode"`
+	SHA256            string `json:"sha256"`
+	SizeBytes         int64  `json:"sizeBytes"`
+	CertificateSHA256 string `json:"certificateSha256"`
+	URL               string `json:"url"`
+}
+
+func latestOf(e Entry, url string) latest {
+	return latest{
+		Name: e.Name, Version: e.Version, VersionCode: e.VersionCode, SHA256: e.SHA256, SizeBytes: e.SizeBytes,
+		CertificateSHA256: e.CertificateSHA256, URL: url,
+	}
 }

@@ -9,19 +9,16 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
 
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	internalcert "qits.wohlben.eu/qits-artifacts-goservice/internal/certificate"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/config"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/daemons"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/families"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/files"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
@@ -34,11 +31,9 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/db"
 	"qits.wohlben.eu/qits-integrations-golib/health"
 	"qits.wohlben.eu/qits-integrations-golib/httpx"
-	"qits.wohlben.eu/qits-integrations-golib/publicclaim"
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
-	"qits.wohlben.eu/qits-integrations-golib/trust"
 )
 
 func main() {
@@ -217,7 +212,7 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 		Hosts:         servedHosts(),
 		Log:           log,
 		// Running downloads and uploads get 30 s to end. With the 5 s below
-		// and publicClaimWait it must fit in stop_grace_period
+		// it must fit in stop_grace_period
 		// (.config/qits/deployments.yml), after which the container is killed.
 		Linger: 30 * time.Second,
 		// Without a certificate: stop at once. With one: tlsserve's 5 s,
@@ -238,22 +233,13 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) (err error
 	if listening != nil {
 		listening(plain.Addr(), secure)
 	}
-	// The claim of the public prefixes (qits-4176), beside the service's
-	// own server and never in its way. It releases and drains
-	// when ctx ends, alongside the server's own drain, or when the server
-	// fails.
-	claimCtx, stopClaim := context.WithCancel(ctx)
-	claimed := startPublicClaim(claimCtx, tokens, d, log)
 	err = tlsserve.Serve(ctx, handler, opts)
-	stopClaim()
 	stopFamilies(d, log)
-	awaitPublicClaim(claimed, publicClaimWait, log)
 	return err
 }
 
 // stopWait bounds app.Deps.Stop. No client is there any more, so the caches
 // need it only to store a file that is complete.
-// The public claim drains meanwhile.
 const stopWait = 5 * time.Second
 
 // stopFamilies ends the families' own work: the fetches from upstream.
@@ -262,78 +248,6 @@ func stopFamilies(d *app.Deps, log *slog.Logger) {
 	defer cancel()
 	if err := d.Stop(ctx); err != nil {
 		log.Warn("work of the families was cut at shutdown", "waited", stopWait, "error", err)
-	}
-}
-
-// publicClaimWait bounds the wait for the claim's release and drain on
-// shutdown: publicclaim's ReleaseGrace (1 s) and DrainTimeout (20 s), and
-// some slack, as qits-githost-goservice.
-var publicClaimWait = 25 * time.Second
-
-// publicPrefixes are what is public, as .config/qits/endpoints.yml declares
-// it.
-var publicPrefixes = []string{apk.PublicPrefix, daemons.PublicPrefix, daemons.QitsPrefix}
-
-// A variable so that a test sees what the public ingress is given.
-var servePublicIngress = publicclaim.ServeIngress
-
-// startPublicClaim registers publicPrefixes at the public ingress (qits-5347)
-// until ctx ends. Without the variables the deployer hands over
-// (QITS_PUBLIC_ENDPOINT_HOST and _PORT) it returns nil. A failure only logs:
-// the store serves without it. The channel closes when it has released and
-// drained.
-func startPublicClaim(ctx context.Context, tokens trust.TokenSource, d *app.Deps, log *slog.Logger) <-chan struct{} {
-	if os.Getenv(publicclaim.EnvEndpointHost) == "" && os.Getenv(publicclaim.EnvEndpointPort) == "" {
-		log.Info("no registration at the public ingress: the deployer named no public host", "variable", publicclaim.EnvEndpointHost)
-		return nil
-	}
-	workload := &trust.Workload{URL: trust.WorkloadURL(), Tokens: tokens}
-	go workload.Run(ctx)
-	opts := publicclaim.Options{
-		Prefixes: publicPrefixes,
-		Handler:  publicHandler(d),
-		Workload: workload,
-		Log:      log,
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if err := servePublicIngress(ctx, opts); err != nil {
-			log.Error("the public claim did not start; the store serves without it", "error", err)
-		}
-	}()
-	return done
-}
-
-// publicHandler routes what the claim receives by prefix: the APK store's
-// public routes and the listed public daemons. Nothing else is served: the
-// claim's handler is not the service's own mux.
-func publicHandler(d *app.Deps) http.Handler {
-	apkPublic, cliPublic := apk.Public(d), daemons.Public(d)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.EscapedPath()
-		switch {
-		case strings.HasPrefix(path, apk.PublicPrefix+"/"):
-			apkPublic.ServeHTTP(w, r)
-		case strings.HasPrefix(path, daemons.PublicPrefix+"/"):
-			cliPublic.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
-}
-
-// awaitPublicClaim waits for the claim to release and drain, at most wait.
-func awaitPublicClaim(done <-chan struct{}, wait time.Duration, log *slog.Logger) {
-	if done == nil {
-		return
-	}
-	t := time.NewTimer(wait)
-	defer t.Stop()
-	select {
-	case <-done:
-	case <-t.C:
-		log.Warn("the public claim did not drain in time", "waited", wait)
 	}
 }
 

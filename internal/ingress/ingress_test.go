@@ -176,7 +176,6 @@ func TestSessionPatternsMatchOnlyTheNewestAPK(t *testing.T) {
 		"/artifacts/apk//latest":                            false,
 		"/artifacts//apk/a/latest":                          false,
 		"/artifacts/daemons/a/latest":                       false,
-		"/artifacts/public/apk/a/latest":                    false,
 		"/artifacts/api/repositories/apk/apks":              false,
 	} {
 		r := httptest.NewRequest("GET", path, nil)

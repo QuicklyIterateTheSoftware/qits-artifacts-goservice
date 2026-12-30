@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -262,11 +261,6 @@ func TestRepositoryRowMissing(t *testing.T) {
 	}
 	if res, out := put(t, env, "/a/1.0", env.Idp.CIRun(t), []byte("x"), "1", certHex, false); res.StatusCode != 404 || out != want {
 		t.Errorf("PUT: %d %q", res.StatusCode, out)
-	}
-	public := httptest.NewServer(Public(env.Deps))
-	defer public.Close()
-	if res, err := http.Get(public.URL + PublicPrefix + "/a/latest.json"); err != nil || res.StatusCode != 404 {
-		t.Errorf("public: %v %v", res, err)
 	}
 }
 

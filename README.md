@@ -28,15 +28,7 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   An image is refused at its version tag (`2026.1224.171148`): the blobs come before it and name no tag,
   so they are stored, belong to no image, and go with the next sweep. Any other tag, and a push by digest,
   is no release and is not checked. Docs, SBOMs and CI blobs are not checked.
-- The public prefixes below are answered at the public ingress, `https://<project>.public.<domain>`
-  (`.config/qits/endpoints.yml`, `main.go` `startPublicClaim`). The old host `public.qits.<domain>` is
-  an alias there until qits-4989. The `url` of a public `latest.json` names the host and port of the
-  request, because installed clients refuse a download from another one.
-- One public prefix, `https://qits.public.<domain>/artifacts/public/apk`: the
-  newest APK of a name (`<name>/latest`) and what it is (`<name>/latest.json`), anonymously
-  (`internal/apk/public.go`). Open on purpose (`access: open`): the
-  app holds nothing that needs protecting (owner, 2026-12-25, qits-5277).
-- The same two on the inside, for any signed-in person (qits-5197, `internal/apk/latest.go`): a phone
+- The newest APK on the inside, for any signed-in person (qits-5197, `internal/apk/latest.go`): a phone
   that has joined updates its app over the tunnel. `GET`/`HEAD
   https://registry.qits.<domain>/artifacts/apk/<name>/latest` serves the newest version's bytes with
   the headers of `/artifacts/apk/<name>/<version>` (ETag the sha256, `Content-Length`, the two
@@ -58,26 +50,8 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   confirmed is refused at once. Accepted for these two paths: they hand out the app, which holds no
   secret (desk, qits-5197).
   **The way back in:** a phone whose sign-in an old app broke gets no update here. It gets the newest
-  app from the public prefix above with a new invitation, whose key opens it.
-- A second public prefix, `https://qits.public.<domain>/artifacts/public/cli` (qits-4236). Its
-  `/artifacts/public/cli/qits` is a claim of its own that answers only to a live download key
-  (qits-5197, `access: key`); the rest (nodes-join, nodes-agent-*) is open on purpose (`access: open`;
-  owner, 2026-12-25, nodes-3: they hold no secret, and the join itself needs the token): the
-  daemons of the list `publicFiles` and nothing else (`internal/daemons/public.go`). GET and HEAD only:
-  `/artifacts/public/cli/qits/latest` streams the newest version of the daemon
-  `qits-platform-access-cli` (`application/octet-stream`, `Content-Disposition: attachment;
-  filename="qits"`, `Cache-Control: no-cache`), and `/artifacts/public/cli/qits/latest.json` answers
-  `{name, artifact, version, sha256, sizeBytes, url}`. The names are a list in code, not a setting:
-  `qits` (the daemon `qits-platform-access-cli`), and for a machine that becomes a node (qits-4986)
-  `nodes-join`, `nodes-agent-linux-amd64` and `nodes-agent-linux-arm64`, which nodes-control-goservice
-  releases. Those three have explicit versions too, `<name>/<version>` and `<name>/<version>.json`
-  (`Cache-Control: public, max-age=31536000, immutable`), and their `latest.json` names the `url` of
-  that version, so the script and the program of one release fit while a newer one comes. The cleanup
-  keeps at least the newest two versions, so an older address can end. Any other name, an explicit
-  version of `qits` and any other method answer 404. The public ingress ends a request after 5 minutes
-  (its default). Measured on 2026-12-19 (version 2026.1219.191039): the binary is 46,073,000 bytes, and a
-  download through qits-public, the public entry then, took 10.9 s (about 4.2 MB/s), so the cap only bites
-  below about 150 KB/s.
+  app from a new invitation on `/connect` (`qits-idp`), which serves it while the invitation is open
+  (qits-6004). Nothing of `qits-artifacts` is on the public ingress.
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.
@@ -178,7 +152,6 @@ authentication.
 | `QITS_ARTIFACTS_MAX_BODY_SIZE` | `2112M` | The ceiling for every request body. |
 | `QITS_ARTIFACTS_STARTUP_SEED_ENABLED` | `true` | Make the eleven hosted repositories at start. |
 | `QITS_ARTIFACTS_APK_MAX_SIZE` | `256M` | The largest Android package a publish takes. |
-| `QITS_PUBLIC_ENDPOINT_HOST`, `QITS_PUBLIC_ENDPOINT_PORT` | unset | The public host and port at the public ingress, handed over by the deployer for `.config/qits/endpoints.yml`. Unset: the public prefixes are not registered. A failure to register only logs. |
 | `QITS_ARTIFACTS_ACCESS_LOG_FILE` | none | One line per request: `<METHOD> <URI> <status>`. |
 | `QITS_ARTIFACTS_DB_RETRY_DEADLINE` | `15s` | How long a statement waits for a database that is away. |
 | `QITS_EVENTSTREAM_ENABLED`, `QITS_EVENTS_URL` | on, from the domain | The event bus. |

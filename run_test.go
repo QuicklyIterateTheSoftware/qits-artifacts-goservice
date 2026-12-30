@@ -79,8 +79,6 @@ func environment(t *testing.T) (idp *testkit.Idp, data string) {
 	} {
 		t.Setenv(k, v)
 	}
-	// No claim at the public ingress: a test that wants it names one.
-	noIngress(t)
 	return idp, data
 }
 

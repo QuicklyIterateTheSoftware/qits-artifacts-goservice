@@ -75,3 +75,49 @@ func TestADigestInUseKeepsItsImageWhenTheTagsAreGone(t *testing.T) {
 		}
 	}
 }
+
+// qits-5958: a node names an image by one tag and by its content. The content stays under every name it
+// has here, as nodes-control does not tell the others; the rest dies as before.
+func TestTheContentOfANodeKeepsAllItsTags(t *testing.T) {
+	w := start(t)
+	image := w.push("database", "2026.801.1")
+	w.pushAs(image, "database", "2026.802.1") // the same bytes, released twice
+	w.pushAs(image, "database-private", "2026.801.1")
+	unused := w.push("database", "2026.803.1")
+	w.push("database", "2026.804.1")
+	w.push("database", "2026.805.1")
+	w.push("database-private", "2026.804.1")
+	w.push("database-private", "2026.805.1")
+	named := w.push("app", "2026.801.1")
+	w.push("app", "2026.804.1")
+	w.push("app", "2026.805.1")
+	untagged := w.pushUntagged("app")
+
+	p := pins.None()
+	p.NodeDigests.Add(digestOf(t, image))
+	p.NodeDigests.Add(digestOf(t, untagged))
+	p.NodeDigests.Add(digestOf(t, newImage(t, 10))) // the registry does not have it
+	p.NodeImages.Add("qits/app:2026.801.1")
+	var last run
+	for range 3 {
+		w.age(month)
+		last = w.plan(p)
+		if applied := w.delete(last, settings.DefaultGrace); len(applied.Errors) != 0 || applied.StillReferenced != 0 {
+			t.Fatalf("applied = %+v", applied)
+		}
+	}
+	for _, id := range []string{"database:2026.801.1", "database:2026.802.1", "database-private:2026.801.1", "app:2026.801.1", "app@" + digestOf(t, untagged)} {
+		if rule, dead := ruleOf(last.plan, id); dead || rule != pins.ByNodeImage {
+			t.Errorf("%s: rule = %q, dead = %v", id, rule, dead)
+		}
+		if !w.pulls(id) {
+			t.Errorf("%s does not pull", id)
+		}
+	}
+	if !w.pulls("app@" + digestOf(t, named)) {
+		t.Error("the image that a node names by its tag is gone")
+	}
+	if w.pulls("database@" + digestOf(t, unused)) {
+		t.Error("an image that no node has stayed")
+	}
+}

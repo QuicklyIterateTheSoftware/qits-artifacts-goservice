@@ -173,7 +173,7 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 
 	// The runner images (qits-4786): what a target is pinned to or runs,
 	// connected or not. May be empty: a fleet with no target pins nothing.
-	r.fold(p, system, "runner image pins", func(doc any) (string, int, []string, error) {
+	runnerImages := func(doc any) (string, int, []string, error) {
 		pins, err := parseRunnerImages(doc, system.where)
 		if err != nil {
 			return "", 0, nil, err
@@ -199,7 +199,15 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 			outcome += "; and " + count(len(p.DigestsInUse)) + " digests that containers on the targets use"
 		}
 		return outcome, len(pins) + len(digests), append(sorted(p.RunnerImages), sorted(p.DigestsInUse)...), nil
-	})
+	}
+	// A caller that sends the images of the nodes may leave out the runner
+	// images (qits-5958). Without both, nobody said what is in use.
+	if supplied == nil || supplied.RunnerImages != nil || supplied.NodeImages == nil {
+		r.fold(p, system, "runner image pins", runnerImages)
+	}
+	if supplied != nil && supplied.NodeImages != nil {
+		r.foldNodeImages(p, given(serviceNodes, supplied.NodeImages, "nodeImages"))
+	}
 
 	// The baselines come with the request or not at all: no HTTP read here
 	// asks the git host.
@@ -207,6 +215,29 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		r.readBaselines(p, supplied.Baselines)
 	}
 	return p
+}
+
+// foldNodeImages folds the images of the nodes (qits-5958). They only come
+// with a request: no HTTP read here asks nodes-control. A list without any
+// image is refused: this service itself runs from one.
+func (r *Reader) foldNodeImages(p *Pins, o origin) {
+	r.fold(p, o, "node images", func(doc any) (string, int, []string, error) {
+		pins, digests, err := parseNodeImages(doc, o.where)
+		if err == nil {
+			err = refuseEmpty(len(pins)+len(digests), "node image")
+		}
+		if err != nil {
+			return "", 0, nil, err
+		}
+		for _, pin := range pins {
+			p.NodeImages.Add(pin.image + ":" + pin.version)
+		}
+		for _, digest := range digests {
+			p.NodeDigests.Add(digest)
+		}
+		return count(len(p.NodeImages)) + " images by tag and " + count(len(p.NodeDigests)) +
+			" by digest — what the nodes have or are to run", len(pins) + len(digests), append(sorted(p.NodeImages), sorted(p.NodeDigests)...), nil
+	})
 }
 
 // ReadDependencies reads the maintenance source alone, over HTTP: every

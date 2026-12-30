@@ -3444,7 +3444,7 @@ components:
     GcSuppliedPins:
       # Read as it was sent: what a mistake answers depends on it (internal/gc/pins).
       x-qits-raw: true
-      description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs, and every member but baselines is required: a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
+      description: "The pins of the platform, as qits-orchestrator supplies them. Without 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no HTTP read runs. deployments, dependencies, workspaceLaunches, projectLaunches and one of runnerImages and nodeImages are required: such a member that is absent or null is a pin source that did not answer, so the plan is not executable and the sweep aborts and deletes nothing. Other members of 'pins' are ignored."
       type: object
       properties:
         pins:
@@ -3464,6 +3464,9 @@ components:
               type: object
             runnerImages:
               description: "The answer of qits-system's GET /system/api/pins (qits-4786): {generatedAt, pins:[{image, version, targets, service}]}, image as <repository>/<image>, version the tag. Every pin keeps its image tag under the rule 'the runner image a target is pinned to or runs (qits-system runner image pins)'. May be empty: a fleet with no target. qits-orchestrator adds the images that containers on the targets use (qits-5448): their tags as further pins, and an optional member digests:[{image, digest, targets}], digest as sha256:<64 hex>. Each digest keeps its manifest, and for an index the manifests it names, whether or not a tag names it. A digest the registry does not hold is ignored; a malformed one makes the source unanswered."
+              type: object
+            nodeImages:
+              description: "The images that the nodes have or are to run, as qits-orchestrator puts them together from nodes-control (qits-5958): {generatedAt, pins:[{image, version}], digests:[sha256:<64 hex>]}, image as <repository>/<image>, version the tag. Every pin keeps its image tag. Every digest keeps its manifest, for an index the manifests it names too, and every tag that names it, in every repository. With it runnerImages may be left out; when both are sent, both have to be readable, and what either names is kept. A tag or digest the registry does not hold is ignored; a malformed one, or a list without any image, makes the source unanswered."
               type: object
             baselines:
               description: "Optional (qits-5380). The answer of qits-githost's POST /githost/api/gc/baseline-pins for the same pins: {generatedAt, refs, blobs:[<sha256 hex>]}, the test baselines that a .baselines/**/*.ref file of a kept release or a branch names. ci-baselines keeps those and deletes the rest after the grace period. Absent or null: every baseline is kept, and the other types run as before. Malformed, or no blobs while the store holds baselines: only ci-baselines refuses, and keeps everything."

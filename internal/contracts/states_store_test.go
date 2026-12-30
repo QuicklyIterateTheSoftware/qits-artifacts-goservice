@@ -37,6 +37,13 @@ var fxGcPinsWithBaselines = strings.TrimSuffix(fxGcPins, "}}}") +
 	",\"digests\":[{\"image\":\"qits/build-images/release-tools\",\"digest\":\"sha256:c72a09fad6e69c2220e61bb2c087722adfc090110961c6a47712221aaf702cce\",\"targets\":[\"qits-laptop\"]}]}" +
 	",\"baselines\":{\"generatedAt\":\"2026-12-26T12:00:00Z\",\"refs\":7,\"blobs\":[\"" + fxSHA256(fxBaselineHeldPng) + "\"]}}}"
 
+// fxGcPinsOfNodes is fxGcPins with the images of the nodes instead of the
+// runner images (qits-5958).
+var fxGcPinsOfNodes = fxGcPins[:strings.Index(fxGcPins, "\"runnerImages\"")] +
+	"\"nodeImages\":{\"generatedAt\":\"2026-12-30T04:00:00Z\"," +
+	"\"pins\":[{\"image\":\"qits/nodes-control\",\"version\":\"2026.1230.24044\"}]," +
+	"\"digests\":[\"sha256:c72a09fad6e69c2220e61bb2c087722adfc090110961c6a47712221aaf702cce\"]}}}"
+
 // fxGcPinsUnfileable is fxGcPins with the one dependency pin in an
 // ecosystem the store has no repository for. The sweep refuses the whole run.
 var fxGcPinsUnfileable = strings.ReplaceAll(fxGcPins, "\"ecosystem\":\"maven\"", "\"ecosystem\":\"cargo\"")
@@ -50,6 +57,9 @@ func init() {
 
 	// The orchestrator's requests with the git host's baseline pins (qits-5380).
 	stRegister("a registry with a test baseline that a release names", stNoParams, stHeldBaseline)
+
+	// The orchestrator's requests once it does not ask qits-system any more (qits-5958).
+	stRegister("a registry handed the images of the nodes instead of the runner images", stNoParams, stTwoDaemonVersions)
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",

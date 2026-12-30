@@ -26,6 +26,8 @@ const (
 	// ByDigestInUse: an image a container on a target uses, by digest, so whether
 	// or not a tag names it (qits-5448); also a manifest its index names.
 	ByDigestInUse = "used by digest by a container on a target, or part of such an image (qits-system images in use)"
+	// ByNodeImage: nodes-control names the image, by its tag or its content (qits-5958).
+	ByNodeImage = "an image that a node has or is to run (nodes-control images of the nodes)"
 	// ByBaselineRef: the git host found the blob in a .ref file (qits-5380).
 	ByBaselineRef = "named by a .baselines/**/*.ref file of a kept release or a branch (qits-githost baseline pins)"
 )
@@ -75,13 +77,18 @@ type Pins struct {
 	// DigestsInUse: the images containers on the targets use, by digest,
 	// "repository/image@sha256:<hex>" (qits-5448).
 	DigestsInUse Set
+	// NodeImages: the images the nodes have or are to run, "repository/image:tag",
+	// and NodeDigests: the same by content, "sha256:<hex>" (qits-5958).
+	NodeImages, NodeDigests Set
 	// Baselines are the test baselines the git host names (qits-5380); nil
 	// when the caller sent none.
 	Baselines *Baselines
 	// Failures: one sentence per source that did not answer.
 	Failures []string
 	// Sources: the five sources, in the order deployments, maintenance,
-	// workspaces, projects, system; then the git host, when baselines were sent.
+	// workspaces, projects, system; then nodes-control, when its images were
+	// sent (system is left out when only they were), and the git host, when
+	// baselines were sent.
 	Sources []Source
 }
 
@@ -91,7 +98,7 @@ func None() *Pins {
 		Deployments:       map[string]Set{},
 		MavenDependencies: Set{}, NpmDependencies: Set{}, ManifestImages: Set{}, DaemonDependencies: Set{}, GoDependencies: Set{},
 		ApkDependencies: Set{}, WorkspaceLaunchImages: Set{}, ProjectLaunchImages: Set{},
-		RunnerImages: Set{}, DigestsInUse: Set{}, Failures: []string{}, Sources: []Source{},
+		RunnerImages: Set{}, DigestsInUse: Set{}, NodeImages: Set{}, NodeDigests: Set{}, Failures: []string{}, Sources: []Source{},
 	}
 }
 
@@ -181,6 +188,23 @@ func (p *Pins) PinsProjectLaunchImage(image, tag string) string {
 func (p *Pins) PinsDigest(image, digest string) string {
 	if p.DigestsInUse.Has(image + "@" + digest) {
 		return ByDigestInUse
+	}
+	return ""
+}
+
+// PinsNodeImage: a node has this image or is to run it, by this name. image
+// is the full name.
+func (p *Pins) PinsNodeImage(image, tag string) string {
+	if p.NodeImages.Has(image + ":" + tag) {
+		return ByNodeImage
+	}
+	return ""
+}
+
+// PinsNodeDigest: a node has the content "sha256:<hex>", by whatever name.
+func (p *Pins) PinsNodeDigest(digest string) string {
+	if p.NodeDigests.Has(digest) {
+		return ByNodeImage
 	}
 	return ""
 }

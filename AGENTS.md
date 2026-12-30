@@ -284,6 +284,21 @@ use, by digest. Such a manifest stays without a tag, and so does each manifest a
 - **A version from before this one deletes an untagged manifest whatever pins it.** After a rollback the
   images that only a digest keeps go in the next sweep.
 
+## The GC of the images: the images of the nodes (qits-5958)
+
+The member `nodeImages` names what the nodes have or are to run, from nodes-control:
+`{generatedAt, pins:[{image, version}], digests:["sha256:…"]}`. It replaces `runnerImages` when
+qits-system goes (qits-5346).
+
+- **One of the two is enough. Without both, nothing is deleted**, as before: an orchestrator that could
+  not read its sources sends neither. With both, both have to be readable, and either keeps.
+- **A digest here keeps its tags too**, in every repository: a node tells one name of an image that has
+  several. The digests of `runnerImages` still keep no tag.
+- **A list without any image is refused.** It means that nobody has looked yet.
+- **Only a request brings it.** A `GET` of the plan, or a `POST` without pins, still asks qits-system, and
+  is not executable without it.
+- A version from before this one ignores the member, so it deletes nothing for a caller that sends only this one.
+
 ## Migrations
 
 `migrations/` is one directory, split into blocks of version numbers, each with its own history

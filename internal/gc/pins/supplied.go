@@ -16,9 +16,11 @@ import (
 //	          "workspaceLaunches": <body of GET /workspaces/api/pins>,
 //	          "projectLaunches":   <body of GET /projects/api/pins>,
 //	          "runnerImages":      <body of GET /system/api/pins>,
+//	          "nodeImages":        <the images of the nodes, from nodes-control>,
 //	          "baselines":         <body of POST /githost/api/gc/baseline-pins>}}
 //
-// The first five are required (runnerImages since qits-4786). A nil member is
+// The first four are required, and one of runnerImages and nodeImages
+// (qits-5958); with both, both have to be readable. A nil member is
 // a source that did not answer. It is not "nothing is
 // pinned": the run then refuses, as it does when a service is out of reach.
 //
@@ -32,7 +34,7 @@ import (
 // and neither is a pin source.
 type Supplied struct {
 	Deployments, Dependencies, WorkspaceLaunches, ProjectLaunches, RunnerImages json.RawMessage
-	Baselines                                                                   json.RawMessage
+	NodeImages, Baselines                                                       json.RawMessage
 }
 
 // The source names of a supplied document in a report.
@@ -88,6 +90,7 @@ func ParseSupplied(body []byte) (*Supplied, error) {
 		WorkspaceLaunches: member("workspaceLaunches"),
 		ProjectLaunches:   member("projectLaunches"),
 		RunnerImages:      member("runnerImages"),
+		NodeImages:        member("nodeImages"),
 		Baselines:         member("baselines"),
 	}, nil
 }

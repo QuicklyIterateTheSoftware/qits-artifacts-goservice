@@ -29,6 +29,7 @@ const (
 	serviceProjects    = "qits-projects"
 	serviceSystem      = "qits-system"
 	serviceGithost     = "qits-githost"
+	serviceNodes       = "nodes-control"
 )
 
 // applicationPin is one application with the image tags its deployments pin.
@@ -288,6 +289,42 @@ func parseDigestsInUse(doc any) ([]string, error) {
 		out = append(out, image+"@"+digest)
 	}
 	return out, nil
+}
+
+// parseNodeImages reads the images of the nodes (qits-5958), which
+// qits-orchestrator puts together from the answers of nodes-control:
+//
+//	{"generatedAt":"…","pins":[{"image":"qits/workspace","version":"…"}],"digests":["sha256:…"]}
+//
+// A digest has no image name: the node may know the content by another name
+// than this store. A digest or tag this store does not hold is no error.
+func parseNodeImages(doc any, origin string) ([]launchPin, []string, error) {
+	pins, err := parseLaunches(doc, serviceNodes, origin)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, pin := range pins {
+		if !isRepositoryImage(pin.image) {
+			return nil, nil, errors.New(serviceNodes + " returned an image that is not <repository>/<image>: " + pin.image)
+		}
+		if strings.ContainsAny(pin.version, ":@/") {
+			return nil, nil, errors.New(serviceNodes + " returned an image version that is not a tag: " + pin.version)
+		}
+	}
+	list, _ := field(doc, "digests")
+	rows, ok := list.([]any)
+	if !ok {
+		return nil, nil, errors.New(serviceNodes + " answered without a 'digests' array for " + origin)
+	}
+	digests := make([]string, 0, len(rows))
+	for _, row := range rows {
+		digest, _ := row.(string)
+		if !digestText.MatchString(digest) {
+			return nil, nil, errors.New(serviceNodes + " returned a digest that is not sha256:<64 hex>: " + asText(row))
+		}
+		digests = append(digests, digest)
+	}
+	return pins, digests, nil
 }
 
 // isRepositoryImage: "<repository>/<image>", every segment non-empty, no

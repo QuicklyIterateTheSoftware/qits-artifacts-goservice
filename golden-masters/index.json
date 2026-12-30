@@ -1871,6 +1871,209 @@
       ]
     },
     {
+      "name": "a registry handed the images of the nodes instead of the runner images",
+      "slug": "a-registry-handed-the-images-of-the-nodes-instead-of-the-runner-images",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "planGcWithSuppliedPins",
+          "method": "POST",
+          "path": "/artifacts/api/gc/plan",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "maven",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              },
+              "nodeImages": {
+                "generatedAt": "2026-12-30T04:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/nodes-control",
+                    "version": "2026.1230.24044"
+                  }
+                ],
+                "digests": [
+                  "sha256:c72a09fad6e69c2220e61bb2c087722adfc090110961c6a47712221aaf702cce"
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-registry-handed-the-images-of-the-nodes-instead-of-the-runner-images/planGcWithSuppliedPins.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.generatedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.summary.headline",
+              "$.summary.reclaimable",
+              "$.summary.types[*]",
+              "$.summary.identitiesCondemned",
+              "$.summary.blobsSweepable",
+              "$.summary.reclaimableBytes",
+              "$.summary.withheldByGraceWindow",
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount"
+            ],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "sweepGc",
+          "method": "POST",
+          "path": "/artifacts/api/gc/sweep",
+          "contentType": "application/json",
+          "body": {
+            "pins": {
+              "deployments": {
+                "pins": [
+                  {
+                    "applicationName": "qits-artifacts",
+                    "shas": [
+                      "aaaa",
+                      "bbbb"
+                    ]
+                  }
+                ]
+              },
+              "dependencies": {
+                "generatedAt": "2026-09-04T20:00:00Z",
+                "repositories": [
+                  {
+                    "name": "qits-githost-service",
+                    "status": "OK"
+                  }
+                ],
+                "pins": [
+                  {
+                    "ecosystem": "maven",
+                    "name": "eu.wohlben.qits:qits-blobstore",
+                    "version": "2026.903.85122",
+                    "repository": "qits-githost-service",
+                    "manifestPath": "pom.xml"
+                  }
+                ]
+              },
+              "workspaceLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/workspace",
+                    "version": "2026.903.120000",
+                    "launches": "workspace"
+                  }
+                ]
+              },
+              "projectLaunches": {
+                "generatedAt": "2026-09-05T06:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/project-agent",
+                    "version": "2026.903.090000",
+                    "launches": "agent"
+                  }
+                ]
+              },
+              "nodeImages": {
+                "generatedAt": "2026-12-30T04:00:00Z",
+                "pins": [
+                  {
+                    "image": "qits/nodes-control",
+                    "version": "2026.1230.24044"
+                  }
+                ],
+                "digests": [
+                  "sha256:c72a09fad6e69c2220e61bb2c087722adfc090110961c6a47712221aaf702cce"
+                ]
+              }
+            }
+          },
+          "status": 200,
+          "file": "a-registry-handed-the-images-of-the-nodes-instead-of-the-runner-images/sweepGc.json",
+          "frozen": {
+            "ids": [
+              "$.runId"
+            ],
+            "instants": [
+              "$.executedAt",
+              "$.pins[*].readAt"
+            ],
+            "strings": [],
+            "volatile": [
+              "$.pins[*].tookMillis",
+              "$.pins[*].pinCount",
+              "$.sweep.blobsUnlinked",
+              "$.sweep.bytesReclaimed",
+              "$.sweep.withheldByGraceWindow",
+              "$.sweep.withheldBytes",
+              "$.sweep.stillReferenced",
+              "$.sweep.alreadyGone",
+              "$.disk.blobTablesBytesBefore",
+              "$.disk.blobTablesBytesAfter",
+              "$.disk.databaseBytesBefore",
+              "$.disk.databaseBytesAfter",
+              "$.disk.segmentsDrained",
+              "$.disk.segmentsDropped",
+              "$.disk.segmentsHeld",
+              "$.disk.bytesMoved"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a registry with unpinned identities",
       "slug": "a-registry-with-unpinned-identities",
       "params": {},

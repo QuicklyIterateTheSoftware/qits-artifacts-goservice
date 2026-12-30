@@ -28,6 +28,7 @@
 package ocigc
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -310,12 +311,15 @@ func tagOf(identity string) string {
 // PinnedBy returns the keeps of this type. For a tag, in the Java order: a deployment (joined on the bare image name), a Dockerfile on main,
 // a workspace launch, a project launch, a runner image a target is pinned to
 // or runs (qits-4786; these four on the full name "<repository>/<image>"),
+// an image a node has, by this tag or by the digest it names (qits-5958),
 // the tag "latest", the image's highest calver tag.
 //
 // A manifest is an identity only while no tag reaches it. It stays when a
 // container on a target uses it by digest (qits-5448), and so does what such
 // an index names. Its config and layers stay with it, as those of any manifest.
-// A pin by digest keeps no tag: the tag may go, the image still pulls by digest.
+// A pin of the runner images by digest keeps no tag: the tag may go, the image
+// still pulls by digest. A digest of the nodes keeps every tag that names it, in
+// every repository: a node tells one name of an image that has several.
 func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	a.pins = p
 	newest := map[string]string{}
@@ -330,20 +334,25 @@ func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *
 	}
 	// The manifests in use, and the footprint of each: of an index that is its
 	// children too. Only manifests are looked up in it.
-	inUse := map[string]struct{}{}
+	inUse := map[string]string{}
 	for _, c := range candidates {
-		if at := strings.LastIndex(c.Identity, DigestPrefix); at >= 0 && p.PinsDigest(c.Group, c.Identity[at+1:]) != "" {
-			for _, b := range c.Blobs {
-				inUse[c.Group+DigestPrefix+b.ID] = struct{}{}
+		at := strings.LastIndex(c.Identity, DigestPrefix)
+		if at < 0 {
+			continue
+		}
+		rule := cmp.Or(p.PinsDigest(c.Group, c.Identity[at+1:]), p.PinsNodeDigest(c.Identity[at+1:]))
+		if rule == "" {
+			continue
+		}
+		for _, b := range c.Blobs {
+			if at := c.Group + DigestPrefix + b.ID; inUse[at] != pins.ByDigestInUse {
+				inUse[at] = rule
 			}
 		}
 	}
 	return func(c engine.Candidate) string {
 		if at := strings.LastIndex(c.Identity, DigestPrefix); at >= 0 {
-			if _, ok := inUse[c.Group+c.Identity[at:]]; ok {
-				return pins.ByDigestInUse
-			}
-			return ""
+			return inUse[c.Group+c.Identity[at:]]
 		}
 		colon := strings.LastIndex(c.Identity, ":")
 		if colon < 0 {
@@ -365,6 +374,14 @@ func (a *Adapter) PinnedBy(_ context.Context, candidates []engine.Candidate, p *
 		}
 		if rule := p.PinsRunnerImage(full, tag); rule != "" {
 			return rule
+		}
+		if rule := p.PinsNodeImage(full, tag); rule != "" {
+			return rule
+		}
+		if a.seen != nil {
+			if rule := p.PinsNodeDigest(a.seen.digests[c.Key()]); rule != "" {
+				return rule
+			}
 		}
 		if tag == Latest {
 			return KeptLatest

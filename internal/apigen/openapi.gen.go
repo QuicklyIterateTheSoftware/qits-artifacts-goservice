@@ -234,11 +234,13 @@ type GcWarning struct {
 }
 
 // GcSuppliedPins: The pins of the platform, as qits-orchestrator supplies them. Without
-// 'pins' (or with it null) the service reads its five pin sources over HTTP. With 'pins', no
-// HTTP read runs. deployments, dependencies, workspaceLaunches, projectLaunches and one of
-// runnerImages and nodeImages are required: such a member that is absent or null is a pin
-// source that did not answer, so the plan is not executable and the sweep aborts and deletes
-// nothing. Other members of 'pins' are ignored.
+// 'pins' (or with it null) the service reads four of them over HTTP (qits-deployments,
+// qits-maintenance, qits-workspaces, qits-projects), and nobody names the images in use on
+// the nodes: the plan is then never executable, and the sweep aborts and deletes nothing.
+// With 'pins', no HTTP read runs. deployments, dependencies, workspaceLaunches,
+// projectLaunches and one of runnerImages and nodeImages are required: such a member that is
+// absent or null is a pin source that did not answer, so the plan is not executable and the
+// sweep aborts and deletes nothing. Other members of 'pins' are ignored.
 type GcSuppliedPins = json.RawMessage
 
 // GcPinSource is the document's schema.

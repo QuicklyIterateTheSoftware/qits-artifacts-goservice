@@ -47,13 +47,13 @@ type Reader struct {
 
 // NewReader builds the reader of one service instance.
 //
-// The five HTTP reads go through the platform's outbound transport (httpx):
+// The four HTTP reads go through the platform's outbound transport (httpx):
 // it adds the platform headers and the service's own bearer from d.Tokens.
 // With no token source the request has no Authorization header; the edge
 // then answers 401 and that source fails the run closed.
 //
 // The transport sends the bearer only to https hosts under the platform
-// domain and to the origins of the five configured base URLs. A base URL is
+// domain and to the origins of the four configured base URLs. A base URL is
 // the operator's setting and names a platform service, so its origin may get
 // the bearer (the Java service sends it to whatever is configured).
 //
@@ -64,7 +64,7 @@ func NewReader(d *app.Deps, s settings.Settings) *Reader {
 	if d.Tokens != nil {
 		transport.Tokens = d.Tokens
 	}
-	for _, source := range []settings.PinSource{s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System} {
+	for _, source := range []settings.PinSource{s.Deployments, s.Maintenance, s.Workspaces, s.Projects} {
 		if u, err := url.Parse(source.BaseURL); err == nil && u.Host != "" {
 			transport.AllowedHosts = append(transport.AllowedHosts, u.Scheme+"://"+u.Host)
 		}
@@ -92,10 +92,15 @@ type origin struct {
 // missing member is a failed source. The baselines are the exception: they
 // are optional, and only a request brings them.
 //
+// Without supplied documents the answer is never complete (qits-6007): only a
+// request names the images in use on the nodes, so that source has failed
+// before anything is read. Such a run reports what the other four say and
+// deletes nothing.
+//
 // Read never fails. A source that did not answer is in Pins.Failures and in
-// its Source entry (Answered false), and its keep sets are empty. All five
+// its Source entry (Answered false), and its keep sets are empty. All
 // sources are always asked, in the order deployments, maintenance,
-// workspaces, projects, system: a run that stopped at the first failure
+// workspaces, projects, and the images in use: a run that stopped at the first failure
 // would hide the others.
 func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 	fetched := func(service string, source settings.PinSource, suffix string) origin {
@@ -115,7 +120,6 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		maintenance = fetched(serviceMaintenance, r.settings.Maintenance, "/pins")
 		workspaces = fetched(serviceWorkspaces, r.settings.Workspaces, "/pins")
 		projects = fetched(serviceProjects, r.settings.Projects, "/pins")
-		system = fetched(serviceSystem, r.settings.System, "/pins")
 	} else {
 		deployments = given(serviceDeployments, supplied.Deployments, "deployments")
 		maintenance = given(serviceMaintenance, supplied.Dependencies, "dependencies")
@@ -200,22 +204,31 @@ func (r *Reader) Read(ctx context.Context, supplied *Supplied) *Pins {
 		}
 		return outcome, len(pins) + len(digests), append(sorted(p.RunnerImages), sorted(p.DigestsInUse)...), nil
 	}
+	if supplied == nil {
+		// Never leave this source out: it is what makes such a run delete nothing.
+		r.foldNodeImages(p, origin{name: serviceNodes, document: func() (any, error) { return nil, errOnlySupplied }})
+		return p
+	}
 	// A caller that sends the images of the nodes may leave out the runner
 	// images (qits-5958). Without both, nobody said what is in use.
-	if supplied == nil || supplied.RunnerImages != nil || supplied.NodeImages == nil {
+	if supplied.RunnerImages != nil || supplied.NodeImages == nil {
 		r.fold(p, system, "runner image pins", runnerImages)
 	}
-	if supplied != nil && supplied.NodeImages != nil {
+	if supplied.NodeImages != nil {
 		r.foldNodeImages(p, given(serviceNodes, supplied.NodeImages, "nodeImages"))
 	}
 
 	// The baselines come with the request or not at all: no HTTP read here
 	// asks the git host.
-	if supplied != nil && supplied.Baselines != nil {
+	if supplied.Baselines != nil {
 		r.readBaselines(p, supplied.Baselines)
 	}
 	return p
 }
+
+// errOnlySupplied is why a run without supplied documents deletes nothing.
+var errOnlySupplied = errors.New("only a request names the images in use on the nodes (the member 'nodeImages' of 'pins')," +
+	" and this one brought no pins; without them nothing is deleted")
 
 // foldNodeImages folds the images of the nodes (qits-5958). They only come
 // with a request: no HTTP read here asks nodes-control. A list without any

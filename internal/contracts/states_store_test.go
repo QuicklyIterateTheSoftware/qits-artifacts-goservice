@@ -63,7 +63,7 @@ func init() {
 
 	stRegister("a registry whose pin sources do not answer", stNoParams, stTwoDaemonVersions)
 	states.NeedsFamily("a registry whose pin sources do not answer", "gc",
-		"the test service must have pin source URLs that do not answer (Java: all five at localhost:1; four since qits-ci retired, five again with qits-system's runner images, qits-4786)")
+		"the test service must have pin source URLs that do not answer (all four at localhost:1)")
 
 	stRegister("a repository with unpinned identities", func() map[string]string {
 		return map[string]string{"daemon": stDaemon, "repository": stRepoDaemons}

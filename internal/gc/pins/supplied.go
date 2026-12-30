@@ -46,7 +46,8 @@ const suppliedOrigin = "the supplied document"
 // ParseSupplied reads the body of a GC POST.
 //
 // Absent, empty, whitespace, JSON null, an object without "pins" or with
-// "pins": null give (nil, nil): the service reads the pins over HTTP. A
+// "pins": null give (nil, nil): the service reads four sources over HTTP and
+// the run deletes nothing, as none of them names the images in use. A
 // "pins" object gives the supplied documents, and then no HTTP read runs.
 //
 // Anything else is an error. Its text is only the end of the Java sentence,

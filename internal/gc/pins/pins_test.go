@@ -68,7 +68,7 @@ const (
 	closed = "http://127.0.0.1:1"
 )
 
-// documents are the five documents of one run. absent in a member means: not
+// documents are the documents of one run; runnerImages only comes supplied. absent in a member means: not
 // supplied (supplied mode), or a service nothing listens at (fetch mode).
 type documents struct {
 	deployments, dependencies, workspaceLaunches, projectLaunches, runnerImages string
@@ -130,30 +130,50 @@ func (noToken) Token(context.Context) (string, error) {
 	return "", errors.New("the idp is out of reach")
 }
 
-// reader builds a reader over the five base URLs (deployments,
-// maintenance, workspaces, projects, system), with no token source.
-func reader(urls [5]string) *Reader { return readerWith(nil, urls) }
+// reader builds a reader over the four base URLs (deployments,
+// maintenance, workspaces, projects), with no token source.
+func reader(urls [4]string) *Reader { return readerWith(nil, urls) }
 
-func readerWith(tokens app.TokenSource, urls [5]string) *Reader {
+func readerWith(tokens app.TokenSource, urls [4]string) *Reader {
 	source := func(base string) settings.PinSource {
 		return settings.PinSource{BaseURL: base, Timeout: 5 * time.Second}
 	}
 	s := settings.Defaults("example.org")
-	s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System = source(urls[0]), source(urls[1]), source(urls[2]), source(urls[3]), source(urls[4])
+	s.Deployments, s.Maintenance, s.Workspaces, s.Projects = source(urls[0]), source(urls[1]), source(urls[2]), source(urls[3])
 	return NewReader(&app.Deps{Tokens: tokens}, s)
 }
 
-// fetch reads the documents over HTTP, each from a stub of its own.
+// nobodySaid is the failure of every run without supplied pins (qits-6007).
+const nobodySaid = "nodes-control node images: IllegalStateException: only a request names the images in use on the nodes" +
+	" (the member 'nodeImages' of 'pins'), and this one brought no pins; without them nothing is deleted"
+
+// readWithoutPins is a run without supplied pins. It checks that the run is
+// incomplete because nobody named the images in use, and returns the pins
+// without that source, so that a test can judge the four that were read.
+func readWithoutPins(t *testing.T, ctx context.Context, r *Reader) *Pins {
+	t.Helper()
+	p := r.Read(ctx, nil)
+	last := len(p.Sources) - 1
+	if p.Complete() || last != 4 || p.Sources[last].Source != "nodes-control" || p.Sources[last].Answered ||
+		p.Sources[last].URL != "" || p.Failures[len(p.Failures)-1] != nobodySaid {
+		t.Fatalf("a run without supplied pins has to be incomplete: %q %+v", p.Failures, p.Sources)
+	}
+	p.Failures, p.Sources = p.Failures[:len(p.Failures)-1], p.Sources[:last]
+	return p
+}
+
+// fetch reads the documents over HTTP, each from a stub of its own. There is
+// none for the runner images.
 func (d documents) fetch(t *testing.T) *Pins {
 	t.Helper()
-	var urls [5]string
-	for i, doc := range []string{d.deployments, d.dependencies, d.workspaceLaunches, d.projectLaunches, d.runnerImages} {
+	var urls [4]string
+	for i, doc := range []string{d.deployments, d.dependencies, d.workspaceLaunches, d.projectLaunches} {
 		urls[i] = closed
 		if doc != absent {
 			urls[i] = serve(t, doc).URL
 		}
 	}
-	return reader(urls).Read(context.Background(), nil)
+	return readWithoutPins(t, context.Background(), reader(urls))
 }
 
 func source(t *testing.T, p *Pins, name string) Source {
@@ -188,31 +208,42 @@ func contains(t *testing.T, text string, parts ...string) {
 	}
 }
 
+// read reads the documents as supplied ones.
+func (d documents) read() *Pins {
+	return reader([4]string{closed, closed, closed, closed}).Read(context.Background(), d.supplied())
+}
+
 // bothWays runs check on the documents supplied and on the same documents
 // fetched: the fold is one, whoever produced the documents. prefix is
 // "supplied: " or "".
 func bothWays(t *testing.T, d documents, check func(t *testing.T, p *Pins, prefix string)) {
 	t.Helper()
 	t.Run("supplied", func(t *testing.T) {
-		check(t, reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), d.supplied()), suppliedPrefix)
+		check(t, d.read(), suppliedPrefix)
 	})
 	t.Run("fetched", func(t *testing.T) { check(t, d.fetch(t), "") })
+}
+
+// onlySupplied is bothWays for the runner images, which nobody fetches.
+func onlySupplied(t *testing.T, d documents, check func(t *testing.T, p *Pins, prefix string)) {
+	t.Helper()
+	check(t, d.read(), suppliedPrefix)
 }
 
 // --- GcPinsTest ---------------------------------------------------------------------------------
 
 // GcPinsTest.everyPinSourceFailingIsReportedRatherThanThrown
 func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
-	p := reader([5]string{
-		closed + "/deployments/api", closed + "/maintenance/api", closed + "/workspaces/api", closed + "/projects/api", closed + "/system/api",
-	}).Read(context.Background(), nil)
+	p := readWithoutPins(t, context.Background(), reader([4]string{
+		closed + "/deployments/api", closed + "/maintenance/api", closed + "/workspaces/api", closed + "/projects/api",
+	}))
 
 	if p.Complete() {
 		t.Fatal("complete with no source in reach")
 	}
-	equal(t, "failures", len(p.Failures), 5)
-	contains(t, p.WhyIncomplete(), "qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system")
-	equal(t, "sources", len(p.Sources), 5)
+	equal(t, "failures", len(p.Failures), 4)
+	contains(t, p.WhyIncomplete(), "qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects")
+	equal(t, "sources", len(p.Sources), 4)
 
 	cd := source(t, p, "qits-platform-deployments")
 	equal(t, "answered", cd.Answered, false)
@@ -223,7 +254,6 @@ func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
 	equal(t, "maintenance url", source(t, p, "qits-platform-maintenance").URL, closed+"/maintenance/api/pins")
 	equal(t, "workspaces url", source(t, p, "qits-workspaces").URL, closed+"/workspaces/api/pins")
 	equal(t, "projects url", source(t, p, "qits-projects").URL, closed+"/projects/api/pins")
-	equal(t, "system url", source(t, p, "qits-system").URL, closed+"/system/api/pins")
 
 	// The whole failure sentence: source, kind, the Java exception name, the
 	// reader's sentence with the URL.
@@ -232,7 +262,6 @@ func TestEveryPinSourceFailingIsReportedRatherThanThrown(t *testing.T) {
 		"qits-platform-maintenance dependency pins: IllegalStateException: qits-platform-maintenance unreachable at " + closed + "/maintenance/api/pins: ",
 		"qits-workspaces launch pins: IllegalStateException: qits-workspaces unreachable at " + closed + "/workspaces/api/pins: ",
 		"qits-projects launch pins: IllegalStateException: qits-projects unreachable at " + closed + "/projects/api/pins: ",
-		"qits-system runner image pins: IllegalStateException: qits-system unreachable at " + closed + "/system/api/pins: ",
 	} {
 		if !strings.HasPrefix(p.Failures[i], want) || !strings.Contains(p.Failures[i], "connection refused") {
 			t.Errorf("failure %d is %q, want it to start with %q and name the refused connection", i, p.Failures[i], want)
@@ -403,8 +432,12 @@ func TestTheSmallestAnswersAreComplete(t *testing.T) {
 		if !p.Complete() {
 			t.Fatal(p.WhyIncomplete())
 		}
-		equal(t, "sources", len(p.Sources), 5)
-		for i, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"} {
+		names := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"}
+		if prefix == suppliedPrefix {
+			names = append(names, "qits-system")
+		}
+		equal(t, "sources", len(p.Sources), len(names))
+		for i, name := range names {
 			equal(t, "order", p.Sources[i].Source, prefix+name)
 		}
 		equal(t, "failures are empty, not nil", p.Failures, []string{})
@@ -416,7 +449,7 @@ func TestTheSmallestAnswersAreComplete(t *testing.T) {
 // GcSuppliedPinsTest.suppliedDocumentsProduceTheSameKeepsAsFetchedOnes
 func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 	fetched := all().fetch(t)
-	supplied := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), all().supplied())
+	supplied := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), all().supplied())
 
 	if !supplied.Complete() || !fetched.Complete() {
 		t.Fatal(supplied.WhyIncomplete(), fetched.WhyIncomplete())
@@ -429,14 +462,13 @@ func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 	equal(t, "go", supplied.GoDependencies, fetched.GoDependencies)
 	equal(t, "workspaces", supplied.WorkspaceLaunchImages, fetched.WorkspaceLaunchImages)
 	equal(t, "projects", supplied.ProjectLaunchImages, fetched.ProjectLaunchImages)
-	equal(t, "runners", supplied.RunnerImages, fetched.RunnerImages)
 	equal(t, "cd", supplied.PinsImageTag("qits-artifacts", "bbbb"), ByCD)
 	equal(t, "manifest", supplied.PinsMavenCoordinate("eu.wohlben.qits:qits-blobstore:2026.903.85122"), ByManifest)
 	equal(t, "carried", supplied.PinsCarriedDaemon("qits-platform-access-cli@2026.917.65806"), ByCarriedDaemon)
 	equal(t, "workspace launch", supplied.PinsWorkspaceLaunchImage("qits/workspace", "2026.903.120000"), ByWorkspaceLaunch)
 	equal(t, "project launch", supplied.PinsProjectLaunchImage("qits/project-agent", "2026.903.090000"), ByProjectLaunch)
 	equal(t, "runner image", supplied.PinsRunnerImage("qits/qits-system-runner-go", "2026.1222.191349"), ByRunnerImage)
-	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"} {
+	for _, name := range []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects"} {
 		f, s := source(t, fetched, name), source(t, supplied, "supplied: "+name)
 		equal(t, name+": the same keeps, whichever way the document came", s.Keeps, f.Keeps)
 		equal(t, name+": the same outcome", s.Outcome, f.Outcome)
@@ -446,7 +478,7 @@ func TestSuppliedDocumentsProduceTheSameKeepsAsFetchedOnes(t *testing.T) {
 
 // GcSuppliedPinsTest.aSuppliedSourceIsNamedAsSuppliedAndReportsNoUrl
 func TestASuppliedSourceIsNamedAsSuppliedAndReportsNoURL(t *testing.T) {
-	p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), all().supplied())
+	p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), all().supplied())
 	cd := source(t, p, "supplied: qits-platform-deployments")
 	equal(t, "answered", cd.Answered, true)
 	equal(t, "pinCount", cd.PinCount, 2)
@@ -457,7 +489,7 @@ func TestASuppliedSourceIsNamedAsSuppliedAndReportsNoURL(t *testing.T) {
 
 // GcSuppliedPinsTest.aMissingMemberIsAnUnansweredSourceRatherThanNothingPinned
 func TestAMissingMemberIsAnUnansweredSource(t *testing.T) {
-	r := reader([5]string{closed, closed, closed, closed, closed})
+	r := reader([4]string{closed, closed, closed, closed})
 	cases := []struct {
 		name    string
 		without func(d *documents)
@@ -546,6 +578,9 @@ func TestAnEmptyPinsArrayIsAnAnswerOnlyWhereThePlatformCanHaveNone(t *testing.T)
 		equal(t, "workspace set", len(p.WorkspaceLaunchImages), 0)
 		equal(t, "projects", source(t, p, prefix+"qits-projects").Answered, true)
 		equal(t, "project set", len(p.ProjectLaunchImages), 0)
+		if prefix != suppliedPrefix {
+			return
+		}
 		// qits-4786: a fleet with no target pins no runner image.
 		r := source(t, p, prefix+"qits-system")
 		equal(t, "runners", r.Answered, true)
@@ -653,7 +688,11 @@ func TestADocumentThisCannotReadIsRefused(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			d := all()
 			c.change(&d)
-			bothWays(t, d, func(t *testing.T, p *Pins, prefix string) {
+			way := bothWays
+			if c.source == "qits-system" {
+				way = onlySupplied
+			}
+			way(t, d, func(t *testing.T, p *Pins, prefix string) {
 				failed := source(t, p, prefix+c.source)
 				origin := suppliedOrigin
 				if prefix == "" {
@@ -713,7 +752,7 @@ func TestParseSupplied(t *testing.T) {
 		t.Fatalf(`ParseSupplied({"pins":{}}) = %v, %v; want supplied mode`, empty, err)
 	}
 	equal(t, "an empty pins object leaves every source unanswered",
-		len(reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), empty).Failures), 5)
+		len(reader([4]string{closed, closed, closed, closed}).Read(context.Background(), empty).Failures), 5)
 
 	// The extra members (an old orchestrator's configuredImages and the
 	// retired qits-ci's ciDaemon) and a member beside "pins" are ignored.
@@ -723,7 +762,7 @@ func TestParseSupplied(t *testing.T) {
 	if err != nil || whole == nil {
 		t.Fatal(whole, err)
 	}
-	p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), whole)
+	p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), whole)
 	if !p.Complete() {
 		t.Fatal(p.WhyIncomplete())
 	}
@@ -745,7 +784,7 @@ func TestParseSupplied(t *testing.T) {
 	if err != nil || older == nil || older.RunnerImages != nil {
 		t.Fatalf("without runnerImages: %+v, %v", older, err)
 	}
-	withoutRunners := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), older)
+	withoutRunners := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), older)
 	equal(t, "without runnerImages", withoutRunners.Failures, []string{"supplied: qits-system runner image pins: IllegalStateException: " +
 		"no 'runnerImages' document was supplied, so this source is unanswered"})
 	equal(t, "without runnerImages, incomplete", withoutRunners.Complete(), false)
@@ -759,9 +798,9 @@ func TestParseSupplied(t *testing.T) {
 
 // With supplied documents no HTTP read runs, also for a member that is missing.
 func TestSuppliedDocumentsNeverMixWithHTTPReads(t *testing.T) {
-	var urls [5]string
+	var urls [4]string
 	var stubs []*stub
-	for i, doc := range []string{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc, runnerImagesDoc} {
+	for i, doc := range []string{deploymentsDoc, dependenciesDoc, workspaceLaunchesDoc, projectLaunchesDoc} {
 		s := serve(t, doc)
 		stubs, urls[i] = append(stubs, s), s.URL
 	}
@@ -792,7 +831,7 @@ func TestDeploymentsEveryApplicationsShasAreRead(t *testing.T) {
 		"2 application pins over 3 image shas — what is serving, and what a rollback would restore")
 }
 
-// The status, transport and body failures of all five readers:
+// The status, transport and body failures of all four readers:
 // CdHttpDeploymentPinsTest.aNon200AndAClosedPortBothRefuseWithTheUrlInTheMessage,
 // MaintenanceHttpDependencyPinsTest.aNon200AndAClosedPortBothRefuseWithTheUrlInTheMessage,
 // WorkspacesHttpLaunchPinsTest.everyRefusalNamesThisServiceAndNotItsTwin,
@@ -803,17 +842,16 @@ func TestEveryReaderRefusesWithItsServiceAndTheURL(t *testing.T) {
 		{"qits-platform-maintenance", "dependency pins", "/pins"},
 		{"qits-workspaces", "launch pins", "/pins"},
 		{"qits-projects", "launch pins", "/pins"},
-		{"qits-system", "runner image pins", "/pins"},
 	}
-	good := []string{oneDeployment, oneDependency, noPins, noPins, noPins}
+	good := []string{oneDeployment, oneDependency, noPins, noPins}
 	// read reads with source i at base and the others answering.
 	read := func(t *testing.T, i int, base string) (*Pins, string) {
-		var urls [5]string
+		var urls [4]string
 		for j := range urls {
 			urls[j] = serve(t, good[j]).URL
 		}
 		urls[i] = base
-		return reader(urls).Read(context.Background(), nil), base + readers[i].suffix
+		return readWithoutPins(t, context.Background(), reader(urls)), base + readers[i].suffix
 	}
 	for i, r := range readers {
 		prefix := r.service + " " + r.kind + ": IllegalStateException: "
@@ -878,15 +916,15 @@ func TestAReadIsBoundedByTheSourcesTimeout(t *testing.T) {
 
 	s := settings.Defaults("example.org")
 	fast := settings.PinSource{BaseURL: slow.URL, Timeout: 50 * time.Millisecond}
-	s.Deployments, s.Maintenance, s.Workspaces, s.Projects, s.System = fast, fast, fast, fast, fast
+	s.Deployments, s.Maintenance, s.Workspaces, s.Projects = fast, fast, fast, fast
 	r := NewReader(&app.Deps{}, s)
 
 	started := time.Now()
-	p := r.Read(context.Background(), nil)
+	p := readWithoutPins(t, context.Background(), r)
 	if took := time.Since(started); took > 3*time.Second {
-		t.Errorf("five reads with a 50 ms limit took %s", took)
+		t.Errorf("four reads with a 50 ms limit took %s", took)
 	}
-	equal(t, "failures", len(p.Failures), 5)
+	equal(t, "failures", len(p.Failures), 4)
 	want := "qits-platform-maintenance dependency pins: IllegalStateException: qits-platform-maintenance unreachable at " + slow.URL + "/pins: "
 	if !strings.HasPrefix(p.Failures[1], want) || !strings.Contains(p.Failures[1], "deadline exceeded") {
 		t.Errorf("the failure is %q, want %q and the deadline", p.Failures[1], want)
@@ -894,20 +932,20 @@ func TestAReadIsBoundedByTheSourcesTimeout(t *testing.T) {
 
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	p = r.Read(cancelled, nil)
+	p = readWithoutPins(t, cancelled, r)
 	equal(t, "an interrupted read", p.Failures[1], "qits-platform-maintenance dependency pins: IllegalStateException: interrupted while reading "+slow.URL+"/pins")
 }
 
 // Every source is asked, so one outage never hides another.
 func TestEverySourceIsAskedSoOneOutageNeverHidesAnother(t *testing.T) {
-	var urls [5]string
+	var urls [4]string
 	var stubs []*stub
 	for i := range urls {
 		s := answer(t, http.StatusServiceUnavailable, "down")
 		stubs, urls[i] = append(stubs, s), s.URL
 	}
-	p := reader(urls).Read(context.Background(), nil)
-	equal(t, "failures", len(p.Failures), 5)
+	p := readWithoutPins(t, context.Background(), reader(urls))
+	equal(t, "failures", len(p.Failures), 4)
 	for i, s := range stubs {
 		equal(t, "source "+count(i)+" was asked once", len(s.authorizations), 1)
 	}
@@ -1021,7 +1059,7 @@ func TestEveryReaderPresentsTheBearer(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var urls [5]string
+			var urls [4]string
 			var stubs []*stub
 			for i := range urls {
 				s := serve(t, "{}")
@@ -1037,8 +1075,8 @@ func TestEveryReaderPresentsTheBearer(t *testing.T) {
 	// goes out, and the source is unanswered.
 	t.Run("a token source that fails", func(t *testing.T) {
 		s := serve(t, oneDeployment)
-		p := readerWith(noToken{}, [5]string{s.URL, s.URL, s.URL, s.URL, s.URL}).Read(context.Background(), nil)
-		equal(t, "failures", len(p.Failures), 5)
+		p := readWithoutPins(t, context.Background(), readerWith(noToken{}, [4]string{s.URL, s.URL, s.URL, s.URL}))
+		equal(t, "failures", len(p.Failures), 4)
 		contains(t, p.Failures[0], "qits-platform-deployments unreachable at "+s.URL+"/pins: ", "the idp is out of reach")
 		equal(t, "requests", len(s.authorizations), 0)
 	})
@@ -1050,13 +1088,13 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 	elsewhere := serve(t, oneDeployment)
 	redirect := httptest.NewServer(http.RedirectHandler(elsewhere.URL+"/pins", http.StatusFound))
 	defer redirect.Close()
-	good := []string{oneDeployment, oneDependency, noPins, noPins, noPins}
-	var urls [5]string
+	good := []string{oneDeployment, oneDependency, noPins, noPins}
+	var urls [4]string
 	for i := range urls {
 		urls[i] = serve(t, good[i]).URL
 	}
 	urls[0] = redirect.URL
-	p := readerWith(staticToken("minted-token"), urls).Read(context.Background(), nil)
+	p := readWithoutPins(t, context.Background(), readerWith(staticToken("minted-token"), urls))
 	equal(t, "failures", p.Failures, []string{
 		"qits-platform-deployments deployment pins: IllegalStateException: qits-platform-deployments answered 302 for " + redirect.URL + "/pins"})
 	equal(t, "requests to the redirect's target", len(elsewhere.authorizations), 0)
@@ -1145,7 +1183,7 @@ func TestTheGoldenMastersOfSuppliedPins(t *testing.T) {
 				if err != nil || supplied == nil {
 					t.Fatalf("the recorded request body: %v, %v", supplied, err)
 				}
-				p := reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), supplied)
+				p := reader([4]string{closed, closed, closed, closed}).Read(context.Background(), supplied)
 				equal(t, "sources", len(p.Sources), len(rec.Pins))
 				for i, r := range rec.Pins {
 					got := p.Sources[i]
@@ -1201,7 +1239,7 @@ func TestRunnerImagePinsAreRead(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			d := answering()
 			d.runnerImages = c.doc
-			bothWays(t, d, func(t *testing.T, p *Pins, prefix string) {
+			onlySupplied(t, d, func(t *testing.T, p *Pins, prefix string) {
 				if !p.Complete() {
 					t.Fatal(p.WhyIncomplete())
 				}
@@ -1229,7 +1267,7 @@ func TestDigestsInUseAreRead(t *testing.T) {
 	  {"image":"qits/workspace","digest":"` + b + `","targets":["lab"]},
 	  {"image":"qits/build-images/release-tools","digest":"` + a + `"},
 	  {"image":"qits/workspace","digest":"` + b + `"}]}`
-	bothWays(t, d, func(t *testing.T, p *Pins, prefix string) {
+	onlySupplied(t, d, func(t *testing.T, p *Pins, prefix string) {
 		if !p.Complete() {
 			t.Fatal(p.WhyIncomplete())
 		}
@@ -1252,7 +1290,7 @@ func TestDigestsInUseAreRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d.runnerImages = `{"pins":[{"image":"qits/workspace","version":"1"}],"digests":` + digests + `}`
-			bothWays(t, d, func(t *testing.T, p *Pins, _ string) {
+			onlySupplied(t, d, func(t *testing.T, p *Pins, _ string) {
 				equal(t, "complete", p.Complete(), false)
 				equal(t, "nothing half-folded", len(p.RunnerImages)+len(p.DigestsInUse), 0)
 			})

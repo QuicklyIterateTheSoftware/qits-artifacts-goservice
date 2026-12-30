@@ -295,8 +295,9 @@ qits-system goes (qits-5346).
 - **A digest here keeps its tags too**, in every repository: a node tells one name of an image that has
   several. The digests of `runnerImages` still keep no tag.
 - **A list without any image is refused.** It means that nobody has looked yet.
-- **Only a request brings it.** A `GET` of the plan, or a `POST` without pins, still asks qits-system, and
-  is not executable without it.
+- **Only a request brings it.** A `GET` of the plan, or a `POST` without pins, asks nobody for the images in
+  use (qits-6007). It names `nodes-control` as unanswered, so the plan is never executable and the sweep
+  deletes nothing. A preview that counts is the orchestrator's dry run.
 - A version from before this one ignores the member, so it deletes nothing for a caller that sends only this one.
 
 ## Migrations

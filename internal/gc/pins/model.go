@@ -1,8 +1,9 @@
 // Package pins is what the platform still needs from this store: the pins of
 // one GC run (java-surface.md, Part 16 sections 3 and 4).
 //
-// A run reads the five sources once: from the documents in the request
-// (supplied mode) or over HTTP (fetch mode), never both. One source that
+// A run reads its sources once: from the documents in the request (supplied
+// mode) or over HTTP (fetch mode), never both. In fetch mode nobody names the
+// images in use on the nodes, so that pin set is never complete (qits-6007). One source that
 // does not answer makes the pins incomplete, and an incomplete run deletes
 // nothing.
 package pins
@@ -85,9 +86,9 @@ type Pins struct {
 	Baselines *Baselines
 	// Failures: one sentence per source that did not answer.
 	Failures []string
-	// Sources: the five sources, in the order deployments, maintenance,
-	// workspaces, projects, system; then nodes-control, when its images were
-	// sent (system is left out when only they were), and the git host, when
+	// Sources: in the order deployments, maintenance, workspaces, projects,
+	// system (only when the document came in the request); then nodes-control, when its images were
+	// sent or no pins were (system is left out when only they were), and the git host, when
 	// baselines were sent.
 	Sources []Source
 }

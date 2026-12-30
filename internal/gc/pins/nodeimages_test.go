@@ -22,7 +22,7 @@ func readNodeImages(t *testing.T, runnerImages, nodeImages string) *Pins {
 	if nodeImages != "" {
 		d.NodeImages = json.RawMessage(nodeImages)
 	}
-	return reader([5]string{closed, closed, closed, closed, closed}).Read(context.Background(), d)
+	return reader([4]string{closed, closed, closed, closed}).Read(context.Background(), d)
 }
 
 // qits-5958: the images of the nodes are enough without the runner images, and with both, both count.

@@ -6,9 +6,10 @@
 //	POST      /artifacts/api/gc/sweep          the sweep
 //
 // A POST may carry the pins of the platform ({"pins":{...}}, what
-// qits-orchestrator sends); without them the service reads its five pin
-// sources itself: qits-deployments, qits-maintenance, qits-workspaces,
-// qits-projects and qits-system (the runner images, qits-4786). Only the
+// qits-orchestrator sends); without them the service reads four pin
+// sources itself: qits-deployments, qits-maintenance, qits-workspaces and
+// qits-projects. Nobody then names the images in use on the nodes, so such a
+// plan is never executable and such a sweep deletes nothing (qits-6007). Only the
 // request can bring the sixth pin, the git host's test baselines (qits-5380);
 // without it ci-baselines keeps everything. A pin
 // source that does not answer is never an HTTP error: the plan says executable:false and the sweep says "aborted", both with 200.
@@ -16,7 +17,7 @@
 // The parts:
 //
 //	settings    the configuration
-//	pins        the pins of a run: the five sources, supplied or read over HTTP
+//	pins        the pins of a run, supplied or read over HTTP
 //	engine      the one retention rule, and the seam of a repository type
 //	<type>gc    one adapter per type on the engine, with its keep closure
 //	this        the planner, the sweep, the orphan sweep, the reports, the routes

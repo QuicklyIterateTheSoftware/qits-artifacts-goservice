@@ -51,10 +51,9 @@ type Settings struct {
 	Grace time.Duration
 	// Types is the configuration per type, by wire name ("oci-images").
 	Types map[string]TypeEntry
-	// The five pin sources. qits-ci's daemon pin was the fifth until qits-ci
-	// retired (qits-3878); qits-system's runner image pins are the fifth
-	// since qits-4786.
-	Deployments, Maintenance, Workspaces, Projects, System PinSource
+	// The four pin sources a run without supplied pins reads. The images in use
+	// on the nodes only come with a request (qits-6007).
+	Deployments, Maintenance, Workspaces, Projects PinSource
 	// GoModulePrefix is the prefix of the platform's own Go modules
 	// (config.Config.GoModulePrefix). The SBOM keep rule maps a Go SBOM to a module with it.
 	// Empty: no Go module counts as present.
@@ -82,7 +81,7 @@ func Defaults(domain string) Settings {
 			"ci-screenshots": {Strategy: Excluded}, "ci-videos": {Strategy: Excluded}, "ci-baselines": {Strategy: Pinned},
 		},
 		Deployments: source("deployments"), Maintenance: source("maintenance"),
-		Workspaces: source("workspaces"), Projects: source("projects"), System: source("system"),
+		Workspaces: source("workspaces"), Projects: source("projects"),
 	}
 	if domain != "" {
 		s.GoModulePrefix = "qits." + domain
@@ -110,7 +109,7 @@ func FromEnv(domain, goModulePrefix string) (Settings, error) {
 	for _, p := range []struct {
 		key string
 		at  *PinSource
-	}{{"CD", &s.Deployments}, {"MAINTENANCE", &s.Maintenance}, {"WORKSPACES", &s.Workspaces}, {"PROJECTS", &s.Projects}, {"SYSTEM", &s.System}} {
+	}{{"CD", &s.Deployments}, {"MAINTENANCE", &s.Maintenance}, {"WORKSPACES", &s.Workspaces}, {"PROJECTS", &s.Projects}} {
 		if v := env("QITS_ARTIFACTS_GC_PINS_" + p.key + "_BASE_URL"); v != "" {
 			p.at.BaseURL = strings.TrimRight(v, "/")
 		}

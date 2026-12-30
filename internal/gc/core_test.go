@@ -32,9 +32,9 @@ const suppliedPins = `{"pins":{` +
 	`"projectLaunches":{"generatedAt":"2026-09-05T06:00:00Z","pins":[{"image":"qits/project-agent","version":"2026.903.090000","launches":"agent"}]},` +
 	`"runnerImages":{"generatedAt":"2026-12-22T22:00:00Z","pins":[{"image":"qits/qits-system-runner-go","version":"2026.1222.191349","targets":[{"name":"qits-laptop","reason":"PINNED"}]}]}}}`
 
-// unanswered points the five pin sources at an address nothing listens on.
+// unanswered points the four pin sources at an address nothing listens on.
 func unanswered(s *settings.Settings) {
-	for _, source := range []*settings.PinSource{&s.Deployments, &s.Maintenance, &s.Workspaces, &s.Projects, &s.System} {
+	for _, source := range []*settings.PinSource{&s.Deployments, &s.Maintenance, &s.Workspaces, &s.Projects} {
 		source.BaseURL = "http://127.0.0.1:1/api"
 		source.Timeout = 2 * time.Second
 	}
@@ -366,7 +366,7 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	env, _ := start(t, testkit.Options{}, nil, func(d *app.Deps, s settings.Settings) []strategy {
 		return append(ciStrategies(d, s), fakeStrategy{t: repositories.Docs, class: "DocsGcStrategy", pinned: true, calls: &calls})
 	})
-	// Fetch mode: no body. All five readers fail.
+	// Fetch mode: no body. All four readers fail, and nobody names the images in use.
 	res, body := env.Request(t, "GET", "/artifacts/api/gc/plan", env.Idp.Agent(t), "")
 	if res.StatusCode != 200 {
 		t.Fatalf("GET plan: %d %s", res.StatusCode, body)
@@ -375,9 +375,9 @@ func TestPinSourcesThatDoNotAnswerFailClosed(t *testing.T) {
 	if plan.Executable || plan.Summary.Executable || len(plan.PinFailures) != 5 || len(plan.Pins) != 5 {
 		t.Fatalf("plan: %+v", plan)
 	}
-	wantSources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "qits-system"}
+	wantSources := []string{"qits-platform-deployments", "qits-platform-maintenance", "qits-workspaces", "qits-projects", "nodes-control"}
 	for i, source := range plan.Pins {
-		if source.Source != wantSources[i] || source.Answered || len(source.Keeps) != 0 || !strings.HasPrefix(source.URL, "http://127.0.0.1:1/api/") {
+		if source.Source != wantSources[i] || source.Answered || len(source.Keeps) != 0 || strings.HasPrefix(source.URL, "http://127.0.0.1:1/api/") != (i < 4) {
 			t.Errorf("source %d: %+v", i, source)
 		}
 	}

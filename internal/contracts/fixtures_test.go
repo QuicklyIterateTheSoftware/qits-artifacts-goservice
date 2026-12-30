@@ -1010,9 +1010,10 @@ func TestFixturesStatesAndParams(t *testing.T) {
 	// The Java service's 54, the two inventory states, the apk state and the
 	// eight mirror states and the six excluded-calls contracts states of
 	// this service, and the runner image state of qits-4786
-	// and the baseline state of qits-5380, and the two list states of qits-5507.
-	if len(index.States) != 75 {
-		t.Errorf("the index has %d states, want 75", len(index.States))
+	// and the baseline state of qits-5380, and the two list states of qits-5507,
+	// and the state of qits-5958 with the images of the nodes.
+	if len(index.States) != 76 {
+		t.Errorf("the index has %d states, want 76", len(index.States))
 	}
 	registered := map[string]bool{}
 	for _, name := range states.Names() {

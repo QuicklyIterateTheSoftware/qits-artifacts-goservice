@@ -230,6 +230,23 @@ func TestPlans(t *testing.T) {
 			pins: carrying(cli + "@2026.901.10"), wantDead: []string{ci + "@2026.901.10"},
 		},
 		{
+			name: "aDetachedSignatureInheritsItsCompanionBinariesCarrierPin",
+			rows: []row{
+				{cli, "2026.901.10", 400, never}, {cli, "2026.917.20", 200, never}, {cli, "2026.918.30", 100, never},
+				{cli + ".sig", "2026.901.10", 400, never}, {cli + ".sig", "2026.917.20", 200, never}, {cli + ".sig", "2026.918.30", 100, never},
+				{ci + ".sig", "2026.901.10", 400, never}, {ci + ".sig", "2026.917.20", 200, never}, {ci + ".sig", "2026.918.30", 100, never},
+			},
+			pins:     carrying(cli + "@2026.901.10"),
+			wantDead: []string{ci + ".sig@2026.901.10"},
+			wantKept: map[string]string{
+				cli + "@2026.901.10":          pins.ByCarriedDaemon,
+				cli + ".sig@2026.901.10":      pins.ByCarriedDaemon,
+				cli + ".sig@2026.918.30":      engine.KeptRelease,
+				ci + ".sig@2026.917.20":       engine.KeptRelease,
+				ci + ".sig@2026.918.30":       engine.KeptRelease,
+			},
+		},
+		{
 			name: "aDaemonNobodyLaunchesIsNotSavedByAnotherDaemonsReleases",
 			rows: []row{{ci, "2026.601.10", 400, never}, {ci, "2026.701.20", 300, never}, {"qits-workspace-daemon", "2026.101.1", 600, never}},
 			pins: pins.None(), wantDead: []string{},

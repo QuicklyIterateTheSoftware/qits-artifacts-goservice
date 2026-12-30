@@ -113,10 +113,19 @@ func split(identity string) (name, version string, ok bool) {
 
 // PinnedBy returns the keeps of this type: a carried daemon. The identity
 // goes to the check as it is: the maintenance pins spell "<name>@<version>"
-// the same way.
+// the same way. A detached signature "<name>.sig@<version>" also inherits
+// the pin of its companion binary "<name>@<version>".
 func (a *Adapter) PinnedBy(_ context.Context, _ []engine.Candidate, p *pins.Pins) (engine.Pinned, error) {
 	return func(c engine.Candidate) string {
-		return p.PinsCarriedDaemon(c.Identity)
+		if rule := p.PinsCarriedDaemon(c.Identity); rule != "" {
+			return rule
+		}
+		if name, version, ok := split(c.Identity); ok && strings.HasSuffix(name, ".sig") {
+			if base := strings.TrimSuffix(name, ".sig"); base != "" {
+				return p.PinsCarriedDaemon(base + at + version)
+			}
+		}
+		return ""
 	}, nil
 }
 

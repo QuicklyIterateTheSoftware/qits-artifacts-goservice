@@ -27,7 +27,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/ingress"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/memlimit"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/server"
 	"qits.wohlben.eu/qits-artifacts-goservice/migrations"
 	"qits.wohlben.eu/qits-eventstream-golib"
@@ -273,7 +272,7 @@ var publicClaimWait = 25 * time.Second
 
 // publicPrefixes are what is public, as .config/qits/endpoints.yml declares
 // it.
-var publicPrefixes = []string{apk.PublicPrefix, daemons.PublicPrefix, daemons.QitsPrefix, oci.PublicPrefix}
+var publicPrefixes = []string{apk.PublicPrefix, daemons.PublicPrefix, daemons.QitsPrefix}
 
 // A variable so that a test sees what the public ingress is given.
 var servePublicIngress = publicclaim.ServeIngress
@@ -307,11 +306,10 @@ func startPublicClaim(ctx context.Context, tokens trust.TokenSource, d *app.Deps
 }
 
 // publicHandler routes what the claim receives by prefix: the APK store's
-// public routes, the listed public daemons and the one public image, the
-// network-access companion (qits-2749). Nothing else is served: the claim's
-// handler is not the service's own mux.
+// public routes and the listed public daemons. Nothing else is served: the
+// claim's handler is not the service's own mux.
 func publicHandler(d *app.Deps) http.Handler {
-	apkPublic, cliPublic, companionPublic := apk.Public(d), daemons.Public(d), oci.Public(d)
+	apkPublic, cliPublic := apk.Public(d), daemons.Public(d)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
@@ -319,8 +317,6 @@ func publicHandler(d *app.Deps) http.Handler {
 			apkPublic.ServeHTTP(w, r)
 		case strings.HasPrefix(path, daemons.PublicPrefix+"/"):
 			cliPublic.ServeHTTP(w, r)
-		case strings.HasPrefix(path, oci.PublicPrefix+"/"):
-			companionPublic.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}

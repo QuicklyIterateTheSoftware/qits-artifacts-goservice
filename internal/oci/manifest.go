@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -21,6 +22,10 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/releaseorigin"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 )
+
+// releaseTag is a release coordinate, <year>.<month><day>.<time>: the tags
+// the platform's releases push.
+var releaseTag = regexp.MustCompile(`^\d{4}\.\d{1,4}\.\d+$`)
 
 // The values of the source column.
 const (

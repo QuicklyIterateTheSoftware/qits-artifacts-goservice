@@ -19,7 +19,6 @@ import (
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/apk"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/daemons"
-	"qits.wohlben.eu/qits-artifacts-goservice/internal/oci"
 	"qits.wohlben.eu/qits-integrations-golib/publicclaim"
 )
 
@@ -154,7 +153,7 @@ func TestTheDeclarationMatchesTheCode(t *testing.T) {
 	for _, e := range declared.Endpoints {
 		endpoints[e.HTTPS] = e.Access
 	}
-	want := map[string]string{apk.PublicPrefix: "open", daemons.PublicPrefix: "open", daemons.QitsPrefix: "key", oci.PublicPrefix: "key"}
+	want := map[string]string{apk.PublicPrefix: "open", daemons.PublicPrefix: "open", daemons.QitsPrefix: "key"}
 	if declared.Version != 1 || !maps.Equal(endpoints, want) {
 		t.Errorf("endpoints.yml %v, want %v", endpoints, want)
 	}
@@ -196,19 +195,19 @@ func TestRunServesWithThePublicClaimOn(t *testing.T) {
 	}
 }
 
-// The claim's handler routes the three public prefixes and nothing else.
+// The claim's handler routes the two public prefixes and nothing else.
 func TestThePublicHandlerRoutesOnlyItsPrefixes(t *testing.T) {
 	h := publicHandler(&app.Deps{Log: quiet})
-	for _, p := range []string{"/artifacts/public/cli", "/artifacts/public/x/latest", "/artifacts/daemons/qits-platform-access-cli/1", "/artifacts/q/health/ready"} {
+	for _, p := range []string{"/artifacts/public/cli", "/artifacts/public/x/latest", "/artifacts/public/companion/latest", "/artifacts/daemons/qits-platform-access-cli/1", "/artifacts/q/health/ready"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, rec.Code)
 		}
 	}
-	// A path under the CLI or the companion prefix reaches its handler, which
-	// 404s other paths before any database read.
-	for _, p := range []string{"/artifacts/public/cli/other/latest", "/artifacts/public/companion", "/artifacts/public/companion/other/latest"} {
+	// A path under the CLI prefix reaches its handler, which 404s other paths
+	// before any database read.
+	for _, p := range []string{"/artifacts/public/cli/other/latest"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
 		if rec.Code != http.StatusNotFound {

@@ -17,12 +17,12 @@ require (
 	golang.org/x/sync v0.23.0
 	gopkg.in/yaml.v3 v3.0.1
 	qits.wohlben.eu/qits-certificates-golden-masters v0.20261225.61051
-	qits.wohlben.eu/qits-deployments-goservice-golden-masters v0.20261230.75841
+	qits.wohlben.eu/qits-deployments-goservice-golden-masters v0.20261230.114846
 	qits.wohlben.eu/qits-events-golden-masters v0.20261228.192007
 	qits.wohlben.eu/qits-eventstream-golib v0.20261229.91918
 	qits.wohlben.eu/qits-githost-golden-masters v0.20261229.211010
 	qits.wohlben.eu/qits-idp-golden-masters v0.20261228.175516
-	qits.wohlben.eu/qits-integrations-golib v0.20261230.110851
+	qits.wohlben.eu/qits-integrations-golib v0.20261230.121633
 	qits.wohlben.eu/qits-projects-goservice-golden-masters v0.20261230.104853
 	qits.wohlben.eu/qits-release-golden-masters v0.20261229.214559
 	qits.wohlben.eu/qits-workspaces-golden-masters v0.20261230.55053

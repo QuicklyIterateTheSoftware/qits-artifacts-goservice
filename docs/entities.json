@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "application": "qits-artifacts-goservice",
   "entities": [
     {
@@ -9,6 +9,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -36,6 +38,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -63,6 +67,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -90,6 +96,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -117,6 +125,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -136,6 +146,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -187,6 +199,8 @@
       "reason": "Cached upstream Go module proxy metadata documents (@v/list, @latest) with validators and fetch timestamp",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -197,6 +211,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -216,6 +232,8 @@
       "reason": "The lock of one Go module version while its files are written. A row does not mean the version is published",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -226,6 +244,8 @@
       "reason": "Commit of a cached Hugging Face model with its last access; refs, documents and files go with it",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -236,6 +256,8 @@
       "reason": "Cached Hugging Face API answer about a commit (gzip of the JSON as served): the model's info or a page of its file list",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -246,6 +268,8 @@
       "reason": "File of a Hugging Face commit with its size and its blob on the volume, named by the digest it must have",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -256,6 +280,8 @@
       "reason": "Commit that a branch or tag of a Hugging Face model pointed at, with the fetch timestamp",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -266,6 +292,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -301,6 +329,8 @@
       "reason": "Cached upstream maven-metadata.xml document with ETag, Last-Modified and fetch timestamp",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -311,6 +341,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -330,6 +362,8 @@
       "reason": "Cached verbatim upstream npm packument JSON with ETag and fetch timestamp",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -340,6 +374,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -375,6 +411,8 @@
       "reason": "Versions the GC or a purge deleted. Such a version may be published again only with the same tarball bytes",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -385,6 +423,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -412,6 +452,8 @@
       "reason": "Which blobs a manifest names; the GC reads it",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -422,6 +464,8 @@
       "reason": "Freshness timestamp of the last upstream HEAD check for a cached OCI mirror tag",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -432,6 +476,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -459,6 +505,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -486,6 +534,8 @@
       "reason": "Files named by the cached PyPI project pages, with the digests they must have; only these are fetched and served",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -496,6 +546,8 @@
       "reason": "Cached PyPI project page (gzip of the JSON as served) with ETag and fetch timestamp",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -506,6 +558,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -525,6 +579,8 @@
       "reason": "The name each renamed repository has now, from the rename events. The reads of release origins and docs versions show it in place of the recorded name",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     },
@@ -535,6 +591,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -554,6 +612,8 @@
       "reason": null,
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": [
         {
@@ -573,6 +633,8 @@
       "reason": "One row per file on the volume: its size, digests and times. Each family hands its files out through its own tables and routes",
       "projectionOf": null,
       "knownGap": null,
+      "backedUp": true,
+      "backupExcludedReason": null,
       "dtos": [],
       "operations": []
     }

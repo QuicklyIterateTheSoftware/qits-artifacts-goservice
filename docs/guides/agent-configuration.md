@@ -89,9 +89,9 @@ names are the wire contract.**
 
 | Field | What it is |
 | --- | --- |
-| `harness` | `CLAUDE` or `KIMI` |
+| `harness` | `CLAUDE` or `AGY` |
 | `model` | the id or alias to pass; empty means the harness's own default |
-| `effort` | Claude's `--effort` level; empty means none. Kimi has no effort concept at all |
+| `effort` | the harness's `--effort` level; empty means none |
 | `remoteControl` | on/off — see §5, which is not what you think |
 | `permissionMode` | `SKIP_PERMISSIONS` or `PROMPT` |
 | `activityTracking` | whether the turn-boundary activity hooks are wired, **per surface** rather than per daemon |
@@ -153,8 +153,7 @@ of.
 `AgentLaunchRecord` goes on the launched command: surface, harness, model, effort, permission mode,
 remote control (and the session name it was asked for under), activity tracking, the attached
 servers with their fences, a `configured` flag that is false when the launch rendered the library's
-shipped constants, and `notes` for whatever the harness could not render (a Kimi effort level, a
-Kimi system prompt). External servers are recorded **by key**, never by header value.
+shipped constants, and `notes` for whatever the harness could not render. External servers are recorded **by key**, never by header value.
 
 That record is what makes §3's "recreate only" rule safe rather than opaque: the store can be edited
 at any time, so a session that behaved oddly last week is unreadable off anything else.
@@ -269,16 +268,16 @@ platform. They differ per harness and they change when the image is rebuilt. So 
 second abstraction beside "render a launch": `HarnessCapabilities`, produced by
 `HarnessCapabilityService`.
 
-### The two harnesses answer very differently, which is the whole reason it is an abstraction
+### Harnesses answer very differently, which is the whole reason it is an abstraction
 
 - **Claude Code** has `--effort`, and `claude --help` enumerates its levels — the real report parses
   them out of the binary's own help text. It has **no command that lists models**: `claude` has
   `agents`, `auth`, `mcp`, `plugin`, `project`, `doctor`, `install`, and nothing that prints a
   catalogue. Its models are therefore a **shipped alias set** (`opus`, `sonnet`, `haiku`, `fable`),
   and every Claude report carries `modelsEnumerated: false` whether or not the probe succeeded.
-- **Kimi Code** has `kimi provider list --json`, a genuinely machine-readable model catalogue — and
-  **no effort concept at all**, so a Kimi surface must show *no* effort control, not a disabled one
-  carrying Claude's values.
+- **Antigravity (`agy`)** exposes its own model and effort capabilities through the same report
+  shape, and any harness without an effort concept reports `effortSupported: false` so its surface
+  shows *no* effort control, not a disabled one carrying another harness's values.
 
 Three booleans each mean something an empty list does not:
 
@@ -393,9 +392,7 @@ alone — a server is not re-entered with its token for each of eight surfaces.
 
 Four constraints come from the render path rather than from taste:
 
-- **Url transport only.** Kimi carries servers protocol-native over ACP as `(key, url, tools)` with
-  no place for a stdio command, and a stdio server would need its binary in the workspace image
-  anyway.
+- **Url transport only.** A stdio server would need its binary in the workspace image anyway.
 - **`repository`, `actions` and `observability` are reserved** — checked at the store's write door,
   again at boot, and again at render, because a document can reach a container from an older
   service. An external entry under one of those names does not attach twice: it **displaces** the
@@ -547,8 +544,9 @@ Named plainly, because each of these looks like it might be in and is not:
   feature on platform-wide. (§5)
 - The capability report says what it **enumerated**, not what is **legal**. A model the harness never
   listed is still settable. (§4)
-- Claude has effort levels and **no model listing**; Kimi has a model listing and **no effort
-  concept**. A Kimi surface shows no effort control, not a disabled one. (§4)
+- Claude has effort levels and **no model listing** (`modelsEnumerated: false`). A harness without
+  an effort concept reports `effortSupported: false` and shows no effort control, not a disabled
+  one. (§4)
 - The external-server credential is a **key reference**, `env.<VAR>`, into qits-projects' own
   `agent_mcp_credential` table; `qits agent-mcp credentials set` writes it, nothing reads it back.
   (§6)

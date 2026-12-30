@@ -20,17 +20,9 @@
 #     and no session. Explicit versions too, <name>/<version> and <name>/<version>.json: the script
 #     downloads the agent of its own release. They are no secrets.
 #
-# /artifacts/public/companion: anonymous, public routes only (internal/oci/public.go, qits-2749):
-# GET and HEAD /artifacts/public/companion/latest (the newest release of the image
-# qits/qits-network-access-goservice, which a workstation runs as its network-access companion, as a
-# tar docker load reads) and /artifacts/public/companion/latest.json (what that version is);
-# everything else under the prefix 404. No cookies. Only that one image is public, its linux/amd64
-# platform, no other image and no explicit version; the name is a constant in code. The page
-# that connects a device links to it: that computer has no tunnel and no session yet.
-#
-# access: key (qits-5197): the ingress lets a request into /artifacts/public/cli/qits and
-# /artifacts/public/companion only with a live download key, from the token of an invitation or of a
-# device (Qits-Key, the basic-auth password or ?k=): the links of the idp's connect page send it.
+# access: key (qits-5197): the ingress lets a request into /artifacts/public/cli/qits only with a
+# live download key, from the token of an invitation or of a device (Qits-Key, the basic-auth
+# password or ?k=): the links of the idp's connect page send it.
 # The ingress takes the access of the longest claimed prefix.
 # Open on purpose, written out (access: open), by the owner's decisions of 2026-12-25: nothing in
 # them needs protecting.
@@ -45,6 +37,4 @@ endpoints:
   - https: /artifacts/public/cli
     access: open
   - https: /artifacts/public/cli/qits
-    access: key
-  - https: /artifacts/public/companion
     access: key

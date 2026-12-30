@@ -78,21 +78,6 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
   (its default). Measured on 2026-12-19 (version 2026.1219.191039): the binary is 46,073,000 bytes, and a
   download through qits-public, the public entry then, took 10.9 s (about 4.2 MB/s), so the cap only bites
   below about 150 KB/s.
-- A third public prefix, `https://qits.public.<domain>/artifacts/public/companion` (qits-2749), answering
-  only to a live download key (qits-5197, `access: key`): the
-  network-access companion image, so a computer that connects through the idp's connect page (no tunnel, no
-  session) can `docker load` it (`internal/oci/public.go`). The companion is the image
-  `qits/qits-network-access-goservice`, run with its companion entrypoint; that one image is the only
-  public one, a constant in code. GET and HEAD only: `/artifacts/public/companion/latest` streams the
-  newest release tag of it (`<year>.<month><day>.<time>` by number; `latest` and commit tags are no
-  release) as `application/x-tar` (`Content-Disposition: attachment;
-  filename="qits-network-access-goservice-<version>.tar"`, `Cache-Control: no-cache`), and
-  `/artifacts/public/companion/latest.json` answers `{name, image, version, reference, sha256,
-  sizeBytes, url}`. The tar is both a docker-archive (`manifest.json` with `RepoTags: [reference]`)
-  and an OCI image layout, of the linux/amd64 image when the tag names an index; the layers are the
-  store's compressed blobs, streamed, with every mtime 0, so the bytes are the same on every request
-  and match `sha256` and `sizeBytes`. The sha256 is summed once per release and process (one pass
-  over the blobs, kept in memory by manifest digest). Any other path and any other method answer 404.
 
 **State:** every family is built: the wire surfaces, the explorer, the GC and the purge.
 `AGENTS.md` is the map of the code.

@@ -23,6 +23,7 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/auth"
 	"qits.wohlben.eu/qits-integrations-golib/contracts"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
+	"qits.wohlben.eu/qits-integrations-golib/trust"
 	projectsgoldenmasters "qits.wohlben.eu/qits-projects-goservice-golden-masters"
 	workspacesgoldenmasters "qits.wohlben.eu/qits-workspaces-golden-masters"
 )
@@ -57,7 +58,10 @@ func ownPacts(t *testing.T) []contracts.ConsumerPact {
 				{ConsumerID: certificate.ListenerID, Names: certificate.Events},
 			},
 		}),
-		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{Fetch: tlscert.PactFetch}),
+		contracts.CertificatesPact(t, certificatesgoldenmasters.FS, contracts.CertificatesCalls{
+			Fetch:         tlscert.PactFetch,
+			IssueWorkload: trust.PactIssueWorkload,
+		}),
 		// The events the two listeners read (qits-5245).
 		certificateEventsPact(t),
 	}, append(releaseOriginPacts(t), pinSourcePacts(t)...)...)

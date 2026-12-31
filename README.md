@@ -14,7 +14,7 @@ The platform's artifact registry, in Go. It replaced the Java `qits-artifacts-se
 - Hugging Face models through a cache (`internal/huggingface`, qits-4723):
   `HF_ENDPOINT=https://registry.qits.<domain>/artifacts/huggingface/hf`, and a platform JWT as
   `HF_TOKEN`. The eviction keeps the models in `QITS_MIRROR_EVICTION_HUGGINGFACE_PINS`
-  (`<namespace>/<name>@<commit>`, separated by commas); the default is what qits-stt uses.
+  (`<namespace>/<name>@<commit>`, separated by commas); empty by default.
 - A package name belongs to the repository that released its newest version (qits-5191, qits-5196): the
   names of daemons, container images, npm packages, Go modules, Maven packages and apks. A release of
   another repository gets `403` with the owner's name, before its package is stored

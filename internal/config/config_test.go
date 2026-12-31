@@ -47,6 +47,24 @@ func TestLoadDefaults(t *testing.T) {
 	if c.UploadIdleTimeout != time.Minute || c.DownloadStallTimeout != time.Minute || !c.SeedRepositories || !c.Ingress.TLS || !c.Ingress.CORS {
 		t.Errorf("defaults: %+v", c)
 	}
+	if len(c.Mirror.EvictionHuggingFacePins) != 0 {
+		t.Errorf("default EvictionHuggingFacePins = %v, want empty", c.Mirror.EvictionHuggingFacePins)
+	}
+}
+
+func TestLoadEvictionHuggingFacePins(t *testing.T) {
+	setRequired(t)
+	t.Setenv("QITS_MIRROR_EVICTION_HUGGINGFACE_PINS", "org/model-a@deadbeef, org/model-b@cafebabe ")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"org/model-a@deadbeef", "org/model-b@cafebabe"}
+	if len(c.Mirror.EvictionHuggingFacePins) != len(want) ||
+		c.Mirror.EvictionHuggingFacePins[0] != want[0] ||
+		c.Mirror.EvictionHuggingFacePins[1] != want[1] {
+		t.Errorf("EvictionHuggingFacePins = %v, want %v", c.Mirror.EvictionHuggingFacePins, want)
+	}
 }
 
 // A setting the service does not read does not stop the start.

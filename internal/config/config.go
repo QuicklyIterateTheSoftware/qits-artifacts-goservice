@@ -201,12 +201,6 @@ func DefaultMirror() Mirror {
 			"hub/nicolargo/glances:4.5.6-full",
 			"moby/buildkit:v0.33.0",
 		},
-		// What qits-stt puts into its image: a cached image layer does not
-		// ask for them, and the upstream may delete an old commit.
-		EvictionHuggingFacePins: []string{
-			"istupakov/parakeet-tdt-0.6b-v2-onnx@adf8a747f5575a5305f17542fba5c695b2adea18",
-			"istupakov/silero-vad-onnx@b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",
-		},
 		EvictionGracePeriod: 7 * 24 * time.Hour,
 	}
 }

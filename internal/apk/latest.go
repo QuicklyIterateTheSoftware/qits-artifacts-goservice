@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/app"
+	"qits.wohlben.eu/qits-artifacts-goservice/internal/blobfs"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/httpkit"
 	"qits.wohlben.eu/qits-artifacts-goservice/internal/store"
 	"qits.wohlben.eu/qits-integrations-golib/auth"
@@ -82,8 +83,17 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if asJSON {
+		segs, err := h.segments.get(d.Volume, row)
+		switch {
+		case errors.Is(err, blobfs.ErrNotFound):
+			httpkit.Text(w, http.StatusNotFound, "the bytes of "+row.Name+" "+row.Version+" are not stored")
+			return
+		case err != nil:
+			fail(w, r, d, "hashing segments of "+row.Name+" "+row.Version, err)
+			return
+		}
 		w.Header().Set("Cache-Control", cachePrivate)
-		writeJSON(w, http.StatusOK, latestOf(entryOf(row), InternalURL(d.Config.Domain, name)))
+		writeJSON(w, http.StatusOK, latestOf(entryOf(row), InternalURL(d.Config.Domain, name), h.segments.segmentSize, segs))
 		return
 	}
 	send(w, r, d, row, cachePrivate)
@@ -91,18 +101,20 @@ func (h *handler) latest(w http.ResponseWriter, r *http.Request) {
 
 // latest is the answer of latest.json, which the app's update check reads.
 type latest struct {
-	Name              string `json:"name"`
-	Version           string `json:"version"`
-	VersionCode       int64  `json:"versionCode"`
-	SHA256            string `json:"sha256"`
-	SizeBytes         int64  `json:"sizeBytes"`
-	CertificateSHA256 string `json:"certificateSha256"`
-	URL               string `json:"url"`
+	Name              string    `json:"name"`
+	Version           string    `json:"version"`
+	VersionCode       int64     `json:"versionCode"`
+	SHA256            string    `json:"sha256"`
+	SizeBytes         int64     `json:"sizeBytes"`
+	CertificateSHA256 string    `json:"certificateSha256"`
+	URL               string    `json:"url"`
+	SegmentSize       int64     `json:"segmentSize"`
+	Segments          []Segment `json:"segments"`
 }
 
-func latestOf(e Entry, url string) latest {
+func latestOf(e Entry, url string, segmentSize int64, segments []Segment) latest {
 	return latest{
 		Name: e.Name, Version: e.Version, VersionCode: e.VersionCode, SHA256: e.SHA256, SizeBytes: e.SizeBytes,
-		CertificateSHA256: e.CertificateSHA256, URL: url,
+		CertificateSHA256: e.CertificateSHA256, URL: url, SegmentSize: segmentSize, Segments: segments,
 	}
 }

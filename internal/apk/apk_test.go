@@ -139,7 +139,8 @@ func TestPublishAndRead(t *testing.T) {
 			t.Errorf("%s: %d %q", method, res.StatusCode, out)
 		}
 		for name, want := range map[string]string{
-			"Content-Type": ContentType, "Content-Length": "21", "ETag": `"` + digest + `"`,
+			"Accept-Ranges": "bytes",
+			"Content-Type":  ContentType, "Content-Length": "21", "ETag": `"` + digest + `"`,
 			"Content-Disposition": `attachment; filename="qits-landing-kotlinapp-1.0.apk"`,
 			HeaderVersionCode:     "7", HeaderCertificate: certStored, "Cache-Control": "public, max-age=31536000, immutable",
 		} {

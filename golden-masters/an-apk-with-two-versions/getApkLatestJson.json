@@ -5,5 +5,14 @@
   "sha256": "d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f",
   "sizeBytes": 21,
   "certificateSha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-  "url": "https://registry.qits.localhost/artifacts/apk/contract-apk/latest"
+  "url": "https://registry.qits.localhost/artifacts/apk/contract-apk/latest",
+  "segmentSize": 10485760,
+  "segments": [
+    {
+      "index": 0,
+      "offset": 0,
+      "length": 21,
+      "sha256": "d476d05882193503605be40bd50d5fda9add4046e618f807e6449506180c618f"
+    }
+  ]
 }

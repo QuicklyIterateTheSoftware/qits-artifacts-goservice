@@ -34,6 +34,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -103,7 +104,7 @@ func Register(mux app.Mux, d *app.Deps) {
 		row, err := store.New(d.DB).ApkCount(ctx, repository)
 		return row.Items, row.Bytes, err
 	})
-	h := &handler{d: d}
+	h := &handler{d: d, segments: newSegmentCache(DefaultSegmentSize, segmentCacheLimit)}
 	h.read = d.Read(http.HandlerFunc(h.serveRead))
 	h.latestRead = d.Roles(LatestRoles...)(http.HandlerFunc(h.latest))
 	mux.Handle(Mount, h)
@@ -120,6 +121,8 @@ type handler struct {
 	read http.Handler
 	// latestRead is latest behind LatestRoles (latest.go).
 	latestRead http.Handler
+	// segments caches per-segment SHA-256 digests for latest.json.
+	segments *segmentCache
 }
 
 // ServeHTTP is the route table. The path is matched as the client sent it.
@@ -207,14 +210,32 @@ func send(w http.ResponseWriter, r *http.Request, d *app.Deps, row store.ApkFile
 	}); err != nil {
 		d.Log.Warn("touching an apk failed", "error", err)
 	}
+	etag := `"` + row.Sha256 + `"`
+	start, end, status, ok := parseByteRange(r.Header, row.SizeBytes, etag)
+	if ok && status == http.StatusPartialContent {
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
+			fail(w, r, d, "seeking an apk", err)
+			return
+		}
+	}
 	header := w.Header()
-	header.Set("Content-Type", ContentType)
-	header.Set("Content-Disposition", `attachment; filename="`+FileName(row.Name, row.Version)+`"`)
-	header.Set("ETag", `"`+row.Sha256+`"`)
+	header.Set("Accept-Ranges", "bytes")
+	header.Set("ETag", etag)
 	header.Set("Cache-Control", cache)
 	header.Set(HeaderVersionCode, strconv.FormatInt(row.VersionCode, 10))
 	header.Set(HeaderCertificate, row.CertificateSha256)
-	_ = httpkit.SendFile(w, r, http.StatusOK, f, row.SizeBytes, d.Config.DownloadStallTimeout)
+	if !ok {
+		header.Set("Content-Range", "bytes */"+strconv.FormatInt(row.SizeBytes, 10))
+		header.Set("Content-Length", "0")
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		return
+	}
+	header.Set("Content-Type", ContentType)
+	header.Set("Content-Disposition", `attachment; filename="`+FileName(row.Name, row.Version)+`"`)
+	if status == http.StatusPartialContent {
+		header.Set("Content-Range", "bytes "+strconv.FormatInt(start, 10)+"-"+strconv.FormatInt(end-1, 10)+"/"+strconv.FormatInt(row.SizeBytes, 10))
+	}
+	_ = httpkit.SendFile(w, r, status, f, end-start, d.Config.DownloadStallTimeout)
 }
 
 // FileName is the name a download saves as: <name>-<version>.apk.

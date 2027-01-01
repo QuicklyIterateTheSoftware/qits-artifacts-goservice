@@ -40,9 +40,11 @@ func TestLatestForASignedInPerson(t *testing.T) {
 	digest := sha("the newest apk")
 	wantJSON := `{"name":"qits-landing-kotlinapp","version":"2026.1218.1","versionCode":100,"sha256":"` + digest +
 		`","sizeBytes":14,"certificateSha256":"` + certStored +
-		`","url":"https://registry.qits.` + testkit.Domain + `/artifacts/apk/qits-landing-kotlinapp/latest"}`
+		`","url":"https://registry.qits.` + testkit.Domain + `/artifacts/apk/qits-landing-kotlinapp/latest"` +
+		`,"segmentSize":10485760,"segments":[{"index":0,"offset":0,"length":14,"sha256":"` + digest + `"}]}`
 	fileHeaders := map[string]string{
-		"Content-Type": ContentType, "Content-Length": "14", "ETag": `"` + digest + `"`,
+		"Accept-Ranges": "bytes",
+		"Content-Type":  ContentType, "Content-Length": "14", "ETag": `"` + digest + `"`,
 		"Content-Disposition": `attachment; filename="qits-landing-kotlinapp-2026.1218.1.apk"`,
 		HeaderVersionCode:     "100", HeaderCertificate: certStored, "Cache-Control": "private, no-cache",
 	}
